@@ -14,15 +14,13 @@ class LiteLlmClientTest {
     @Test
     fun enrichesOnlyAccessiblePublicNamesAndCachesMetadataWithTheKey() {
         val calls = CopyOnWriteArrayList<String>()
-        server(
-            { path, auth ->
-                calls += "$path $auth"
-                200 to
-                    if (path.endsWith("/models")) """{"data":[{"id":"company-chat"}]}"""
-                    else
-                        """{"data":[{"model_name":"company-chat","model_info":{"id":"private-deployment-id","mode":"chat","supports_vision":true,"supports_pdf_input":true,"supports_function_calling":true,"max_input_tokens":123456,"input_cost_per_token":0.000001}},{"model_name":"admin-only","model_info":{"supports_vision":true}}]}"""
-            },
-        ) { endpoint ->
+        server({ path, auth ->
+            calls += "$path $auth"
+            200 to
+                if (path.endsWith("/models")) """{"data":[{"id":"company-chat"}]}"""
+                else
+                    """{"data":[{"model_name":"company-chat","model_info":{"id":"private-deployment-id","mode":"chat","supports_vision":true,"supports_pdf_input":true,"supports_function_calling":true,"max_input_tokens":123456,"input_cost_per_token":0.000001}},{"model_name":"admin-only","model_info":{"supports_vision":true}}]}"""
+        }) { endpoint ->
             var key = "first"
             val provider = CompatibleSubscriptionProxyProvider("one", "Gateway", endpoint, { key })
             val model = provider.models().single()
@@ -62,12 +60,10 @@ class LiteLlmClientTest {
 
     @Test
     fun heterogeneousDeploymentsDoNotInventCapabilitiesOrPrices() {
-        server(
-            { _, _ ->
-                200 to
-                    """{"data":[{"model_name":"chat","model_info":{"supports_vision":true,"input_cost_per_token":0.0001}},{"model_name":"chat","model_info":{"supports_vision":false,"input_cost_per_token":0.0002}}]}"""
-            },
-        ) { endpoint ->
+        server({ _, _ ->
+            200 to
+                """{"data":[{"model_name":"chat","model_info":{"supports_vision":true,"input_cost_per_token":0.0001}},{"model_name":"chat","model_info":{"supports_vision":false,"input_cost_per_token":0.0002}}]}"""
+        }) { endpoint ->
             val model =
                 CompatibleSubscriptionProxyProvider(
                         "one",
@@ -84,12 +80,10 @@ class LiteLlmClientTest {
 
     @Test
     fun deploymentWithoutMetadataKeepsSharedAliasCapabilitiesUnknown() {
-        server(
-            { _, _ ->
-                200 to
-                    """{"data":[{"model_name":"chat","model_info":{"supports_vision":true,"max_input_tokens":123456}},{"model_name":"chat"}]}"""
-            },
-        ) { endpoint ->
+        server({ _, _ ->
+            200 to
+                """{"data":[{"model_name":"chat","model_info":{"supports_vision":true,"max_input_tokens":123456}},{"model_name":"chat"}]}"""
+        }) { endpoint ->
             val model =
                 CompatibleSubscriptionProxyProvider(
                         "one",
@@ -107,13 +101,11 @@ class LiteLlmClientTest {
     @Test
     fun keyBudgetUsesHeaderOnlyRetainsGatewayPrefixAndNeverExportsCredentials() {
         val calls = CopyOnWriteArrayList<Pair<String, String?>>()
-        server(
-            { path, auth ->
-                calls += path to auth
-                200 to
-                    """{"key":"secret-key","gateway_version":"1.80.0","info":{"token":"key-hash","spend":12.5,"max_budget":50,"budget_reset_at":"2030-10-01T00:00:00","blocked":false,"models":["company-chat"],"model_spend":{"company-chat":12.5},"team_id":"engineering","metadata":{"api_key":"secret","department":"engineering"},"config":{"nested_secret":"secret","region":"eu"}}}"""
-            },
-        ) { endpoint ->
+        server({ path, auth ->
+            calls += path to auth
+            200 to
+                """{"key":"secret-key","gateway_version":"1.80.0","info":{"token":"key-hash","spend":12.5,"max_budget":50,"budget_reset_at":"2030-10-01T00:00:00","blocked":false,"models":["company-chat"],"model_spend":{"company-chat":12.5},"team_id":"engineering","metadata":{"api_key":"secret","department":"engineering"},"config":{"nested_secret":"secret","region":"eu"}}}"""
+        }) { endpoint ->
             val quota = LiteLlmClient(endpoint).quota("secret-key")
             assertEquals(listOf("/gateway%20one/key/info" to "Bearer secret-key"), calls.toList())
             assertEquals(0.25, quota.usageFraction())
