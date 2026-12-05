@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.28.3] - 2026-12-05
+
 - Show only the used percentage and the reset time for Mistral's included API and Mistral Vibe allowances, like the other providers. The euro allowance is still available in the hover text.
 - Refresh the client versions reported to Claude, Kimi, and GitHub Copilot.
 
@@ -830,7 +832,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.2...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...HEAD
+[1.28.3]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.2...1.28.3
 [1.28.2]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.1...1.28.2
 [1.28.1]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.0...1.28.1
 [1.28.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.27.3...1.28.0
