@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Show only the used percentage and the reset time for Mistral's included API and Mistral Vibe allowances, like the other providers. The euro allowance is still available in the hover text.
+- Refresh the client versions reported to Claude, Kimi, and GitHub Copilot.
 
 ## [1.28.2] - 2026-11-21
 
