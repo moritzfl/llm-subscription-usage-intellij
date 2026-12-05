@@ -81,10 +81,18 @@ internal class MistralPopupSection : ProviderPopupSection() {
                 titleLabel.text = sectionTitle(MISTRAL_LABEL)
                 val apiUsageTooltip = apiUsageTooltip(quota.apiUsage)
                 quota.includedApiUsage?.let {
-                    includedApiBlock.updateMistral(it, "Monthly API limit", apiUsageTooltip)
+                    includedApiBlock.updateMistral(
+                        it,
+                        "Monthly API limit",
+                        joinDetails(includedAllowance(it), apiUsageTooltip),
+                    )
                 } ?: includedApiBlock.clear()
                 quota.monthlyUsage?.let {
-                    monthlyBlock.updateMistral(it, "Monthly Mistral Vibe limit")
+                    monthlyBlock.updateMistral(
+                        it,
+                        "Monthly Mistral Vibe limit",
+                        includedAllowance(it),
+                    )
                 } ?: monthlyBlock.clear()
                 if (quota.includedApiUsage == null) {
                     quota.apiUsage?.let {
@@ -132,14 +140,30 @@ internal class MistralPopupSection : ProviderPopupSection() {
         val percent = window.usagePercent.roundToInt()
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
         var info = "$percent% used"
-        if (window.usedAmount != null && window.limitAmount != null && window.currency != null) {
-            info +=
-                " • ${QuotaUiUtil.formatMoney(window.usedAmount, window.currency)} / " +
-                    QuotaUiUtil.formatMoney(window.limitAmount, window.currency)
-        }
         if (resetText != null) info += " - $resetText"
         update(label, info, clampPercent(percent), detailTooltip)
     }
+
+    /** The euro allowance is additional information, so it belongs in the hover text. */
+    private fun includedAllowance(window: MistralUsageWindow): String? {
+        val used = window.usedAmount ?: return null
+        val limit = window.limitAmount ?: return null
+        val currency = window.currency ?: return null
+        return message(
+            "quota.mistral.included",
+            QuotaUiUtil.formatMoney(used, currency),
+            QuotaUiUtil.formatMoney(limit, currency),
+        )
+    }
+
+    private fun joinDetails(vararg details: String?): String? =
+        details
+            .filterNotNull()
+            .filter { it.isNotBlank() }
+            .joinToString(" • ")
+            .takeIf {
+                it.isNotEmpty()
+            }
 
     /** A single fallback figure when the allowance itself is unavailable. */
     private fun apiUsageSummary(usage: MistralApiUsage): String {

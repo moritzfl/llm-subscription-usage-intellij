@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show only the used percentage and the reset time for Mistral's included API and Mistral Vibe allowances, like the other providers. The euro allowance is still available in the hover text.
+
 ## [1.28.2] - 2026-11-21
 
 - Add GPT-6.2 Sol and Astra to the OpenAI/Codex proxy and model pickers. Sol is the default for proxy requests that omit a model. Both models use `low` when asked for no reasoning, and the proxy advertises their Codex reasoning levels and input limits.
