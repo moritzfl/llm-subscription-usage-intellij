@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Sync the IntelliJ MCP server URL to plain text files: choose **Plain text (URL only)** as the format of a sync target, or use a `.txt` file, and the file receives only the current URL as its content. Missing files are created.
+
 ## [1.28.3] - 2026-12-05
 
 - Show only the used percentage and the reset time for Mistral's included API and Mistral Vibe allowances, like the other providers. The euro allowance is still available in the hover text.

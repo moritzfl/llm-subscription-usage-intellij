@@ -124,7 +124,7 @@ For OCR figure export, choose **SVG** (default, with PNG fallback), **PNG**, or 
 
 ## MCP server URL sync
 
-IntelliJ's MCP server may change ports after a restart. Enable **Sync IntelliJ MCP server URL to JSON/TOML/YAML files**, select your client config files and the properties to update, and the plugin keeps them pointed at the active server. Settings also show the server's current status.
+IntelliJ's MCP server may change ports after a restart. Enable **Sync IntelliJ MCP server URL to config and text files**, select your client config files, the format and the properties to update, and the plugin keeps them pointed at the active server. For **Plain text (URL only)** targets, and for files ending in `.txt`, the file contains nothing but the current URL and is created if it does not exist. Settings also show the server's current status.
 
 ![MCP server sync settings](docs/mcp-sync-settings.png)
 
