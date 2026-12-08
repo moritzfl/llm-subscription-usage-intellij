@@ -544,14 +544,26 @@ class McpJsonTargetUpdaterTest {
     }
 
     @Test
-    fun autoFormatTreatsTxtFileAsPlainText() {
-        val target = McpServerSyncTarget(jsonFilePath = "/tmp/intellij-mcp-url.txt")
-        assertEquals(McpServerSyncFormat.TEXT, target.effectiveFormat())
-        assertTrue(target.isConfigured())
+    fun autoFormatTreatsPlainTextExtensionsAsText() {
+        listOf(
+                "intellij-mcp-url.txt",
+                "intellij-mcp-url.text",
+                "intellij-mcp-url.config",
+                "intellij-mcp-url.setting",
+                "INTELLIJ-MCP-URL.TXT",
+            )
+            .forEach { fileName ->
+                val target = McpServerSyncTarget(jsonFilePath = "/tmp/$fileName")
+                assertEquals(McpServerSyncFormat.TEXT, target.effectiveFormat(), fileName)
+                assertTrue(target.isConfigured(), fileName)
+            }
+
+        val multiLineConfig = McpServerSyncTarget(jsonFilePath = "/tmp/app.conf")
+        assertEquals(McpServerSyncFormat.JSON, multiLineConfig.effectiveFormat())
 
         val directory = Files.createTempDirectory("mcp-text-target")
         try {
-            val file = directory.resolve("intellij.url.txt")
+            val file = directory.resolve("intellij-mcp-url.config")
             McpJsonTargetUpdater().updateFile(file.toString(), "", "http://127.0.0.1:64342/stream")
 
             assertEquals("http://127.0.0.1:64342/stream", Files.readString(file))

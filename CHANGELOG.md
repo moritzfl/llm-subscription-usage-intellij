@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Sync the IntelliJ MCP server URL to plain text files: choose **Plain text (URL only)** as the format of a sync target, or use a `.txt` file, and the file receives only the current URL as its content. Missing files are created.
+- Sync the IntelliJ MCP server URL to plain text files: choose **Plain text (URL only)** as the format of a sync target, or use a `.txt`, `.text`, `.config`, or `.setting` file, and the file receives only the current URL as its content. Missing files are created.
 
 ## [1.28.3] - 2026-12-05
 

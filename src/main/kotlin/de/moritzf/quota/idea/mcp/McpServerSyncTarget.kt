@@ -50,7 +50,10 @@ enum class McpServerSyncFormat(val displayName: String) {
                 "toml" -> TOML
                 "yaml",
                 "yml" -> YAML
-                "txt" -> TEXT
+                "txt",
+                "text",
+                "config",
+                "setting" -> TEXT
                 else -> JSON
             }
         }
