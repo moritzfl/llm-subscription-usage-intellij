@@ -11,6 +11,7 @@ import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaSnapshotCache
+import de.moritzf.quota.idea.mcp.McpServerSyncFormat
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
 import de.moritzf.quota.idea.mcp.McpServerTransport
 import de.moritzf.quota.idea.openai.OpenAiProxyService
@@ -97,6 +98,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
                     target.copy(
                         transportType =
                             McpServerTransport.fromStorageValue(target.transportType).name,
+                        formatType = McpServerSyncFormat.fromStorageValue(target.formatType).name,
                     )
                 }
                 .toMutableList()

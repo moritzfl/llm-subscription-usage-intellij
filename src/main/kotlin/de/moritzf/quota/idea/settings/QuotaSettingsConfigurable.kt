@@ -108,7 +108,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         indicatorSourceComboBox =
             createIndicatorComboBox(QuotaIndicatorSource.entries.toTypedArray())
         displayModePreview = DisplayModePreviewComponent()
-        mcpSyncCheckBox = JBCheckBox("Sync IntelliJ MCP server URL to JSON/TOML/YAML files")
+        mcpSyncCheckBox = JBCheckBox("Sync IntelliJ MCP server URL to config and text files")
         mcpSyncTargetsPanel = McpServerSyncTargetsPanel(emptyList())
         mcpServerStatusLabel = JBLabel()
         proxySettingsPanel =
@@ -696,7 +696,8 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
 
             row {
                 comment(
-                    "Use dot paths like mcpServers.jetbrains.url for JSON/TOML/YAML, or JSON Pointer paths like /mcpServers/jetbrains/url.",
+                    "Use dot paths like mcpServers.jetbrains.url for JSON/TOML/YAML, or JSON Pointer paths like /mcpServers/jetbrains/url. " +
+                        "Plain text targets receive only the current URL as their whole content.",
                 )
             }
 
