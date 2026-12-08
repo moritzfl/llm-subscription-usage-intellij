@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.mcp
 
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -526,6 +527,112 @@ class McpJsonTargetUpdaterTest {
             }
 
         assertEquals("YAML property path must point to a string value.", error.message)
+    }
+
+    @Test
+    fun plainTextTargetIsConfiguredWithoutPropertyPath() {
+        val textTarget =
+            McpServerSyncTarget(
+                jsonFilePath = "/tmp/intellij-mcp-url.txt",
+                formatType = McpServerSyncFormat.TEXT.name,
+            )
+        val configTarget = McpServerSyncTarget(jsonFilePath = "/tmp/config.json")
+
+        assertTrue(textTarget.isConfigured())
+        assertEquals(McpServerSyncFormat.TEXT, textTarget.normalized().format())
+        assertEquals(false, configTarget.isConfigured())
+    }
+
+    @Test
+    fun autoFormatTreatsTxtFileAsPlainText() {
+        val target = McpServerSyncTarget(jsonFilePath = "/tmp/intellij-mcp-url.txt")
+        assertEquals(McpServerSyncFormat.TEXT, target.effectiveFormat())
+        assertTrue(target.isConfigured())
+
+        val directory = Files.createTempDirectory("mcp-text-target")
+        try {
+            val file = directory.resolve("intellij.url.txt")
+            McpJsonTargetUpdater().updateFile(file.toString(), "", "http://127.0.0.1:64342/stream")
+
+            assertEquals("http://127.0.0.1:64342/stream", Files.readString(file))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun plainTextUpdateWritesOnlyUrlAndCreatesMissingFile() {
+        val directory = Files.createTempDirectory("mcp-text-target")
+        try {
+            val file = directory.resolve("nested/intellij.url")
+            val updater = McpJsonTargetUpdater()
+
+            assertTrue(
+                updater.updateFile(
+                    file.toString(),
+                    "",
+                    "http://127.0.0.1:64342/stream",
+                    McpServerSyncFormat.TEXT,
+                ),
+            )
+            assertEquals("http://127.0.0.1:64342/stream", Files.readString(file))
+
+            assertEquals(
+                false,
+                updater.updateFile(
+                    file.toString(),
+                    "",
+                    "http://127.0.0.1:64342/stream",
+                    McpServerSyncFormat.TEXT,
+                ),
+            )
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun explicitPlainTextFormatIgnoresExistingConfigContent() {
+        val directory = Files.createTempDirectory("mcp-text-target")
+        try {
+            val file = directory.resolve("target.json")
+            Files.writeString(file, """{"mcpServers": {}}""")
+
+            McpJsonTargetUpdater()
+                .updateFile(
+                    file.toString(),
+                    "",
+                    "http://127.0.0.1:64342/sse",
+                    McpServerSyncFormat.TEXT,
+                )
+
+            assertEquals("http://127.0.0.1:64342/sse", Files.readString(file))
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
+    fun plainTextTargetValidationAcceptsMissingFileAndRejectsDirectory() {
+        val directory = Files.createTempDirectory("mcp-text-target")
+        try {
+            assertNull(
+                McpJsonTargetUpdater.validateTargetFile(
+                    directory.resolve("missing/url.txt").toString(),
+                    "",
+                    McpServerSyncFormat.TEXT,
+                ),
+            )
+            assertNotNull(
+                McpJsonTargetUpdater.validateTargetFile(
+                    directory.toString(),
+                    "",
+                    McpServerSyncFormat.TEXT,
+                ),
+            )
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
     }
 
     @Test

@@ -20,18 +20,26 @@ class McpJsonTargetUpdater(
 ) {
     private val tomlUpdater = McpTomlTargetUpdater()
     private val yamlUpdater = McpYamlTargetUpdater()
+    private val textUpdater = McpTextTargetUpdater()
 
-    fun updateFile(jsonFilePath: String, propertyPath: String, value: String): Boolean {
+    fun updateFile(
+        jsonFilePath: String,
+        propertyPath: String,
+        value: String,
+        format: McpServerSyncFormat = McpServerSyncFormat.AUTO,
+    ): Boolean {
         val file = resolveJsonFilePath(jsonFilePath)
-        when {
-            file.extensionEquals("toml") ->
+        when (McpServerSyncFormat.resolve(jsonFilePath, format)) {
+            McpServerSyncFormat.TEXT -> return textUpdater.updateFile(jsonFilePath, value)
+            McpServerSyncFormat.TOML ->
                 return tomlUpdater.updateFile(jsonFilePath, propertyPath, value)
-            file.extensionEquals("yaml") || file.extensionEquals("yml") -> {
+            McpServerSyncFormat.YAML -> {
                 return yamlUpdater.updateFile(jsonFilePath, propertyPath, value)
             }
+            else -> {}
         }
 
-        require(Files.exists(file)) { "JSON/TOML/YAML file does not exist: $file" }
+        require(Files.exists(file)) { "MCP sync target file does not exist: $file" }
         val existing = Files.readString(file, StandardCharsets.UTF_8)
         val updated = updateContent(existing, propertyPath, value)
         if (existing == updated) {
@@ -67,20 +75,24 @@ class McpJsonTargetUpdater(
         fun validateTargetFile(
             jsonFilePath: String,
             propertyPath: String,
+            format: McpServerSyncFormat = McpServerSyncFormat.AUTO,
         ): McpJsonTargetValidationError? {
             val file = resolveJsonFilePath(jsonFilePath)
+            when (McpServerSyncFormat.resolve(jsonFilePath, format)) {
+                McpServerSyncFormat.TEXT ->
+                    return McpTextTargetUpdater.validateTargetFile(jsonFilePath)
+                McpServerSyncFormat.TOML ->
+                    return McpTomlTargetUpdater.validateTargetFile(jsonFilePath, propertyPath)
+                McpServerSyncFormat.YAML -> {
+                    return McpYamlTargetUpdater.validateTargetFile(jsonFilePath, propertyPath)
+                }
+                else -> {}
+            }
             if (!Files.exists(file)) {
                 return McpJsonTargetValidationError(
                     McpJsonTargetValidationProblem.FILE,
-                    "JSON/TOML/YAML file does not exist: $file",
+                    "MCP sync target file does not exist: $file",
                 )
-            }
-            when {
-                file.extensionEquals("toml") ->
-                    return McpTomlTargetUpdater.validateTargetFile(jsonFilePath, propertyPath)
-                file.extensionEquals("yaml") || file.extensionEquals("yml") -> {
-                    return McpYamlTargetUpdater.validateTargetFile(jsonFilePath, propertyPath)
-                }
             }
 
             val content = runCatching {

@@ -90,7 +90,12 @@ class McpServerUrlSyncService(
         targets.forEach { target ->
             val url = target.transport().urlFor(endpoints)
             runCatching {
-                updater.updateFile(target.jsonFilePath, target.jsonPropertyPath, url)
+                updater.updateFile(
+                    target.jsonFilePath,
+                    target.jsonPropertyPath,
+                    url,
+                    target.format(),
+                )
             }
                 .onFailure { error ->
                     logger.warn(
