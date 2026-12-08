@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-08
+
 - Sync the IntelliJ MCP server URL to plain text files: choose **Plain text (URL only)** as the format of a sync target, or use a `.txt`, `.text`, `.config`, or `.setting` file, and the file receives only the current URL as its content. Missing files are created.
 
 ## [1.28.3] - 2026-12-05
@@ -834,7 +836,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...HEAD
+[1.29.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...1.29.0
 [1.28.3]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.2...1.28.3
 [1.28.2]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.1...1.28.2
 [1.28.1]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.0...1.28.1
