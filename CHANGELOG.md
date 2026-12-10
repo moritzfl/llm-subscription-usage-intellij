@@ -2,8 +2,10 @@
 
 ## [Unreleased]
 
-- Make the quota status widget shorter so it fits alongside other IDE indicators. The percentage and reset time stay above the two tracks, which get thinner when space is tight.
-- MCP URL sync now uses Streamable HTTP only. Saved SSE targets switch on their next sync. Sync accepts JSONC and preserves BOMs, comments, and line endings, and can update URLs inside TOML and YAML lists.
+## [1.30.0] - 2026-12-10
+
+- Make the quota widget fit alongside other status-bar indicators. A slightly smaller percentage and reset label keeps both tracks easy to see; the tracks slim down only when vertical space is tight.
+- MCP URL sync now uses Streamable HTTP only. Saved SSE targets receive the HTTP URL on their next sync; clients configured explicitly for SSE need a one-time transport change. Sync accepts JSONC, preserves byte order marks, comments, and line endings, and can update URLs inside TOML and YAML lists.
 - Open Air Accounts from the proxy settings to connect supported Air agents. The legacy AI Assistant settings link is shown only when AI Assistant is enabled; Air’s built-in editor completion uses JetBrains AI.
 
 ## [1.29.0] - 2026-12-08
@@ -840,7 +842,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.30.0...HEAD
+[1.30.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...1.30.0
 [1.29.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...1.29.0
 [1.28.3]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.2...1.28.3
 [1.28.2]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.1...1.28.2
