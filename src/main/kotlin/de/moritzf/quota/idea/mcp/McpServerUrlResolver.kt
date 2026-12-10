@@ -1,13 +1,12 @@
 package de.moritzf.quota.idea.mcp
 
 import com.intellij.openapi.diagnostic.Logger
+import de.moritzf.quota.idea.common.QuotaBundle
 
 internal object McpServerUrlResolver {
     private val logger = Logger.getInstance(McpServerUrlResolver::class.java)
 
-    fun currentEndpoints(): McpServerEndpoints? {
-        return currentStatus().endpoints
-    }
+    fun currentUrl(): String? = currentStatus().url
 
     fun currentStatus(): McpServerStatus {
         return runCatching {
@@ -22,22 +21,21 @@ internal object McpServerUrlResolver {
                 )
             }
 
-            val port = serviceClass.getMethod("getPort").invoke(service) as Int
-            val sseUrl =
+            val streamUrl =
                 runCatching {
-                    serviceClass.getMethod("getServerSseUrl").invoke(service) as? String
+                    serviceClass.getMethod("getServerStreamUrl").invoke(service) as? String
                 }
                     .getOrNull()
-                    .takeUnless { it.isNullOrBlank() } ?: "http://localhost:$port/sse"
-            val streamUrl = runCatching {
-                serviceClass.getMethod("getServerStreamUrl").invoke(service) as? String
-            }
-                .getOrNull()
-                .takeUnless { it.isNullOrBlank() }
+                    ?.takeIf { it.isNotBlank() }
+                    ?: run {
+                        val port = serviceClass.getMethod("getPort").invoke(service) as Int
+                        // JetBrains mounts Streamable HTTP at /stream.
+                        "http://localhost:$port/stream"
+                    }
             McpServerStatus(
                 state = McpServerStatusState.RUNNING,
-                message = "MCP server running at $sseUrl",
-                endpoints = McpServerEndpoints(sseUrl = sseUrl, port = port, streamUrl = streamUrl),
+                message = QuotaBundle.message("settings.mcp.status.running", streamUrl),
+                url = streamUrl,
             )
         }
             .getOrElse { error ->
@@ -78,7 +76,7 @@ internal object McpServerUrlResolver {
 internal data class McpServerStatus(
     val state: McpServerStatusState,
     val message: String,
-    val endpoints: McpServerEndpoints? = null,
+    val url: String? = null,
 )
 
 internal enum class McpServerStatusState {

@@ -124,9 +124,35 @@ For OCR figure export, choose **SVG** (default, with PNG fallback), **PNG**, or 
 
 ## MCP server URL sync
 
-IntelliJ's MCP server may change ports after a restart. Enable **Sync IntelliJ MCP server URL to config and text files**, select your client config files, the format and the properties to update, and the plugin keeps them pointed at the active server. For **Plain text (URL only)** targets, and for files ending in `.txt`, `.text`, `.config`, or `.setting`, the file contains nothing but the current URL and is created if it does not exist. Settings also show the server's current status.
+Enable **Sync IntelliJ MCP server URL to config and text files** to keep clients pointed at IntelliJ’s Streamable HTTP endpoint when its port changes. Start by adding an IntelliJ MCP server to your client. Then select the config file and use the property picker or enter the path below. Sync updates the existing URL only; it preserves unrelated settings, comments, line endings, and byte order marks in JSON, JSONC, TOML, and YAML. Saved SSE targets get the HTTP URL on their next sync. If the client explicitly selects SSE, change its transport in the client config once.
 
-![MCP server sync settings](docs/mcp-sync-settings.png)
+Use the name you gave the server in place of `intellij`. Numbered path segments are zero-based list indexes. The usual user or workspace locations are shown below; choose the file your client actually loads.
+
+| Client | Config file | URL property | Streamable HTTP setting |
+| --- | --- | --- | --- |
+| [JetBrains Air](https://www.jetbrains.com/help/air/air-in-ides-extend-agent-capabilities.html#external-mcp-servers) | `~/.jetbrains/mcp/mcp.json` | `mcpServers.intellij.url` | A `url` entry; reload in Air’s MCP Servers settings for new sessions. |
+| [Codex](https://developers.openai.com/codex/mcp) | `~/.codex/config.toml` or `.codex/config.toml` in a trusted project | `mcp_servers.intellij.url` | URL in `[mcp_servers.intellij]`. |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `.mcp.json` or `~/.claude.json` | `mcpServers.intellij.url` for project or user scope | `"type": "http"`; `streamable-http` is also accepted. |
+| [OpenCode](https://opencode.ai/docs/mcp-servers) | `opencode.json(c)` in the project or `~/.config/opencode/` | `mcp.servers.intellij.url` | `"type": "remote"`. Use the legacy `mcp.intellij.url` path if the file still uses the V1 layout. |
+| [Google Antigravity](https://antigravity.google/docs/mcp/) | `~/.gemini/config/mcp_config.json` or `.agents/mcp_config.json` | `mcpServers.intellij.serverUrl` (`url` also accepted) | A `serverUrl` or `url` entry. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) and [Qwen Code](https://qwenlm.github.io/qwen-code-docs/en/users/features/mcp/) | `~/.gemini/settings.json` or `~/.qwen/settings.json`; workspace files under `.gemini/` or `.qwen/` | `mcpServers.intellij.httpUrl` | `httpUrl` selects Streamable HTTP. |
+| [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/add-mcp-servers) and [VS Code Copilot harness](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) | `~/.copilot/mcp-config.json` or `.mcp.json` | `mcpServers.intellij.url` | `"type": "http"`. In VS Code’s older editor-managed `.vscode/mcp.json`, use `servers.intellij.url`. |
+| [Cursor and Grok Build Agents Window](https://docs.grok.com/build/agents-window/mcp) | `~/.cursor/mcp.json` or `.cursor/mcp.json` | `mcpServers.intellij.url` | A `url` entry. |
+| [Grok Build terminal](https://docs.grok.com/build/features/mcp-servers) | `~/.grok/config.toml` or `.grok/config.toml` | `mcp_servers.intellij.url` | URL in `[mcp_servers.intellij]`. |
+| [Pi](https://docs.pi.dev/latest/mcp) and [Kiro](https://kiro.dev/docs/mcp/configuration/) | `~/.pi/agent/mcp.json` or `.pi/mcp.json`; `~/.kiro/settings/mcp.json` or `.kiro/settings/mcp.json` | `mcpServers.intellij.url` | A `url` entry. |
+| [Cline](https://docs.cline.bot/mcp/mcp-overview) | `~/.cline/data/settings/cline_mcp_settings.json` (CLI), or open MCP settings in the extension | `mcpServers.intellij.url` | `"type": "streamableHttp"`. |
+| [Kilo](https://kilo.ai/docs/automate/mcp/using-in-kilo-code) | `~/.config/kilo/kilo.jsonc` or project `kilo.json(c)` | `mcp.intellij.url` | `"type": "remote"`. |
+| [Zed](https://zed.dev/docs/ai/mcp) | Open Zed user settings or use `.zed/settings.json` | `context_servers.intellij.url` | A `url` entry. |
+| [Amp](https://ampcode.com/docs/customize/mcp) | `~/.config/amp/settings.json` or `.amp/settings.json` | `/amp.mcpServers/intellij/url` | A `url` entry. The dot is part of the top-level key. |
+| [Mistral Vibe](https://docs.mistral.ai/vibe/code/cli/mcp-servers) | Vibe’s `config.toml` | `mcp_servers.0.url` for the first `[[mcp_servers]]` entry | `transport = "streamable-http"`. |
+| [Continue](https://docs.continue.dev/customize/deep-dives/mcp) | A YAML file in `.continue/mcpServers/` | `mcpServers.0.url` for the first server | `type: streamable-http`. Continue also accepts the `mcpServers.intellij.url` layout in a JSON file in that folder. |
+| [goose](https://goose-docs.ai/docs/getting-started/using-extensions/) | `~/.config/goose/config.yaml` | `extensions.intellij.uri` | `type: streamable_http`. |
+| [OpenHands CLI](https://docs.openhands.dev/openhands/usage/cli/mcp-servers) | `~/.openhands/mcp.json` | `mcpServers.intellij.url` | Create the entry using `openhands mcp add intellij --transport http <url>`. |
+| [Devin Local](https://docs.devin.ai/desktop/devin-local/customizations#mcp-servers) | `~/.config/devin/mcp_config.json`, `.devin/mcp_config.json`, or `.devin/mcp_config.local.json` | Browse to the URL in the entry created by Devin | Add the server via **Customize → MCPs** as Streamable HTTP. |
+
+Use **Plain text (URL only)** for tools that read a URL from a file. Files ending in `.txt`, `.text`, `.config`, or `.setting` use this format automatically and are created if missing. The file receives only the current URL.
+
+The client must be able to reach IntelliJ on the same host when the endpoint uses loopback. Cloud-only connectors such as [Claude Desktop’s remote connectors](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) cannot use that URL directly.
 
 ## OpenAI-compatible proxy
 

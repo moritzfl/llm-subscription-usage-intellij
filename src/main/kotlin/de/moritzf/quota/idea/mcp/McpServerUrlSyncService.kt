@@ -16,8 +16,7 @@ class McpServerUrlSyncService(
     private val settingsProvider: () -> QuotaSettingsState? = {
         runCatching { QuotaSettingsState.getInstance() }.getOrNull()
     },
-    private val endpointProvider: () -> McpServerEndpoints? =
-        McpServerUrlResolver::currentEndpoints,
+    private val urlProvider: () -> String? = McpServerUrlResolver::currentUrl,
     private val updater: McpJsonTargetUpdater = McpJsonTargetUpdater(),
     private val scheduler: ScheduledExecutorService =
         AppExecutorUtil.getAppScheduledExecutorService(),
@@ -83,12 +82,11 @@ class McpServerUrlSyncService(
         if (!settings.syncIntellijMcpServerUrl) {
             return
         }
-        val endpoints = endpointProvider() ?: return
+        val url = urlProvider() ?: return
         val targets =
             settings.mcpServerSyncTargets.map { it.normalized() }.filter { it.isConfigured() }
 
         targets.forEach { target ->
-            val url = target.transport().urlFor(endpoints)
             runCatching {
                 updater.updateFile(
                     target.jsonFilePath,

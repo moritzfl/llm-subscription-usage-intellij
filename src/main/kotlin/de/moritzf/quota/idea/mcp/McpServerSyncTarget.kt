@@ -3,14 +3,11 @@ package de.moritzf.quota.idea.mcp
 data class McpServerSyncTarget(
     var jsonFilePath: String = "",
     var jsonPropertyPath: String = "",
-    var transportType: String = McpServerTransport.SSE.name,
     var formatType: String = McpServerSyncFormat.AUTO.name,
 ) {
     fun isConfigured(): Boolean =
         jsonFilePath.isNotBlank() &&
             (effectiveFormat() == McpServerSyncFormat.TEXT || jsonPropertyPath.isNotBlank())
-
-    fun transport(): McpServerTransport = McpServerTransport.fromStorageValue(transportType)
 
     fun format(): McpServerSyncFormat = McpServerSyncFormat.fromStorageValue(formatType)
 
@@ -20,7 +17,6 @@ data class McpServerSyncTarget(
         return copy(
             jsonFilePath = jsonFilePath.trim(),
             jsonPropertyPath = jsonPropertyPath.trim(),
-            transportType = transport().name,
             formatType = format().name,
         )
     }
@@ -29,7 +25,7 @@ data class McpServerSyncTarget(
 /** How a sync target stores the IntelliJ MCP server URL. */
 enum class McpServerSyncFormat(val displayName: String) {
     AUTO("Auto (by extension)"),
-    JSON("JSON"),
+    JSON("JSON / JSONC"),
     TOML("TOML"),
     YAML("YAML"),
     TEXT("Plain text (URL only)");
@@ -65,7 +61,8 @@ enum class McpServerSyncFormat(val displayName: String) {
             val normalized = value.trim()
             return entries.firstOrNull { format ->
                 format.name.equals(normalized, ignoreCase = true) ||
-                    format.displayName.equals(normalized, ignoreCase = true)
+                    format.displayName.equals(normalized, ignoreCase = true) ||
+                    (format == JSON && normalized.equals("JSONC", ignoreCase = true))
             } ?: AUTO
         }
     }

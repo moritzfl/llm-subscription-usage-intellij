@@ -1,7 +1,10 @@
 package de.moritzf.quota.idea.mcp
 
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import java.nio.file.Path
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -12,12 +15,138 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.io.TempDir
 
 @OptIn(ExperimentalSerializationApi::class)
 class McpJsonTargetUpdaterTest {
     private val json = Json {
         ignoreUnknownKeys = true
         allowComments = true
+    }
+
+    @Test
+    fun jsoncSyncPreservesBomCrlfAndComments(@TempDir dir: Path) {
+        val original =
+            """
+            // OpenCode 🚀
+            {
+              "extra": [1 /* }, ] */, {"enabled": true /* } */}],
+              "mcp": {
+                "servers": { "intellij": { "type": "remote", "oauth": false, "url": "http://localhost:1/stream", }, },
+              },
+            }
+            """
+                .trimIndent()
+                .replace("\n", "\r\n")
+        val file = dir.resolve("opencode.jsonc")
+        val path = "mcp.servers.intellij.url"
+        val updater = McpJsonTargetUpdater()
+        for (charset in
+            listOf(StandardCharsets.UTF_8, StandardCharsets.UTF_16LE, StandardCharsets.UTF_16BE)) {
+            Files.write(file, ("\uFEFF" + original).toByteArray(charset))
+            assertNull(McpJsonTargetUpdater.validateTargetFile(file.toString(), path))
+            assertTrue(updater.updateFile(file.toString(), path, "http://localhost:42/stream"))
+            val expected = original.replace("localhost:1", "localhost:42")
+            assertContentEquals(
+                ("\uFEFF" + expected).toByteArray(charset),
+                Files.readAllBytes(file),
+            )
+            assertEquals(expected, McpConfigFile.read(file).content)
+            assertEquals(
+                false,
+                updater.updateFile(file.toString(), path, "http://localhost:42/stream"),
+            )
+        }
+    }
+
+    @Test
+    fun updatesDocumentedJsonUrlFieldsWithoutChangingClientTransport() {
+        val configs =
+            mapOf(
+                "mcpServers.intellij.url" to
+                    """{"mcpServers":{"intellij":{"type":"http","url":"OLD"}}}""",
+                "mcpServers.intellij.serverUrl" to
+                    """{"mcpServers":{"intellij":{"serverUrl":"OLD"}}}""",
+                "mcpServers.intellij.httpUrl" to
+                    """{"mcpServers":{"intellij":{"httpUrl":"OLD"}}}""",
+                "mcp.intellij.url" to """{"mcp":{"intellij":{"type":"remote","url":"OLD"}}}""",
+                "servers.intellij.url" to
+                    """{"servers":{"intellij":{"type":"http","url":"OLD"}}}""",
+                "context_servers.intellij.url" to
+                    """{"context_servers":{"intellij":{"url":"OLD"}}}""",
+                "/amp.mcpServers/intellij/url" to
+                    """{"amp.mcpServers":{"intellij":{"url":"OLD"}}}""",
+            )
+        val updater = McpJsonTargetUpdater()
+        val stream = "http://localhost:42/stream"
+        for ((path, config) in configs) {
+            assertNull(McpJsonTargetUpdater.validateTargetContent(config, path), path)
+            assertEquals(
+                config.replace("OLD", stream),
+                updater.updateContent(config, path, stream),
+                path,
+            )
+        }
+    }
+
+    @Test
+    fun updatesVibeArrayOfTablesAndContinueYamlSequence(@TempDir dir: Path) {
+        val fixtures =
+            listOf(
+                Triple(
+                    "config.toml",
+                    "mcp_servers.1.url",
+                    """
+                    [[mcp_servers]]
+                    name = "other"
+                    transport = "streamable-http"
+                    url = "https://example.com/mcp"
+
+                    [[mcp_servers]] # IntelliJ
+                    name = "intellij"
+                    transport = "streamable-http"
+                    url = "http://localhost:1/stream" # keep me
+                    """
+                        .trimIndent(),
+                ),
+                Triple(
+                    "intellij.yaml",
+                    "mcpServers.1.url",
+                    """
+                    name: Continue 🚀
+                    version: 1.0.0
+                    schema: v1
+                    mcpServers:
+                      - name: other
+                        type: streamable-http
+                        url: https://example.com/mcp
+                      - name: intellij
+                        type: streamable-http
+                        url: "http://localhost:1/stream" # keep me
+                    """
+                        .trimIndent(),
+                ),
+            )
+        for ((filename, path, body) in fixtures) {
+            val original = "\uFEFF" + body.replace("\n", "\r\n")
+            val file = Files.writeString(dir.resolve(filename), original)
+            assertNull(McpJsonTargetUpdater.validateTargetFile(file.toString(), path), filename)
+            assertTrue(
+                McpJsonTargetUpdater()
+                    .updateFile(file.toString(), path, "http://localhost:42/stream"),
+            )
+            assertEquals(
+                original.replace("localhost:1", "localhost:42"),
+                Files.readString(file),
+                filename,
+            )
+            val config = McpConfigFile.read(file).content
+            val paths =
+                if (filename.endsWith(".toml"))
+                    McpTomlTargetUpdater.collectStringPropertyPaths(config)
+                else McpYamlTargetUpdater.collectStringPropertyPaths(config)
+            assertTrue(path in paths, filename)
+        }
     }
 
     @Test
@@ -292,7 +421,7 @@ class McpJsonTargetUpdaterTest {
     }
 
     @Test
-    fun likelyMcpServerPathRequiresMcpAndJetbrainsOrIntellij() {
+    fun likelyMcpServerPathRecognizesVsCodeAndZed() {
         val likelyPath =
             McpJsonTargetUpdater.findLikelyMcpServerPath(
                 listOf(
@@ -302,7 +431,13 @@ class McpJsonTargetUpdaterTest {
                 ),
             )
 
-        assertEquals("tooling.intellijMcp.endpoint", likelyPath)
+        assertEquals("servers.jetbrains.url", likelyPath)
+        assertEquals(
+            "context_servers.intellij.url",
+            McpJsonTargetUpdater.findLikelyMcpServerPath(
+                listOf("context_servers.intellij.url", "misc.intellij.url"),
+            ),
+        )
     }
 
     @Test
@@ -316,23 +451,6 @@ class McpJsonTargetUpdaterTest {
             )
 
         assertEquals("mcp_servers.idea.url", likelyPath)
-    }
-
-    @Test
-    fun transportBuildsExpectedUrls() {
-        val endpoints = McpServerEndpoints("http://localhost:63342/sse", 63342)
-
-        assertEquals("http://localhost:63342/sse", McpServerTransport.SSE.urlFor(endpoints))
-        assertEquals(
-            "http://localhost:63342/stream",
-            McpServerTransport.STREAMABLE_HTTP.urlFor(endpoints),
-        )
-        assertEquals(
-            "http://127.0.0.1:64342/stream",
-            McpServerTransport.STREAMABLE_HTTP.urlFor(
-                endpoints.copy(streamUrl = "http://127.0.0.1:64342/stream"),
-            ),
-        )
     }
 
     @Test

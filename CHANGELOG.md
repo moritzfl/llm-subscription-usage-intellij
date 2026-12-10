@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Make the quota status widget shorter so it fits alongside other IDE indicators. The percentage and reset time stay above the two tracks, which get thinner when space is tight.
+- MCP URL sync now uses Streamable HTTP only. Saved SSE targets switch on their next sync. Sync accepts JSONC and preserves BOMs, comments, and line endings, and can update URLs inside TOML and YAML lists.
 
 ## [1.29.0] - 2026-12-08
 

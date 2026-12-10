@@ -11,9 +11,7 @@ import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaSnapshotCache
-import de.moritzf.quota.idea.mcp.McpServerSyncFormat
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
-import de.moritzf.quota.idea.mcp.McpServerTransport
 import de.moritzf.quota.idea.openai.OpenAiProxyService
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
@@ -94,13 +92,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         syncIntellijMcpServerUrl = state.syncIntellijMcpServerUrl
         mcpServerSyncTargets =
             state.mcpServerSyncTargets
-                .map { target ->
-                    target.copy(
-                        transportType =
-                            McpServerTransport.fromStorageValue(target.transportType).name,
-                        formatType = McpServerSyncFormat.fromStorageValue(target.formatType).name,
-                    )
-                }
+                .map { target -> target.copy(formatType = target.format().name) }
                 .toMutableList()
         openAiProxyEnabled = state.openAiProxyEnabled
         openAiProxyPort =

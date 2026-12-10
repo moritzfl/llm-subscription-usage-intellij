@@ -14,16 +14,15 @@ import com.intellij.ui.table.JBTable
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
+import de.moritzf.quota.idea.mcp.McpConfigFile
 import de.moritzf.quota.idea.mcp.McpJsonTargetUpdater
 import de.moritzf.quota.idea.mcp.McpJsonTargetValidationProblem
 import de.moritzf.quota.idea.mcp.McpServerSyncFormat
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
-import de.moritzf.quota.idea.mcp.McpServerTransport
 import de.moritzf.quota.idea.mcp.McpTomlTargetUpdater
 import de.moritzf.quota.idea.mcp.McpYamlTargetUpdater
 import java.awt.Component
 import java.awt.Dimension
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import javax.swing.AbstractCellEditor
 import javax.swing.DefaultCellEditor
@@ -36,7 +35,6 @@ import javax.swing.table.TableCellEditor
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.TreePath
 import javax.swing.tree.TreeSelectionModel
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -59,7 +57,6 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             override fun getColumnClass(columnIndex: Int): Class<*> {
                 return when (columnIndex) {
                     FORMAT_COLUMN -> McpServerSyncFormat::class.java
-                    TRANSPORT_COLUMN -> McpServerTransport::class.java
                     else -> String::class.java
                 }
             }
@@ -78,20 +75,17 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             preferredScrollableViewportSize = Dimension(JBUI.scale(760), JBUI.scale(180))
             rowHeight = JBUI.scale(26)
             fillsViewportHeight = true
-            columnModel.getColumn(FILE_COLUMN).preferredWidth = JBUI.scale(270)
+            columnModel.getColumn(FILE_COLUMN).preferredWidth = JBUI.scale(360)
             columnModel.getColumn(FILE_COLUMN).cellEditor = JsonFileCellEditor()
             columnModel.getColumn(FILE_COLUMN).cellRenderer = ValidationCellRenderer(FILE_COLUMN)
             columnModel.getColumn(FORMAT_COLUMN).preferredWidth = JBUI.scale(160)
             columnModel.getColumn(FORMAT_COLUMN).cellEditor =
                 DefaultCellEditor(JComboBox(McpServerSyncFormat.entries.toTypedArray()))
-            columnModel.getColumn(PROPERTY_COLUMN).preferredWidth = JBUI.scale(210)
+            columnModel.getColumn(PROPERTY_COLUMN).preferredWidth = JBUI.scale(240)
             columnModel.getColumn(PROPERTY_COLUMN).cellEditor =
                 PropertyPathCellEditor(::choosePropertyPath)
             columnModel.getColumn(PROPERTY_COLUMN).cellRenderer =
                 ValidationCellRenderer(PROPERTY_COLUMN)
-            columnModel.getColumn(TRANSPORT_COLUMN).preferredWidth = JBUI.scale(120)
-            columnModel.getColumn(TRANSPORT_COLUMN).cellEditor =
-                DefaultCellEditor(JComboBox(McpServerTransport.entries.toTypedArray()))
         }
     private var rowValidations: Map<Int, RowValidation> = emptyMap()
 
@@ -141,7 +135,6 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
                 target.jsonFilePath,
                 target.format(),
                 target.jsonPropertyPath,
-                target.transport(),
             ),
         )
     }
@@ -183,16 +176,9 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
                 else -> McpServerSyncFormat.AUTO
             }
         val jsonPropertyPath = (valueAt(row, PROPERTY_COLUMN) as? String).orEmpty().trim()
-        val transport =
-            when (val value = valueAt(row, TRANSPORT_COLUMN)) {
-                is McpServerTransport -> value
-                is String -> McpServerTransport.fromStorageValue(value)
-                else -> McpServerTransport.SSE
-            }
         return McpServerSyncTarget(
             jsonFilePath = jsonFilePath,
             jsonPropertyPath = jsonPropertyPath,
-            transportType = transport.name,
             formatType = format.name,
         )
     }
@@ -274,21 +260,22 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
     }
 
     private fun choosePropertyPath(modelRow: Int, currentPath: String): String? {
-        if (readTargetAt(modelRow).effectiveFormat() == McpServerSyncFormat.TEXT) {
+        val format = readTargetAt(modelRow).effectiveFormat()
+        if (format == McpServerSyncFormat.TEXT) {
             return null
         }
         val jsonFilePath = (model.getValueAt(modelRow, FILE_COLUMN) as? String).orEmpty().trim()
         if (jsonFilePath.isBlank()) {
             Messages.showErrorDialog(
                 table,
-                "Select a JSON, TOML, or YAML file before browsing properties.",
+                "Select a JSON, JSONC, TOML, or YAML file before browsing properties.",
                 "Property Path",
             )
             return null
         }
 
         val rootNode = runCatching {
-            PropertyPathChooserDialog.loadRoot(jsonFilePath)
+            PropertyPathChooserDialog.loadRoot(jsonFilePath, format)
         }
             .getOrElse { error ->
                 Messages.showErrorDialog(
@@ -311,7 +298,7 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
                 FileChooserDescriptorFactory.singleFile()
                     .withTitle("Select MCP Sync Target File")
                     .withDescription(
-                        "Choose the JSON, TOML, YAML, or plain text file to update.",
+                        "Choose the JSON, JSONC, TOML, YAML, or plain text file to update.",
                     )
                     .withShowHiddenFiles(true)
                     .apply { setForcedToUseIdeaFileChooser(true) }
@@ -493,32 +480,28 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         }
 
         companion object {
-            private val json = Json {
-                allowComments = true
-                allowTrailingComma = true
-            }
-
-            fun loadRoot(jsonFilePath: String): DefaultMutableTreeNode {
+            fun loadRoot(
+                jsonFilePath: String,
+                format: McpServerSyncFormat,
+            ): DefaultMutableTreeNode {
                 val file = McpJsonTargetUpdater.resolveJsonFilePath(jsonFilePath)
                 require(Files.exists(file)) { "Target file does not exist: $file" }
 
-                val content = Files.readString(file, StandardCharsets.UTF_8)
-                if (file.extensionEquals("toml")) {
+                val content = McpConfigFile.read(file).content
+                if (format == McpServerSyncFormat.TOML) {
                     return loadSimplePathsRoot(
                         file.fileName?.toString() ?: file.toString(),
                         McpTomlTargetUpdater.collectStringPropertyPaths(content),
                     )
                 }
-                if (file.extensionEquals("yaml") || file.extensionEquals("yml")) {
+                if (format == McpServerSyncFormat.YAML) {
                     return loadSimplePathsRoot(
                         file.fileName?.toString() ?: file.toString(),
                         McpYamlTargetUpdater.collectStringPropertyPaths(content),
                     )
                 }
 
-                val rootElement = json.parseToJsonElement(content)
-                val rootObject =
-                    rootElement as? JsonObject ?: error("Top-level JSON value must be an object.")
+                val rootObject = McpJsonTargetUpdater.parseRootObject(content)
                 val rootLabel = file.fileName?.toString() ?: file.toString()
                 return DefaultMutableTreeNode(PropertyPathNode(rootLabel, null, canUpdate = false))
                     .apply {
@@ -622,13 +605,6 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             }
 
             private const val VALUE_PREVIEW_LENGTH = 120
-
-            private fun java.nio.file.Path.extensionEquals(extension: String): Boolean {
-                return fileName
-                    ?.toString()
-                    ?.substringAfterLast('.', missingDelimiterValue = "")
-                    ?.equals(extension, ignoreCase = true) == true
-            }
         }
     }
 
@@ -649,10 +625,9 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
     }
 
     companion object {
-        private val COLUMNS = arrayOf("MCP sync file", "Format", "Property path", "Transport")
+        private val COLUMNS = arrayOf("MCP sync file", "Format", "Property path")
         private const val FILE_COLUMN = 0
         private const val FORMAT_COLUMN = 1
         private const val PROPERTY_COLUMN = 2
-        private const val TRANSPORT_COLUMN = 3
     }
 }

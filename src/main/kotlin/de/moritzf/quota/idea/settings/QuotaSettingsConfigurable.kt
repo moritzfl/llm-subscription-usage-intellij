@@ -683,14 +683,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         return panel {
             row { cell(mcpSyncCheckBox!!) }
 
-            row {
-                comment(
-                    "IntelliJ's integrated MCP server can change its port from time to time. " +
-                        "When sync is enabled, this plugin writes the current server URL to the selected agent " +
-                        "configuration files on startup and after settings changes, so those agents keep pointing " +
-                        "at the correct IntelliJ MCP server.",
-                )
-            }
+            row { comment(message("settings.mcp.sync.intro")) }
 
             row { statusCell(mcpServerStatusLabel!!) }
 
