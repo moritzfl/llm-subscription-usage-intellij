@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Make the quota status widget shorter so it fits alongside other IDE indicators. The percentage and reset time stay above the two tracks, which get thinner when space is tight.
+
 ## [1.29.0] - 2026-12-08
 
 - Sync the IntelliJ MCP server URL to plain text files: choose **Plain text (URL only)** as the format of a sync target, or use a `.txt`, `.text`, `.config`, or `.setting` file, and the file receives only the current URL as its content. Missing files are created.

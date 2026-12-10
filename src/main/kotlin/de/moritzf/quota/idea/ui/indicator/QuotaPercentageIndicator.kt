@@ -3,9 +3,7 @@ package de.moritzf.quota.idea.ui.indicator
 import com.intellij.ui.Gray
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBPanel
 import com.intellij.ui.components.panels.NonOpaquePanel
-import com.intellij.ui.components.panels.VerticalLayout
 import com.intellij.util.ui.JBUI
 import java.awt.Color
 import java.awt.Dimension
@@ -30,130 +28,131 @@ internal object QuotaUsageColors {
     }
 }
 
-internal class QuotaPercentageIndicator(
-    private val minWidth: Int = 110,
-    usageBarHeight: Int = JBUI.scale(5),
-    periodBarHeight: Int = JBUI.scale(5),
-) : NonOpaquePanel(VerticalLayout(JBUI.scale(1), 0)) {
+internal class QuotaPercentageIndicator : NonOpaquePanel() {
     private val textLabel =
-        JBLabel().apply {
-            horizontalAlignment = SwingConstants.LEFT
-            verticalAlignment = SwingConstants.CENTER
-            border = JBUI.Borders.emptyLeft(2)
-            font = font.deriveFont(font.size2D - 1f)
-        }
-    private val usageBar = CompactProgressBar(minWidth - 8, usageBarHeight)
-    private val periodBar = CompactProgressBar(minWidth - 8, periodBarHeight, isPeriodTrack = true)
+        object : JBLabel() {
+                override fun updateUI() {
+                    super.updateUI()
+                    val statusFont = JBUI.CurrentTheme.StatusBar.font()
+                    font =
+                        statusFont.deriveFont((statusFont.size2D - JBUI.scale(2)).coerceAtLeast(1f))
+                    foreground = JBUI.CurrentTheme.StatusBar.Widget.FOREGROUND
+                }
+            }
+            .apply { horizontalAlignment = SwingConstants.CENTER }
+    private var usageFraction = 0.0
+    private var usageColor: Color = QuotaUsageColors.GRAY
+    private var periodFraction: Double? = null
 
     init {
+        layout = null
         add(textLabel)
-        add(usageBar)
-        add(periodBar)
-        periodBar.isVisible = false
     }
 
     fun update(
         text: String,
         fraction: Double,
         fillColor: Color,
-        textColor: Color = DEFAULT_TEXT_COLOR,
         periodElapsedFraction: Double? = null,
     ) {
         textLabel.text = text
-        textLabel.foreground = textColor
-        usageBar.setFraction(fraction)
-        usageBar.fillColor = fillColor
-
-        val showPeriod = periodElapsedFraction != null
-        periodBar.isVisible = showPeriod
-        if (showPeriod) {
-            periodBar.setFraction(periodElapsedFraction)
-            periodBar.fillColor = PERIOD_ELAPSED_FILL
-        }
-
+        usageFraction = fraction.coerceIn(0.0, 1.0)
+        usageColor = fillColor
+        periodFraction = periodElapsedFraction?.coerceIn(0.0, 1.0)
         revalidate()
         repaint()
     }
 
     override fun getPreferredSize(): Dimension {
         val textSize = textLabel.preferredSize
-        val width = maxOf(textSize.width + 4, minWidth)
-        val barBlockHeight =
-            usageBar.preferredSize.height +
-                if (periodBar.isVisible) JBUI.scale(1) + periodBar.preferredSize.height else 0
-        val height = textSize.height + 1 + barBlockHeight
-        return Dimension(width, height)
+        return Dimension(
+            maxOf(100, textSize.width + JBUI.scale(4)),
+            textSize.height + JBUI.scale(DUAL_TRACK_HEIGHT),
+        )
     }
 
-    override fun getMinimumSize(): Dimension = preferredSize
+    override fun getMinimumSize(): Dimension =
+        Dimension(preferredSize.width, textLabel.preferredSize.height)
 
-    override fun getMaximumSize(): Dimension = preferredSize
+    override fun doLayout() {
+        val textHeight = minOf(textLabel.preferredSize.height, height)
+        val top = (height - textHeight - tracksHeight(textHeight)) / 2
+        textLabel.setBounds(0, top, width, textHeight)
+    }
 
-    private class CompactProgressBar(
-        barWidth: Int,
-        height: Int,
-        private val isPeriodTrack: Boolean = false,
-    ) : JBPanel<CompactProgressBar>(null) {
-        var fillColor: Color = QuotaUsageColors.GREEN
-            set(value) {
-                field = value
-                repaint()
-            }
+    // Let the tracks give up height first when the status bar is shorter than preferred.
+    private fun tracksHeight(textHeight: Int): Int =
+        minOf(height - textHeight, JBUI.scale(if (periodFraction == null) 4 else DUAL_TRACK_HEIGHT))
 
-        private var fraction: Double = 0.0
+    override fun paintComponent(g: Graphics) {
+        super.paintComponent(g)
+        val tracksHeight = tracksHeight(textLabel.height)
+        if (width <= 0 || tracksHeight <= 0) return
 
-        init {
-            isOpaque = false
-            preferredSize = Dimension(barWidth, height)
-            minimumSize = Dimension(barWidth, height)
-            maximumSize = Dimension(Int.MAX_VALUE, height)
-        }
-
-        fun setFraction(value: Double) {
-            fraction = value.coerceIn(0.0, 1.0)
-            revalidate()
-            repaint()
-        }
-
-        override fun paintComponent(g: Graphics) {
-            val width = width.coerceAtLeast(1)
-            val height = height.coerceAtLeast(1)
-            val arc = height
-            val graphics = g.create() as Graphics2D
+        val top = textLabel.y + textLabel.height
+        val elapsed = periodFraction
+        val graphics = g.create() as Graphics2D
+        try {
             graphics.setRenderingHint(
                 RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON,
             )
-
-            graphics.color =
-                if (isPeriodTrack) PERIOD_TRACK_BACKGROUND else DEFAULT_PROGRESS_BACKGROUND
-            graphics.fillRoundRect(0, 0, width, height, arc, arc)
-
-            val fillWidth =
-                when {
-                    fraction <= 0.0 -> 0
-                    fraction >= 1.0 -> width
-                    else -> maxOf(arc, (width * fraction).roundToInt())
-                }
-            if (fillWidth > 0) {
-                graphics.color = fillColor
-                graphics.fillRoundRect(0, 0, fillWidth, height, arc, arc)
+            if (elapsed == null || tracksHeight == 1) {
+                paintTrack(
+                    graphics,
+                    top,
+                    tracksHeight,
+                    usageFraction,
+                    usageColor,
+                    USAGE_TRACK_BACKGROUND,
+                )
+            } else {
+                val gap = minOf(JBUI.scale(1), tracksHeight - 2)
+                val periodHeight = (tracksHeight - gap) / 2
+                val usageHeight = tracksHeight - gap - periodHeight
+                paintTrack(
+                    graphics,
+                    top,
+                    usageHeight,
+                    usageFraction,
+                    usageColor,
+                    USAGE_TRACK_BACKGROUND,
+                )
+                paintTrack(
+                    graphics,
+                    top + usageHeight + gap,
+                    periodHeight,
+                    elapsed,
+                    PERIOD_ELAPSED_FILL,
+                    PERIOD_TRACK_BACKGROUND,
+                )
             }
-
-            graphics.color = TRACK_BORDER
-            graphics.drawRoundRect(0, 0, width - 1, height - 1, arc, arc)
-
+        } finally {
             graphics.dispose()
         }
+    }
 
-        override fun doLayout() = Unit
+    private fun paintTrack(
+        graphics: Graphics2D,
+        y: Int,
+        height: Int,
+        fraction: Double,
+        fill: Color,
+        background: Color,
+    ) {
+        graphics.color = background
+        graphics.fillRoundRect(0, y, width, height, height, height)
+        if (fraction > 0.0) {
+            val fillWidth = (width * fraction).roundToInt().coerceAtLeast(1)
+            graphics.color = fill
+            graphics.fillRoundRect(0, y, fillWidth, height, height, height)
+        }
     }
 
     private companion object {
-        private val DEFAULT_PROGRESS_BACKGROUND = JBColor(Gray._220, Gray._95)
+        private const val DUAL_TRACK_HEIGHT = 7
+        private val USAGE_TRACK_BACKGROUND = JBColor(Gray._220, Gray._95)
         private val PERIOD_TRACK_BACKGROUND = JBColor(Color(228, 233, 240), Color(52, 58, 68))
         private val PERIOD_ELAPSED_FILL = JBColor(Color(148, 176, 214), Color(88, 112, 148))
-        private val TRACK_BORDER = JBColor(Color(190, 198, 210, 120), Color(90, 98, 112, 140))
-        private val DEFAULT_TEXT_COLOR = JBColor(Gray._60, Gray._210)
     }
 }
