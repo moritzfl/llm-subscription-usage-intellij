@@ -6,6 +6,7 @@ import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.extensions.PluginId
 import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.server.JsonHelper
+import de.moritzf.quota.idea.common.QuotaBundle
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.extension
@@ -39,6 +40,14 @@ object AiCompletionSetupInspector {
         optionsDir: Path? = optionsDirectory(),
         powerSaveEnabled: Boolean = runCatching { PowerSaveMode.isEnabled() }.getOrDefault(false),
     ): AiCompletionSetupReport {
+        if (!pluginFound) {
+            return AiCompletionSetupReport(
+                pluginFound = false,
+                baseUrlFound = false,
+                modelFound = false,
+                summary = QuotaBundle.message("settings.proxy.fim.legacy.unavailable"),
+            )
+        }
         val files = optionsDir?.let(::readOptionFiles).orEmpty()
         val haystack = files.values.joinToString("\n")
         val normalizedBase = normalizeUrl(baseUrl)
@@ -99,8 +108,6 @@ object AiCompletionSetupInspector {
 
         val summary =
             when {
-                !pluginFound ->
-                    "JetBrains AI Assistant was not found. Install it to use AI Completion in the editor."
                 !baseUrlFound && !modelFound ->
                     "AI Completion is not pointed at this proxy yet. Follow the setup steps above."
                 baseUrlFound && modelFound && issues.isEmpty() ->

@@ -160,7 +160,7 @@ The proxy serves your subscriptions and API-key connections as a local OpenAI- a
 
 1. Open the **Proxy** tab in the plugin settings, check **Enable local subscription proxy**, choose providers, and apply.
 2. Use **Copy Base URL** and **Copy API Key** to configure your client. Use the URL **without `/v1`**.
-3. For Junie, add a LiteLLM provider with those details; models are discovered automatically.
+3. For supported agents in JetBrains Air, click **Open Air Accounts** and choose **More Providers → OpenAI**. Paste the proxy URL and key, test the connection, then select that account in the agent session. For Junie CLI, use a LiteLLM provider.
 
 The proxy serves `/v1/chat/completions`, `/v1/responses` where supported, `/v1/completions` for FIM, `/v1/models`, and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
 
@@ -188,7 +188,9 @@ All model, document, vision, and completion tests use the current unsaved settin
 - **Adapted via chat:** other eligible models, including Claude models available through Copilot or OpenCode, receive the code before and after the cursor as a chat request. Suggestions may take seconds and consume chat quota; quality varies by model.
 - **Model availability:** the completion picker lists eligible models for your connected accounts.
 
-To enable JetBrains AI Completion:
+Air provides its own cloud completion and next edit suggestions through JetBrains AI. Its Accounts settings configure agents, not a custom editor FIM endpoint. The proxy’s `/v1/completions` remains available to other FIM clients and to the legacy AI Assistant integration. JetBrains [ends AI Assistant support on January 8, 2027](https://www.jetbrains.com/help/ai-assistant/switch-to-air.html).
+
+On an IDE with legacy AI Assistant enabled:
 
 1. Open `Settings` > `Tools` > `AI Assistant` > `Providers & API keys` > `AI Completion`.
 2. Select **OpenAI Compatible** and enter the copied proxy URL (without `/v1`) and API key.

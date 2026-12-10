@@ -255,8 +255,8 @@ internal class SubscriptionProxySettingsPanel(
                         .comment(message("settings.proxy.intro"), MAX_LINE_LENGTH_WORD_WRAP)
                 }
                 row {
-                    link("Open Providers & API keys") {
-                        AiAssistantSettingsNavigator.openProvidersAndApiKeys(
+                    link(message("settings.proxy.air.accounts")) {
+                        JetBrainsAiSettingsNavigator.openAirAccounts(
                             this@SubscriptionProxySettingsPanel,
                         )
                     }
@@ -311,30 +311,34 @@ internal class SubscriptionProxySettingsPanel(
                     }
                     indent {
                         row {
-                            link("Open AI Completion settings") {
-                                AiAssistantSettingsNavigator.openAiCompletion(
-                                    this@SubscriptionProxySettingsPanel,
+                            comment(message("settings.proxy.fim.air"), MAX_LINE_LENGTH_WORD_WRAP)
+                        }
+                        if (AiCompletionSetupInspector.isAiAssistantEnabled()) {
+                            row {
+                                link(message("settings.proxy.fim.legacy.open")) {
+                                    JetBrainsAiSettingsNavigator.openAiCompletion(
+                                        this@SubscriptionProxySettingsPanel,
+                                    )
+                                }
+                            }
+                            row {
+                                comment(
+                                    message(
+                                        "settings.proxy.fim.legacy.setup",
+                                        CompletionsConfig.FIM_ALIAS_ID,
+                                    ),
+                                    MAX_LINE_LENGTH_WORD_WRAP,
                                 )
                             }
                         }
-                        row {
-                            comment(
-                                "Point AI Completion at this proxy." +
-                                    "<ul>" +
-                                    "<li>Provider: OpenAI Compatible</li>" +
-                                    "<li>Base URL: Copy Base URL</li>" +
-                                    "<li>API key: Copy API Key</li>" +
-                                    "<li>Model: ${CompletionsConfig.FIM_ALIAS_ID}</li>" +
-                                    "<li>Prompt schema: Auto</li>" +
-                                    "</ul>" +
-                                    "Then type in the editor and wait for gray suggestions.",
-                            )
-                        }
-                        row("AI Completion model:") {
+                        row(message("settings.proxy.fim.model.label")) {
                             cell(fimIdeModelIdField)
                                 .gap(RightGap.SMALL)
                                 .comment(
-                                    "IntelliJ autodetects how to talk to the model from this name. Using ${CompletionsConfig.FIM_ALIAS_ID} keeps AI Completion on FIM and prevents a misconfigured prompt schema.",
+                                    message(
+                                        "settings.proxy.fim.model.help",
+                                        CompletionsConfig.FIM_ALIAS_ID,
+                                    ),
                                     MAX_LINE_LENGTH_WORD_WRAP,
                                 )
                             cell(copyCompletionsModelButton)

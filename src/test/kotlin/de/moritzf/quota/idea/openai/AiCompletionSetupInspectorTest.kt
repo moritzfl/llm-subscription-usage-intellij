@@ -8,6 +8,26 @@ import kotlin.test.assertTrue
 
 class AiCompletionSetupInspectorTest {
     @Test
+    fun disabledAssistantDoesNotReportLegacySettingsAsActive() {
+        val dir = Files.createTempDirectory("fim-setup-disabled")
+        Files.writeString(
+            dir.resolve("llm.xml"),
+            """<option name="url" value="http://127.0.0.1:14621"/><option name="model" value="${CompletionsConfig.FIM_ALIAS_ID}"/>""",
+        )
+        val report =
+            AiCompletionSetupInspector.inspect(
+                baseUrl = "http://127.0.0.1:14621",
+                pluginFound = false,
+                optionsDir = dir,
+                powerSaveEnabled = false,
+            )
+
+        assertFalse(report.baseUrlFound)
+        assertFalse(report.modelFound)
+        assertTrue(report.summary.contains("other FIM clients"))
+    }
+
+    @Test
     fun detectsBaseUrlAndModelInOptions() {
         val dir = Files.createTempDirectory("fim-setup")
         Files.writeString(
