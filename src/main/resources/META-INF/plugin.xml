@@ -12,7 +12,7 @@
             <li><b>Bring your own API</b> — add named OpenAI-compatible or LiteLLM connections with API keys, automatic or manual model lists, and chat, image, and native-PDF tests before Apply. Use them through the same local proxy for Junie, AI Chat, and chat-adapted code completion. LiteLLM also provides model metadata and virtual-key budgets; generic APIs have no quota tracking.</li>
             <li><b>MCP server URL sync</b> — keeps JSON, TOML, and YAML client config files pointed at IntelliJ's active MCP endpoint when its port changes.</li>
         </ul>
-        <p>Plugin-managed credentials are stored in IntelliJ Password Safe. Antigravity and Azure are CLI exceptions: AGY 1.1.11 or later, and Azure CLI <code>az account get-access-token</code>, using their own logins without importing credential files.</p>
+        <p>Plugin-managed credentials are stored in IntelliJ Password Safe. Antigravity (AGY 1.1.11 or later), Azure (Azure CLI), and JetBrains AI (Air/Central CLI) can use their own CLI logins without importing credential files. This plugin also offers an independent, experimental JetBrains AI browser login.</p>
     ]]></description>
 
     <depends>com.intellij.modules.platform</depends>

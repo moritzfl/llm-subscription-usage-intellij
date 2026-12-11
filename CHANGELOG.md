@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-- Track JetBrains AI period and top-up credits using the current Air/Central CLI login, or an independent experimental browser login with license or workspace selection.
+## [1.31.0] - 2026-12-11
+
+- Track JetBrains AI quota in the status bar, popup, and `subscription_quota`. Use the current Air/Central CLI login or an independent, unofficial experimental browser login; select a license or workspace when needed. Period credits, top-ups, and refill times are shown separately.
 
 ## [1.30.0] - 2026-12-10
 
@@ -844,7 +846,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.30.0...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.0...HEAD
+[1.31.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...1.30.0
 [1.29.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...1.29.0
 [1.28.3]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.2...1.28.3
