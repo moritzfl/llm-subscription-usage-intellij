@@ -22,6 +22,7 @@ import de.moritzf.quota.idea.settings.AzureSettingsPanel
 import de.moritzf.quota.idea.settings.ClaudeSettingsPanel
 import de.moritzf.quota.idea.settings.CursorSettingsPanel
 import de.moritzf.quota.idea.settings.GitHubSettingsPanel
+import de.moritzf.quota.idea.settings.JetBrainsSettingsPanel
 import de.moritzf.quota.idea.settings.KimiSettingsPanel
 import de.moritzf.quota.idea.settings.MiniMaxSettingsPanel
 import de.moritzf.quota.idea.settings.MistralSettingsPanel
@@ -38,6 +39,7 @@ import de.moritzf.quota.idea.ui.indicator.AzureUi
 import de.moritzf.quota.idea.ui.indicator.ClaudeUi
 import de.moritzf.quota.idea.ui.indicator.CursorUi
 import de.moritzf.quota.idea.ui.indicator.GitHubUi
+import de.moritzf.quota.idea.ui.indicator.JetBrainsUi
 import de.moritzf.quota.idea.ui.indicator.KimiUi
 import de.moritzf.quota.idea.ui.indicator.MiniMaxUi
 import de.moritzf.quota.idea.ui.indicator.MistralUi
@@ -48,6 +50,7 @@ import de.moritzf.quota.idea.ui.indicator.ProviderUi
 import de.moritzf.quota.idea.ui.indicator.SuperGrokUi
 import de.moritzf.quota.idea.ui.indicator.ZaiUi
 import de.moritzf.quota.idea.zai.ZaiApiKeyStore
+import de.moritzf.quota.jetbrains.JetBrainsQuota
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.minimax.MiniMaxQuota
 import de.moritzf.quota.mistral.MistralQuota
@@ -289,6 +292,19 @@ internal object ProviderCatalog {
                     }
                 },
                 ideProxyFactory = IdeProxyFactories::github,
+            ),
+            descriptor(
+                type = QuotaProviderType.JETBRAINS,
+                capabilities = ProviderCapabilities(oauth = true),
+                quotaFactory = { JetBrainsQuotaProvider(accountId = it.id) },
+                snapshotCodec = EnvelopeQuotaCodec(JetBrainsQuota.serializer()),
+                mcpEmpty = "No JetBrains AI quota response available",
+                settings = { ctx -> JetBrainsSettingsPanel(ctx.modalityComponentProvider) },
+                ui = JetBrainsUi,
+                isQuotaConfigured = {
+                    JetBrainsQuotaProvider.configured(QuotaProviderType.JETBRAINS.id)
+                },
+                isQuotaConfiguredForAccount = JetBrainsQuotaProvider::configured,
             ),
             descriptor(
                 type = QuotaProviderType.KIMI,

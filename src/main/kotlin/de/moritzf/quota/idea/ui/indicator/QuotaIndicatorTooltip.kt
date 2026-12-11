@@ -8,6 +8,7 @@ import de.moritzf.quota.idea.common.QuotaBundle
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.popup.codexPlanLabel
+import de.moritzf.quota.jetbrains.JetBrainsQuota
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.minimax.MiniMaxQuota
 import de.moritzf.quota.mistral.MistralQuota
@@ -87,6 +88,7 @@ internal fun indicatorPlanName(quota: ProviderQuota?): String? {
             is ClaudeQuota -> quota.plan
             is CursorQuota -> quota.planName.ifBlank { quota.membershipType }
             is GitHubQuota -> quota.plan
+            is JetBrainsQuota -> quota.accessName
             is KimiQuota -> quota.plan
             is MiniMaxQuota ->
                 when {
@@ -129,6 +131,12 @@ private fun indicatorTooltipUsage(quota: ProviderQuota?): IndicatorTooltipUsage 
                 "used ($kind)",
             )
         }
+        is JetBrainsQuota ->
+            IndicatorTooltipUsage(
+                quota.usageFraction()?.times(100)?.roundToInt(),
+                compactReset(quota.resetsAt),
+                "used",
+            )
         is OpenAiCodexQuota -> openAiTooltipUsage(quota)
         is OpenCodeQuota -> {
             val state = openCodeIndicatorState(quota) ?: return IndicatorTooltipUsage(null, null)

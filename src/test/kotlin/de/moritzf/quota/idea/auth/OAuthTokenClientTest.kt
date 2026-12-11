@@ -26,6 +26,42 @@ import org.intellij.lang.annotations.Language
 
 class OAuthTokenClientTest {
     @Test
+    fun retainsIdTokenOnlyWhenRequestedAndKeepsItAcrossRefresh() = runBlocking {
+        val login =
+            OAuthTokenClient(
+                    FakeHttpClient(
+                        responseBody =
+                            """{"access_token":"access","refresh_token":"refresh","id_token":"identity","expires_in":3600}""",
+                    ),
+                    config().copy(retainIdToken = true),
+                )
+                .exchangeAuthorizationCode("code", "verifier")
+        assertEquals("identity", login.idToken)
+
+        val refreshed =
+            OAuthTokenClient(
+                    FakeHttpClient(
+                        responseBody = """{"access_token":"new-access","expires_in":3600}""",
+                    ),
+                    config().copy(retainIdToken = true),
+                )
+                .refreshCredentials(login)
+        assertEquals("identity", refreshed.idToken)
+        assertEquals("refresh", refreshed.refreshToken)
+
+        val ordinary =
+            OAuthTokenClient(
+                    FakeHttpClient(
+                        responseBody =
+                            """{"access_token":"access","refresh_token":"refresh","id_token":"identity","expires_in":3600}""",
+                    ),
+                    config(),
+                )
+                .exchangeAuthorizationCode("code", "verifier")
+        assertEquals(null, ordinary.idToken)
+    }
+
+    @Test
     fun exchangeUsesJwtExpiryWhenExpiresInIsMissing() = runBlocking {
         val expiresAtSeconds = System.currentTimeMillis() / 1000 + 3600
         val accessToken = buildToken("""{"exp":$expiresAtSeconds}""")

@@ -25,6 +25,14 @@ internal data class QuotaSettingsDraft(
     fun validate() {
         require(accounts.all { it.name.isNotBlank() }) { "Account names cannot be blank." }
         require(
+            accounts.count {
+                it.providerType() == de.moritzf.quota.idea.common.QuotaProviderType.JETBRAINS &&
+                    it.jetBrainsUsesCli()
+            } <= 1,
+        ) {
+            "Only one JetBrains AI account can use the current Air CLI login."
+        }
+        require(
             accounts
                 .groupBy { it.typeId }
                 .values

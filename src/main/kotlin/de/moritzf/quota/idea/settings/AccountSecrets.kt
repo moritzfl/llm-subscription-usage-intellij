@@ -25,6 +25,7 @@ internal object AccountSecrets {
             QuotaProviderType.AZURE -> Unit // Removing the entry never logs out Azure CLI.
             QuotaProviderType.OPEN_AI,
             QuotaProviderType.CLAUDE,
+            QuotaProviderType.JETBRAINS,
             QuotaProviderType.SUPERGROK -> runCatching {
                     val type = account.providerType()!!
                     QuotaAuthService.getInstance().clearCredentials(id, type)

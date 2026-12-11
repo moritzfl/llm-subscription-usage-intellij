@@ -6,6 +6,7 @@ import de.moritzf.quota.antigravity.AntigravityQuota
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.cursor.CursorQuota
 import de.moritzf.quota.github.GitHubQuota
+import de.moritzf.quota.jetbrains.JetBrainsQuota
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.minimax.MiniMaxQuota
 import de.moritzf.quota.mistral.MistralQuota
@@ -59,6 +60,15 @@ internal object OperationQuota {
                         window.usagePercent?.let { NamedWindow(window.id, it, window.resetsAt) }
                     },
                     quota.fetchedAt,
+                )
+            // A seat can be blocked by its organization pool even with personal credits left.
+            is JetBrainsQuota ->
+                OperationQuotaStatus(
+                    exhausted = false,
+                    limitingPool = "period",
+                    usagePercent = quota.usageFraction()?.times(100),
+                    resetsAt = quota.resetsAt,
+                    fetchedAt = quota.fetchedAt,
                 )
             is OpenAiCodexQuota -> openAi(quota, model)
             is ClaudeQuota ->

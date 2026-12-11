@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Track JetBrains AI period and top-up credits using the current Air/Central CLI login, or an independent experimental browser login with license or workspace selection.
+
 ## [1.30.0] - 2026-12-10
 
 - Make the quota widget fit alongside other status-bar indicators. A slightly smaller percentage and reset label keeps both tracks easy to see; the tracks slim down only when vertical space is tight.

@@ -176,7 +176,9 @@ internal fun SubscriptionOperations.accountStatus(
         reason = reason,
         snapshotAgeMs = snapshotAgeMs,
         fetchedAt = op.fetchedAt?.toString(),
-        quotaAvailable = if (quota == null) null else !op.exhausted,
+        quotaAvailable =
+            if (quota == null || quota is de.moritzf.quota.jetbrains.JetBrainsQuota) null
+            else !op.exhausted,
         limitingPool = op.limitingPool,
         usagePercent = op.usagePercent,
         resetsAt = op.resetsAt?.toString(),

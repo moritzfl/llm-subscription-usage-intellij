@@ -4,9 +4,16 @@ import com.intellij.mock.MockApplication
 import com.intellij.openapi.util.Disposer
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.idea.common.CachedQuotaProvider
+import de.moritzf.quota.idea.common.JetBrainsQuotaProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.idea.settings.QuotaSettingsState
+import de.moritzf.quota.idea.ui.indicator.JetBrainsUi
+import de.moritzf.quota.idea.ui.indicator.ProviderAuthState
+import de.moritzf.quota.jetbrains.JetBrainsCreditPool
+import de.moritzf.quota.jetbrains.JetBrainsQuota
+import de.moritzf.quota.jetbrains.JetBrainsQuotaException
 import de.moritzf.quota.shared.JsonSupport
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,6 +23,83 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class QuotaResponseOperationsTest {
+    @Test
+    fun jetBrainsMcpNeverExportsRateLimitBodyAndPreservesNativeFields() {
+        val settings = QuotaSettingsState()
+        val account =
+            settings.addAccount(QuotaProviderType.JETBRAINS).apply {
+                setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+            }
+        val good = """{"quota":{"future_pool":{"available":42}},"refill":{"next":123}}"""
+        var step = 0
+        val provider =
+            JetBrainsQuotaProvider(
+                accountId = account.id,
+                account = { account },
+                login = {
+                    if (step++ != 1)
+                        throw JetBrainsQuotaException(
+                            "rate limited",
+                            429,
+                            """{"private_error":"limit body"}""",
+                        )
+                    JetBrainsQuota(
+                        "login",
+                        period = JetBrainsCreditPool(1.0, 10.0, 9.0),
+                        fetchedAt = kotlin.time.Instant.parse("2026-10-22T13:51:46Z"),
+                        rawJson = good,
+                    )
+                },
+            )
+        val service =
+            QuotaUsageService(
+                providers = listOf(provider),
+                settingsProvider = { settings },
+                updatePublisher = {},
+                scheduleOnInit = false,
+            )
+        val disposable = Disposer.newDisposable()
+        val app = MockApplication.setUp(disposable)
+        app.registerService(QuotaSettingsState::class.java, settings)
+        app.registerService(QuotaUsageService::class.java, service)
+        try {
+            val operations = SubscriptionOperations()
+            val first = operations.quotaResult(provider.type)
+            assertFalse(first.contains("private_error"))
+            assertEquals(
+                "rate limited",
+                JsonSupport.json
+                    .parseToJsonElement(first)
+                    .jsonObject["error"]!!
+                    .jsonPrimitive
+                    .content,
+            )
+            assertEquals(good, operations.quotaResult(provider.type))
+            assertEquals(ProviderAuthState.AUTHENTICATED, JetBrainsUi.authState(account.id))
+            val stale =
+                JsonSupport.json
+                    .parseToJsonElement(operations.quotaResult(provider.type))
+                    .jsonObject
+            assertEquals(
+                "rate_limited",
+                stale["stale"]!!.jsonObject["reason"]!!.jsonPrimitive.content,
+            )
+            assertEquals(
+                "42",
+                stale["response"]!!
+                    .jsonObject["quota"]!!
+                    .jsonObject["future_pool"]!!
+                    .jsonObject["available"]!!
+                    .jsonPrimitive
+                    .content,
+            )
+            assertFalse(stale.toString().contains("private_error"))
+        } finally {
+            service.dispose()
+            Disposer.dispose(disposable)
+        }
+    }
+
     @Test
     fun rateLimitedReadsReturnTheLastGoodResponseMarkedStale() {
         val settings = QuotaSettingsState()

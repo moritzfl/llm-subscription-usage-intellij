@@ -175,6 +175,9 @@ internal class AccountListPanel(
                     .suggestedAccountName(type, siblings.map { it.name }),
                 isFirstOfType = reuseTypeId,
             )
+        if (type == QuotaProviderType.JETBRAINS && siblings.any { it.jetBrainsUsesCli() }) {
+            created.setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+        }
         pendingAdds += created
         model.add(created)
         list.setSelectedValue(created, true)

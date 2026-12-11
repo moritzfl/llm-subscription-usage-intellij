@@ -40,6 +40,7 @@ Track and use your LLM subscriptions directly in IntelliJ IDEA.
 | Claude (Anthropic) | Browser login | ✓ | — | — | — | — | — | — | — | — |
 | SuperGrok / xAI | Browser / device code | ✓ | ✓ | ✓ | ✓ | ✓ | (✓) | ✓ | ✓ | (✓) |
 | GitHub Copilot | Device code | ✓ | — | — | — | — | (✓) | ✓ | ✓ | ✓ |
+| JetBrains AI | Air CLI or experimental browser login | ✓ | — | — | — | — | — | — | — | — |
 | Cursor | Session cookie | ✓ | — | — | — | — | — | — | — | — |
 | OpenCode (Go / Zen) | Device code | ✓ | — | — | — | — | (✓) | ✓ | ✓ | (✓) |
 | Ollama Cloud | API key | ✓ | ✓ | — | — | — | — | ✓ | ✓ | ✓ |
@@ -60,7 +61,7 @@ Availability depends on your account and selected model. Search, media, document
 - **Proxy** — use subscriptions in OpenAI-compatible clients for chat and other supported requests.
 - **Code completion** — inline suggestions with **every proxy-enabled provider**. ✓ means built-in code completion (native support); (✓) means the plugin asks a chat model to generate the completion; — means unavailable. See [setup and model limits](#inline-code-completion-fim).
 
-Claude, Cursor, and Antigravity accounts provide quota tracking only.
+Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking only.
 
 ## Quick start
 
@@ -86,8 +87,9 @@ Add multiple logins and drag to reorder them in settings; the popup follows that
 
 - **Antigravity:** Install [AGY CLI](https://antigravity.google/docs/cli/install/) 1.1.11 or later, sign in with `agy`, then add Antigravity in settings. It tracks the current CLI account's quota.
 - **Azure:** Install the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli), run `az login`, then select your subscription and resource in settings. Proxy model IDs are `az-<deployment-name>`. Quota reading needs **Cognitive Services Usages Reader**; proxy use does not require that quota permission.
+- **JetBrains AI:** Install [Air CLI](https://www.jetbrains.com/help/air/cli-setup.html) and run `air login`, then add JetBrains AI in settings. The plugin reads `air limit --json` from its current login and selected access source (the older `central` CLI is also detected). One plugin account can use the CLI. Alternatively, select the experimental built-in browser login: it is independent of the CLI, uses undocumented endpoints and may stop working. Load and select a license or workspace if multiple sources are available. Period and top-up credits are shown separately; an organization pool can still block requests.
 
-Each uses its own CLI login and supports one plugin entry. Set the executable path only if automatic detection fails. Azure model access depends on the selected resource and your permissions.
+Each CLI uses its own login and supports one CLI-backed plugin entry. Set the executable path only if automatic detection fails. Azure model access depends on the selected resource and your permissions.
 
 ## MCP tools for IDE chat
 

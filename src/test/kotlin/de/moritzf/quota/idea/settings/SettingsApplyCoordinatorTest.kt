@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.settings
 
+import de.moritzf.quota.idea.common.QuotaProviderType
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -7,6 +8,40 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SettingsApplyCoordinatorTest {
+    @Test
+    fun additionalJetBrainsAccountsDefaultToBuiltInLoginWhenCliIsAlreadyUsed() {
+        val state = QuotaSettingsState()
+        val first = state.addAccount(QuotaProviderType.JETBRAINS)
+        val second = state.addAccount(QuotaProviderType.JETBRAINS)
+        val third = state.addAccount(QuotaProviderType.JETBRAINS)
+        assertTrue(first.jetBrainsUsesCli())
+        assertFalse(second.jetBrainsUsesCli())
+        assertFalse(third.jetBrainsUsesCli())
+        QuotaSettingsDraft.from(state).validate()
+    }
+
+    @Test
+    fun jetBrainsMethodSwitchInvalidatesWithoutDeletingLoginAndRejectsDuplicateCli() {
+        val state =
+            QuotaSettingsState().apply {
+                accounts = mutableListOf(ProviderAccount("j", "jetbrains", "JetBrains"))
+            }
+        val events = mutableListOf<String>()
+        val draft = QuotaSettingsDraft.from(state)
+        draft.accounts.single().setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+        coordinator(state, events).apply(draft)
+        assertEquals(listOf("sync", "clear:j", "refresh:j", "publish"), events)
+        events.clear()
+        val invalid = QuotaSettingsDraft.from(state)
+        invalid.accounts.single().setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, null)
+        val second = ProviderAccount("k", "jetbrains", "Second")
+        assertFailsWith<IllegalArgumentException> {
+            coordinator(state, events).apply(invalid.copy(accounts = invalid.accounts + second))
+        }
+        assertTrue(events.isEmpty())
+        assertEquals("login", state.accounts.single().extra(ProviderAccount.EXTRA_JETBRAINS_METHOD))
+    }
+
     @Test
     fun compatibleValidationPrecedesSecretWritesAndRemovalClearsOnlyRemovedAccount() {
         val row =

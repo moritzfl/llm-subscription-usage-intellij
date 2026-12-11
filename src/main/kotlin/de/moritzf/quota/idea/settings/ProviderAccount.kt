@@ -23,10 +23,15 @@ data class ProviderAccount(
 
     fun snapshot(): ProviderAccount = copy(extras = extras.toMutableMap())
 
+    fun jetBrainsUsesCli(): Boolean = extra(EXTRA_JETBRAINS_METHOD) != "login"
+
     companion object {
         const val EXTRA_COMPATIBLE_BASE_URL = "compatibleBaseUrl"
         const val EXTRA_COMPATIBLE_MODELS = "compatibleModels"
         const val EXTRA_AGY_EXECUTABLE = "agyExecutable"
+        const val EXTRA_JETBRAINS_METHOD = "jetBrainsMethod"
+        const val EXTRA_JETBRAINS_EXECUTABLE = "jetBrainsExecutable"
+        const val EXTRA_JETBRAINS_SOURCE = "jetBrainsSource"
         const val EXTRA_AZURE_EXECUTABLE = "azureExecutable"
         const val EXTRA_AZURE_SUBSCRIPTION = "azureSubscriptionId"
         const val EXTRA_AZURE_RESOURCE = "azureResourceName"

@@ -27,6 +27,12 @@ data class OAuthClientConfig(
     val callbackMode: OAuthCallbackMode = OAuthCallbackMode.LOOPBACK,
     val tokenBodyFormat: OAuthTokenBodyFormat = OAuthTokenBodyFormat.FORM,
     val includeStateInCodeExchange: Boolean = false,
+    /** Optional registered loopback ports; bind before opening the browser. */
+    val callbackPorts: IntRange? = null,
+    val callbackAtRoot: Boolean = false,
+    val includeResponseType: Boolean = true,
+    /** Some providers require the ID token for subsequent account-scoped requests. */
+    val retainIdToken: Boolean = false,
 ) {
     companion object {
         @JvmStatic
@@ -35,9 +41,25 @@ data class OAuthClientConfig(
                 QuotaProviderType.OPEN_AI -> openAiUsageQuotaDefaults()
                 QuotaProviderType.SUPERGROK -> xAiGrokDefaults()
                 QuotaProviderType.CLAUDE -> anthropicClaudeDefaults()
+                QuotaProviderType.JETBRAINS -> jetBrainsDefaults()
                 else -> openAiUsageQuotaDefaults()
             }
         }
+
+        fun jetBrainsDefaults() =
+            OAuthClientConfig(
+                clientId = "junie-cli",
+                authorizationEndpoint = "https://junie.jetbrains.com/cli-auth",
+                tokenEndpoint = "https://oauth.account.jetbrains.com/oauth2/token",
+                redirectUri = "http://localhost:62345",
+                originator = "openai-usage-quota-plugin",
+                scopes = "offline_access openid jb-authn-service",
+                callbackPort = 62345,
+                callbackPorts = 62345..62364,
+                callbackAtRoot = true,
+                includeResponseType = false,
+                retainIdToken = true,
+            )
 
         @JvmStatic
         fun openAiUsageQuotaDefaults(): OAuthClientConfig {

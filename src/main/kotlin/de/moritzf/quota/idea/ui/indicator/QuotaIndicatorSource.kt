@@ -11,6 +11,7 @@ enum class QuotaIndicatorSource(
     CLAUDE("Claude", QuotaProviderType.CLAUDE),
     CURSOR("Cursor", QuotaProviderType.CURSOR),
     GITHUB("GitHub Copilot", QuotaProviderType.GITHUB),
+    JETBRAINS("JetBrains AI", QuotaProviderType.JETBRAINS),
     KIMI("Kimi", QuotaProviderType.KIMI),
     LITELLM("LiteLLM", QuotaProviderType.LITELLM),
     MINIMAX("MiniMax", QuotaProviderType.MINIMAX),

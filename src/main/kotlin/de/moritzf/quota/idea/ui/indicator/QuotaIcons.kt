@@ -68,5 +68,7 @@ object QuotaIcons {
     @JvmField val KIMI: Icon = IconLoader.getIcon("/icons/kimi.svg", QuotaIcons::class.java)
     @JvmField val GITHUB: Icon = IconLoader.getIcon("/icons/github.svg", QuotaIcons::class.java)
     @JvmField
+    val JETBRAINS: Icon = IconLoader.getIcon("/icons/jetbrains.svg", QuotaIcons::class.java)
+    @JvmField
     val SUPERGROK: Icon = IconLoader.getIcon("/icons/supergrok.svg", QuotaIcons::class.java)
 }

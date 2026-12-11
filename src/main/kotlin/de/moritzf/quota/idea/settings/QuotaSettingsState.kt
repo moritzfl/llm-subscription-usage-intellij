@@ -373,6 +373,9 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
                 suggestedAccountName(type),
                 isFirstOfType = accountsOf(type).isEmpty(),
             )
+        if (type == QuotaProviderType.JETBRAINS && accountsOf(type).any { it.jetBrainsUsesCli() }) {
+            created.setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+        }
         accounts.add(created)
         return created
     }

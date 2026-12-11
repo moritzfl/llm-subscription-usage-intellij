@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer
 import de.moritzf.quota.shared.auth.OAuthUrlCodec
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.NetworkInterface
 import java.net.URI
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -27,7 +28,7 @@ import org.intellij.lang.annotations.Language
 /** Runs the browser-based OAuth login flow including local callback server handling. */
 class OAuthLoginFlow
 private constructor(
-    private val config: OAuthClientConfig,
+    internal val config: OAuthClientConfig,
     val codeVerifier: String,
     private val state: String,
     val authorizationUrl: String,
@@ -42,10 +43,11 @@ private constructor(
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + exceptionHandler)
-    private var server: HttpServer? = null
+    private val servers = mutableListOf<HttpServer>()
     private var serverExecutor: ExecutorService? = null
     private val callbackPath: String =
-        URI.create(config.redirectUri).path.takeIf { it.isNotBlank() } ?: "/auth/callback"
+        if (config.callbackAtRoot) "/"
+        else URI.create(config.redirectUri).path.takeIf { it.isNotBlank() } ?: "/auth/callback"
     val expectedState: String
         get() = state
 
@@ -99,22 +101,33 @@ private constructor(
             return
         }
         try {
-            val engine =
-                HttpServer.create(
-                    InetSocketAddress(InetAddress.getLoopbackAddress(), config.callbackPort),
-                    0,
-                )
             val executor = Executors.newSingleThreadExecutor { runnable ->
                 Thread(runnable).apply { isDaemon = true }
             }
-            engine.executor = executor
             serverExecutor = executor
-            engine.createContext("/auth/ping") { exchange -> handlePing(exchange) }
-            engine.createContext(callbackPath) { exchange -> handleCallback(exchange) }
-            engine.start()
-            server = engine
+            val addresses =
+                if (config.callbackAtRoot) {
+                    val ipv4 = InetAddress.getByName("127.0.0.1")
+                    val ipv6 = runCatching { InetAddress.getByName("::1") }.getOrNull()
+                    listOfNotNull(
+                        ipv4,
+                        ipv6?.takeIf {
+                            runCatching { NetworkInterface.getByInetAddress(it) != null }
+                                .getOrDefault(false)
+                        },
+                    )
+                } else listOf(InetAddress.getLoopbackAddress())
+            for (address in addresses) {
+                val engine = HttpServer.create(InetSocketAddress(address, config.callbackPort), 0)
+                servers.add(engine)
+                engine.executor = executor
+                engine.createContext("/auth/ping") { exchange -> handlePing(exchange) }
+                engine.createContext(callbackPath) { exchange -> handleCallback(exchange) }
+                engine.start()
+            }
         } catch (exception: Exception) {
             LOG.warn("Failed to bind OAuth callback server to ${config.redirectUri}", exception)
+            stopServer()
             throw exception
         }
         LOG.info("OAuth callback server started at ${config.redirectUri}")
@@ -129,6 +142,10 @@ private constructor(
     }
 
     private fun handleCallback(exchange: HttpExchange) {
+        if (exchange.requestURI.path != callbackPath) {
+            sendResponse(exchange, 404, "", "text/plain; charset=utf-8")
+            return
+        }
         val responseText =
             try {
                 if (exchange.requestMethod != "GET") {
@@ -215,10 +232,10 @@ private constructor(
         }
     }
 
+    @Synchronized
     private fun stopServer() {
-        val currentServer = server
         val currentExecutor = serverExecutor
-        if (currentServer != null) {
+        for (currentServer in servers) {
             try {
                 currentServer.stop(0)
                 LOG.info("OAuth callback server stopped")
@@ -226,7 +243,7 @@ private constructor(
                 LOG.warn("Failed to stop OAuth callback server cleanly", exception)
             }
         }
-        server = null
+        servers.clear()
         currentExecutor?.shutdownNow()
         serverExecutor = null
         scope.cancel()
@@ -249,10 +266,39 @@ private constructor(
             val verifier = generateCodeVerifier()
             val challenge = generateCodeChallenge(verifier)
             val state = generateState()
-            val authorizationUrl = buildAuthorizationUrl(config, challenge, state)
-            return OAuthLoginFlow(config, verifier, state, authorizationUrl).also {
-                it.startServer()
+            val ports = config.callbackPorts ?: config.callbackPort..config.callbackPort
+            var failure: java.net.BindException? = null
+            for (port in ports) {
+                val candidate =
+                    if (config.callbackPorts == null) config
+                    else {
+                        val uri = URI.create(config.redirectUri)
+                        config.copy(
+                            callbackPort = port,
+                            redirectUri =
+                                URI(
+                                        uri.scheme,
+                                        uri.userInfo,
+                                        uri.host,
+                                        port,
+                                        uri.path,
+                                        uri.query,
+                                        uri.fragment,
+                                    )
+                                    .toString(),
+                        )
+                    }
+                val authorizationUrl = buildAuthorizationUrl(candidate, challenge, state)
+                val flow = OAuthLoginFlow(candidate, verifier, state, authorizationUrl)
+                try {
+                    flow.startServer()
+                    return flow
+                } catch (exception: java.net.BindException) {
+                    failure = exception
+                    flow.stopServerNow()
+                }
             }
+            throw failure ?: java.net.BindException("No OAuth callback port available")
         }
 
         @JvmStatic
@@ -346,6 +392,16 @@ private constructor(
                         "code_challenge_method" to "S256",
                         "state" to state,
                     )
+                } else if (!config.includeResponseType) {
+                    linkedMapOf(
+                            "client_id" to config.clientId,
+                            "scope" to config.scopes,
+                            "state" to state,
+                            "code_challenge" to challenge,
+                            "code_challenge_method" to "S256",
+                            "redirect_uri" to config.redirectUri,
+                        )
+                        .also { map -> map.putAll(config.extraParameters) }
                 } else {
                     linkedMapOf(
                             "client_id" to config.clientId,
@@ -363,6 +419,7 @@ private constructor(
                             map.putAll(config.extraParameters)
                         }
                 }
+            if (!config.includeResponseType) params.remove("response_type")
             return "${config.authorizationEndpoint}?${OAuthUrlCodec.queryEncode(params)}"
         }
 

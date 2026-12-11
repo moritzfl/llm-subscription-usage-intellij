@@ -152,7 +152,12 @@ class ProviderCatalogTest {
     @Test
     fun oauthProvidersMatchCapability() {
         assertEquals(
-            setOf(QuotaProviderType.CLAUDE, QuotaProviderType.OPEN_AI, QuotaProviderType.SUPERGROK),
+            setOf(
+                QuotaProviderType.CLAUDE,
+                QuotaProviderType.JETBRAINS,
+                QuotaProviderType.OPEN_AI,
+                QuotaProviderType.SUPERGROK,
+            ),
             ProviderCatalog.oauthProviders().toSet(),
         )
     }

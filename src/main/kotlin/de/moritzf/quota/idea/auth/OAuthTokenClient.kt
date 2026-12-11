@@ -101,6 +101,9 @@ class OAuthTokenClient(
             if (credentials.hd == null) {
                 credentials.hd = existing.hd
             }
+            if (config.retainIdToken && credentials.idToken == null) {
+                credentials.idToken = existing.idToken
+            }
             LOG.info(
                 "OAuth token refreshed (access=${QuotaTokenUtil.fingerprint(credentials.accessToken)}," +
                     " refresh=${QuotaTokenUtil.fingerprint(credentials.refreshToken)}," +
@@ -186,6 +189,7 @@ class OAuthTokenClient(
             expiresAt = resolveExpiresAtMs(tokenResponse, accessToken),
             accountId = resolveAccountId(tokenResponse),
             hd = QuotaTokenUtil.extractGoogleHd(tokenResponse.idToken),
+            idToken = tokenResponse.idToken?.takeIf { config.retainIdToken && it.isNotBlank() },
         )
     }
 

@@ -6,6 +6,7 @@ enum class QuotaProviderType(val id: String, val displayName: String) {
     CLAUDE("claude", "Claude"),
     CURSOR("cursor", "Cursor"),
     GITHUB("github", "GitHub Copilot"),
+    JETBRAINS("jetbrains", "JetBrains AI"),
     OPEN_AI("openai", "OpenAI"),
     OPENAI_COMPATIBLE("openai-compatible", "OpenAI-compatible"),
     LITELLM("litellm", "LiteLLM"),

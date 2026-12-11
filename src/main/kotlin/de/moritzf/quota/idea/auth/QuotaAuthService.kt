@@ -417,6 +417,16 @@ class QuotaAuthService(
         }
     }
 
+    /** Credentials for a provider request, refreshed through the account-scoped coordinator. */
+    internal fun getCredentialsForRequestBlocking(
+        accountId: String,
+        type: QuotaProviderType,
+    ): OAuthCredentials? {
+        val accessToken = getAccessTokenBlocking(accountId, type) ?: return null
+        val credentials = getCredentialsBlocking(stateFor(accountId, type)) ?: return null
+        return credentials.takeIf { it.accessToken == accessToken }
+    }
+
     fun hasCredentialsBlocking(type: QuotaProviderType): Boolean =
         hasCredentialsBlocking(type.id, type)
 
@@ -537,7 +547,7 @@ class QuotaAuthService(
         }
         return try {
             if (flow.usesLocalCallbackServer) {
-                val callbackError = pingCallbackEndpoint(state.config)
+                val callbackError = pingCallbackEndpoint(flow.config)
                 if (callbackError != null) {
                     return LoginResult.error(callbackError)
                 }
@@ -566,11 +576,13 @@ class QuotaAuthService(
             }
 
             val credentials =
-                state.tokenOperations.exchangeAuthorizationCode(
-                    callback.code,
-                    flow.codeVerifier,
-                    callback.state ?: flow.expectedState,
-                )
+                (if (flow.config == state.config) state.tokenOperations
+                    else tokenOperationsFactory(state.type, flow.config))
+                    .exchangeAuthorizationCode(
+                        callback.code,
+                        flow.codeVerifier,
+                        callback.state ?: flow.expectedState,
+                    )
             completeLogin(state, loginGeneration, credentials)
         } finally {
             state.pendingFlow.compareAndSet(flow, null)
@@ -1194,7 +1206,8 @@ class QuotaAuthService(
                 left.accountId == right.accountId &&
                 left.hd == right.hd &&
                 left.personalAccessToken == right.personalAccessToken &&
-                left.issuer == right.issuer
+                left.issuer == right.issuer &&
+                left.idToken == right.idToken
         }
 
         private fun createHttpClient(): HttpClient {

@@ -67,7 +67,8 @@ internal class SettingsApplyCoordinator(
             if (old.extras == account.extras) continue
             when (account.providerType()) {
                 QuotaProviderType.AZURE,
-                QuotaProviderType.ANTIGRAVITY -> {
+                QuotaProviderType.ANTIGRAVITY,
+                QuotaProviderType.JETBRAINS -> {
                     clearUsage(account.id)
                     refresh(account.id)
                 }
