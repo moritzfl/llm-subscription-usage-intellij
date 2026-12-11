@@ -8,6 +8,7 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -29,6 +30,7 @@ internal class JetBrainsSettingsPanel(
 
     private val method =
         ComboBox(arrayOf(message("settings.jetbrains.cli"), message("settings.jetbrains.login")))
+            .shrinkable()
     private val executable =
         TextFieldWithBrowseButton().apply {
             addBrowseFolderListener(
@@ -38,19 +40,23 @@ internal class JetBrainsSettingsPanel(
             )
             textField.columns = 30
         }
-    private val sources = ComboBox<Choice>()
+    private val sources = ComboBox<Choice>().shrinkable()
     private val loadSources = JButton(message("settings.jetbrains.loadSources"))
     private val login = createActionLink(message("settings.login.logIn"))
     private val cancel = createActionLink(message("settings.login.cancel"))
     private val logout = createActionLink(message("settings.login.logOut"))
     private val status = JBLabel()
     private val viewer = createResponseViewer()
+    private val cliRows = mutableListOf<Row>()
+    private val loginRows = mutableListOf<Row>()
     private var feedback: AuthStatusMessage? = null
     private var sourceGeneration = 0L
 
     init {
         method.addActionListener {
             sourceGeneration++
+            feedback = null
+            updateMethodVisibility()
             updateStatus()
         }
         login.addActionListener {
@@ -132,31 +138,42 @@ internal class JetBrainsSettingsPanel(
         install(
             panel {
                 row { statusCell(status) }
-                row(message("settings.jetbrains.method")) { cell(method) }
-                row { comment(message("settings.jetbrains.cliHelp")) }
-                row(message("settings.jetbrains.executable")) {
-                    cell(executable).align(AlignX.FILL).resizableColumn()
+                row(message("settings.jetbrains.method")) {
+                    cell(method).align(AlignX.FILL).resizableColumn()
                 }
-                row { comment(message("settings.jetbrains.loginHelp")) }
-                row {
-                    cell(login)
-                    cell(cancel)
-                    cell(logout)
-                }
-                row(message("settings.jetbrains.source")) {
-                    cell(sources).align(AlignX.FILL).resizableColumn()
-                    cell(loadSources)
-                }
-                row { comment(message("settings.jetbrains.sourceHelp")) }
-                row {
+                cliRows += row { comment(message("settings.jetbrains.cliHelp")) }
+                cliRows +=
+                    row(message("settings.jetbrains.executable")) {
+                        cell(executable).align(AlignX.FILL).resizableColumn()
+                    }
+                cliRows += row {
                     browserLink(
                         message("settings.jetbrains.docs"),
                         "https://www.jetbrains.com/help/air/cli-setup.html",
                     )
                 }
+                loginRows += row { comment(message("settings.jetbrains.loginHelp")) }
+                loginRows += row {
+                    cell(login)
+                    cell(cancel)
+                    cell(logout)
+                }
+                loginRows +=
+                    row(message("settings.jetbrains.source")) {
+                        cell(sources).align(AlignX.FILL).resizableColumn()
+                        cell(loadSources)
+                    }
+                loginRows += row { comment(message("settings.jetbrains.sourceHelp")) }
             },
             createResponseSection(viewer),
         )
+        updateMethodVisibility()
+    }
+
+    private fun updateMethodVisibility() {
+        val cli = method.selectedIndex == 0
+        cliRows.forEach { it.visible(cli) }
+        loginRows.forEach { it.visible(!cli) }
     }
 
     private fun modality() = ModalityState.stateForComponent(modalityComponentProvider() ?: this)

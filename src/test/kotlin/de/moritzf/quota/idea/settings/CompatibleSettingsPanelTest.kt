@@ -500,8 +500,8 @@ class CompatibleSettingsPanelTest {
         }
     }
 
-    /** Collapsible groups look up Expand/Collapse shortcuts, even in a headless form test. */
-    private class FormActionManager : com.intellij.openapi.actionSystem.ActionManager() {
+    /** Headless forms look up actions for controls such as groups and browser links. */
+    internal class FormActionManager : com.intellij.openapi.actionSystem.ActionManager() {
         private val action =
             object : com.intellij.openapi.actionSystem.AnAction() {
                 override fun actionPerformed(e: com.intellij.openapi.actionSystem.AnActionEvent) =
@@ -551,7 +551,23 @@ class CompatibleSettingsPanelTest {
         override fun createActionPopupMenu(
             place: String,
             group: com.intellij.openapi.actionSystem.ActionGroup,
-        ): com.intellij.openapi.actionSystem.ActionPopupMenu = error("Not used")
+        ): com.intellij.openapi.actionSystem.ActionPopupMenu =
+            object : com.intellij.openapi.actionSystem.ActionPopupMenu {
+                override fun getComponent() = javax.swing.JPopupMenu()
+
+                override fun getPlace() = place
+
+                override fun getActionGroup() = group
+
+                override fun setTargetComponent(component: javax.swing.JComponent) = Unit
+
+                override fun setDataContext(
+                    dataProvider:
+                        java.util.function.Supplier<
+                            out com.intellij.openapi.actionSystem.DataContext,
+                        >,
+                ) = Unit
+            }
 
         override fun createActionToolbar(
             place: String,
