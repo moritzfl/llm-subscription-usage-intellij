@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <title>JetBrains AI</title>
+  <rect x="1.5" y="1.5" width="13" height="13" rx="1.5" stroke="#CED0D6"/>
+  <path fill="#CED0D6" fill-rule="evenodd" d="M4.7 3.5H6v4.6c0 1.35-.72 2.05-1.95 2.05-.56 0-1.08-.13-1.5-.38l.43-1.08c.3.16.6.24.9.24.55 0 .82-.3.82-.9V3.5Zm2.55 0h2.7c1.4 0 2.2.62 2.2 1.72 0 .7-.36 1.2-.97 1.46.83.26 1.27.78 1.27 1.63 0 1.27-.96 1.94-2.52 1.94H7.25V3.5Zm1.35 1.15v1.58h1.12c.69 0 1.05-.26 1.05-.79s-.36-.79-1.05-.79H8.6Zm0 2.68V9.1h1.3c.75 0 1.14-.3 1.14-.89 0-.58-.39-.88-1.14-.88H8.6Z"/>
+  <path d="M3.2 12.5h5.2" stroke="#CED0D6" stroke-linecap="round"/>
+</svg>

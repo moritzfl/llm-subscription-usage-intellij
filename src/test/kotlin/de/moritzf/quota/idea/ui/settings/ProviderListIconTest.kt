@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.ui.settings
 import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class ProviderListIconTest {
@@ -19,6 +20,7 @@ class ProviderListIconTest {
                 "claude",
                 "cursor",
                 "github",
+                "jetbrains",
                 "kimi",
                 "minimax",
                 "zai",
@@ -32,6 +34,16 @@ class ProviderListIconTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun jetBrainsIconUsesTheProviderPaletteForBothThemes() {
+        val iconsDir = Path.of("src/main/resources/icons")
+        val light = iconsDir.resolve("jetbrains.svg").readText()
+        val dark = iconsDir.resolve("jetbrains_dark.svg").readText()
+        assertTrue(light.contains("fill=\"none\""))
+        assertTrue(light.contains("#6C707E"))
+        assertEquals(light.replace("#6C707E", "#CED0D6"), dark)
     }
 
     companion object {
