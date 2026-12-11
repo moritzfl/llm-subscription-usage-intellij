@@ -13,4 +13,6 @@ class OAuthCredentials(
     var personalAccessToken: Boolean = false,
     /** Authorization server that granted the login, for providers with regional servers. */
     var issuer: String? = null,
+    /** Kept only for providers that need it for quota access. */
+    var idToken: String? = null,
 )

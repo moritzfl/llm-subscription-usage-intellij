@@ -13,6 +13,7 @@ internal object RawResponseRedactor {
         setOf(
             "authorization",
             "proxy_authorization",
+            "grazie_authenticate_jwt",
             "cookie",
             "set_cookie",
             "access_token",
