@@ -53,7 +53,7 @@ object KnownReasoningLevels {
             rule("deepseek-v4-(?:flash|pro)", listOf("none", "high", "xhigh")),
             rule("kimi-k3", listOf("none", "low", "high", "max")),
             rule("kimi-k2\\.7", emptyList()),
-            rule("minimax-m3\\.1", LOW_TO_MAX),
+            rule("minimax-m3\\.1|minimax-m4(?:-|$)", LOW_TO_MAX),
             // OpenCode Go probe: thinking switches off with thinking.type disabled.
             rule("minimax-m3", NONE_TO_MAX),
             rule("qwen3\\.8-max", listOf("minimal", "low", "medium", "high", "xhigh")),

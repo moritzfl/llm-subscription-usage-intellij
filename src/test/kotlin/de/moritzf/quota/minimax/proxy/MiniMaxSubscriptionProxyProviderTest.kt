@@ -19,6 +19,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -39,7 +40,7 @@ class MiniMaxSubscriptionProxyProviderTest {
                         .jsonArray
                         .map { it.jsonObject["id"]!!.jsonPrimitive.content }
                 assertEquals(
-                    listOf("mm-MiniMax-M2.1"),
+                    listOf("mm-MiniMax-M2.1", "mm-MiniMax-M4", "mm-DeepSeek-Flash"),
                     ids.filter { it !in OpenAiMedia.advertisedMediaIds(setOf("minimax")) },
                 )
                 assertTrue("mm-image-01" in ids)
@@ -62,6 +63,59 @@ class MiniMaxSubscriptionProxyProviderTest {
                 assertTrue(
                     chatRequest.body.contains("\"model\":\"MiniMax-M2.1\""),
                     chatRequest.body,
+                )
+            } finally {
+                proxy.server.stop(gracePeriodMillis = 0)
+            }
+        }
+    }
+
+    @Test
+    fun usesLowInsteadOfOffForM4ButPreservesOffForDeepSeek() {
+        TestUpstream().use { upstream ->
+            val proxy = newProxy(upstream.baseUri)
+            try {
+                proxy.server.start()
+                val info =
+                    JsonHelper.JSON.parseToJsonElement(get(proxy.port, "/v1/model/info").body())
+                        .jsonObject["data"]!!
+                        .jsonArray
+                        .associate {
+                            it.jsonObject["id"]!!.jsonPrimitive.content to
+                                it.jsonObject["model_info"]!!.jsonObject
+                        }
+                val m4 = info.getValue("mm-MiniMax-M4")
+                val flash = info.getValue("mm-DeepSeek-Flash")
+                assertEquals("true", m4["supports_vision"]!!.jsonPrimitive.content)
+                assertEquals("false", m4["supports_none_reasoning_effort"]!!.jsonPrimitive.content)
+                assertEquals(
+                    "true",
+                    flash["supports_none_reasoning_effort"]!!.jsonPrimitive.content,
+                )
+                assertEquals("/v1/models", upstream.requests.remove().path)
+                fun forward(model: String, fields: String): JsonObject {
+                    val response =
+                        post(
+                            proxy.port,
+                            "/v1/chat/completions",
+                            """{"model":"mm-$model","messages":[{"role":"user","content":"hi"}],$fields}""",
+                        )
+                    assertEquals(200, response.statusCode(), response.body())
+                    return JsonHelper.JSON.parseToJsonElement(upstream.requests.remove().body)
+                        .jsonObject
+                }
+                val off = """"thinking":{"type":"disabled"}"""
+                val none = """"reasoning_effort":"none""""
+                val adaptive = forward("MiniMax-M4", none)
+                assertEquals("low", adaptive["reasoning_effort"]!!.jsonPrimitive.content)
+                val highspeed = forward("MiniMax-M4-Highspeed", off)
+                assertTrue("thinking" !in highspeed)
+                assertEquals("low", highspeed["reasoning_effort"]!!.jsonPrimitive.content)
+                val deepSeek = forward("DeepSeek-Flash", "$off,$none")
+                assertEquals("none", deepSeek["reasoning_effort"]!!.jsonPrimitive.content)
+                assertEquals(
+                    "disabled",
+                    deepSeek["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content,
                 )
             } finally {
                 proxy.server.stop(gracePeriodMillis = 0)
@@ -165,6 +219,8 @@ class MiniMaxSubscriptionProxyProviderTest {
                     if (exchange.requestURI.rawPath.endsWith("/models")) {
                         "{\"object\":\"list\",\"data\":[" +
                             "{\"id\":\"MiniMax-M2.1\",\"object\":\"model\"}," +
+                            "{\"id\":\"MiniMax-M4\",\"object\":\"model\"}," +
+                            "{\"id\":\"DeepSeek-Flash\",\"object\":\"model\"}," +
                             "{\"id\":\"embedding\",\"object\":\"embedding\"}" +
                             "]}"
                     } else {
