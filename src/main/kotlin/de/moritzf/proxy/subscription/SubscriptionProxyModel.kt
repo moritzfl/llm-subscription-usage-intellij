@@ -36,6 +36,7 @@ data class SubscriptionProxyModel(
      * Empty when the model takes none: the value is dropped. Otherwise it moves to the closest one.
      */
     val reasoningEfforts: List<String>? = null,
+    val supportsAudioInput: Boolean? = null,
 ) {
     /**
      * Fills [reasoningEfforts] from the known families when the provider states none, so the proxy

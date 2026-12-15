@@ -91,6 +91,7 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                 }
                 val astra = info.getValue("oa-gpt-6.3-astra")
                 assertEquals("true", astra["is_default"]!!.jsonPrimitive.content)
+                assertEquals("true", astra["supports_audio_input"]!!.jsonPrimitive.content)
                 assertEquals(
                     "false",
                     info.getValue("oa-gpt-6.2-sol")["is_default"]!!.jsonPrimitive.content,
@@ -176,6 +177,51 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                         effort,
                         body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content,
                     )
+                }
+            } finally {
+                proxy.stop()
+            }
+        }
+    }
+
+    @Test
+    fun sendsAstraAudioInCodexFormatOnBothRoutes() {
+        TestUpstream(responseBody = COMPLETED_RESPONSE_STREAM_WITH_TEXT).use { upstream ->
+            val proxy = newProxy(upstream.baseUri)
+            try {
+                proxy.start()
+                for ((route, field, textType) in
+                    listOf(
+                        Triple("chat/completions", "messages", "text"),
+                        Triple("responses", "input", "input_text"),
+                    )) {
+                    val audio =
+                        """{"type":"input_audio","input_audio":{"data":"UklGRg==","format":"wav"}}"""
+                    val message =
+                        """{"role":"user","content":[{"type":"$textType","text":"Listen"},$audio]}"""
+                    val response =
+                        post(
+                            proxy.port,
+                            "/v1/$route",
+                            """{"model":"oa-gpt-6.3-astra (ultra)","$field":[$message]}""",
+                        )
+                    assertEquals(200, response.statusCode(), response.body())
+                    val request = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
+                    val body = JsonHelper.JSON.parseToJsonElement(request.body).jsonObject
+                    assertEquals("gpt-6.3-astra", body["model"]!!.jsonPrimitive.content)
+                    assertEquals(
+                        "xhigh",
+                        body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content,
+                    )
+                    val parts = body["input"]!!.jsonArray.single().jsonObject["content"]!!.jsonArray
+                    assertEquals("Listen", parts[0].jsonObject["text"]!!.jsonPrimitive.content)
+                    val part = parts[1].jsonObject
+                    assertEquals("input_audio", part["type"]!!.jsonPrimitive.content)
+                    assertEquals(
+                        "data:audio/wav;base64,UklGRg==",
+                        part["audio_url"]!!.jsonPrimitive.content,
+                    )
+                    assertNull(part["input_audio"])
                 }
             } finally {
                 proxy.stop()

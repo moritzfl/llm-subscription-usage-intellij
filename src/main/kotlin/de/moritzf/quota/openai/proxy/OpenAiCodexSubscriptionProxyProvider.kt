@@ -99,6 +99,7 @@ class OpenAiCodexSubscriptionProxyProvider(
                 supportsParallelFunctionCalling = false,
                 supportsToolChoice = true,
                 supportsVision = true,
+                supportsAudioInput = ChatGptSubscriptionModels.supportsAudioInput(id),
                 supportsPromptCaching = true,
                 maxInputTokens = ChatGptSubscriptionModels.maxInputTokens(id),
                 maxOutputTokens = 128_000,

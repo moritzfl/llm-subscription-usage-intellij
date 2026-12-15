@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers. It is the new default for requests without a model and supports Codex’s Persistent reasoning mode.
+- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers. It is the new default for requests without a model and supports audio input and Codex’s Persistent reasoning mode.
 
 ## [1.31.0] - 2026-12-11
 

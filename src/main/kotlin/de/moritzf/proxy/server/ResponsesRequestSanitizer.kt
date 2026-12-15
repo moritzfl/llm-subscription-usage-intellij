@@ -1,11 +1,24 @@
 package de.moritzf.proxy.server
 
+import de.moritzf.proxy.media.OpenAiMedia
+import de.moritzf.proxy.model.ChatGptSubscriptionModels
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
+
+/** Codex uses a flat audio_url or file_id instead of the SDK's nested input_audio. */
+internal fun codexAudioPart(part: JsonElement): JsonElement {
+    if (part !is JsonObject || part.stringPath("type") != "input_audio") return part
+    val audio = part["input_audio"] as? JsonObject ?: return part
+    val data = audio.stringPathOrNull("data") ?: return part
+    val format = audio.stringPath("format")
+    if (format != "wav" && format != "mp3") return part
+    val url = "data:${OpenAiMedia.speechContentType(format)};base64,$data"
+    return JsonObject(part - "input_audio" + ("audio_url" to JsonPrimitive(url)))
+}
 
 class ResponsesRequestSanitizer {
     fun sanitize(body: MutableJsonObject, defaultStore: Boolean): MutableJsonObject {
@@ -16,26 +29,28 @@ class ResponsesRequestSanitizer {
             } else {
                 defaultStore
             }
-        if (store) {
+        val supportsAudio =
+            ChatGptSubscriptionModels.supportsAudioInput(sanitized.get("model").textOrNull)
+        if (store && !supportsAudio) {
             return sanitized
         }
         val input = sanitized.get("input")
         if (input !is JsonArray) {
             return sanitized
         }
-        val validCallIds = collectCallIds(input)
+        val validCallIds = if (store) emptySet() else collectCallIds(input)
         val sanitizedInput = createArrayNode()
-        for (item in input) {
-            val itemObject = item as? JsonObject
-            if (itemObject == null) {
+        for (original in input) {
+            val item = if (supportsAudio) normalizeAudio(original) else original
+            if (store || item !is JsonObject) {
                 sanitizedInput.add(item)
                 continue
             }
-            val type = itemObject.stringPath("type", "")
+            val type = item.stringPath("type", "")
             if (type == "item_reference") {
                 continue
             }
-            val copy = MutableJsonObject(itemObject)
+            val copy = MutableJsonObject(item)
             copy.remove("id")
             if (
                 isToolOutput(type) &&
@@ -48,6 +63,13 @@ class ResponsesRequestSanitizer {
         }
         sanitized.set("input", sanitizedInput)
         return sanitized
+    }
+
+    private fun normalizeAudio(item: JsonElement): JsonElement {
+        if (item !is JsonObject) return item
+        val content = item["content"] as? JsonArray ?: return item
+        if (content.none { it.stringPath("type") == "input_audio" }) return item
+        return JsonObject(item + ("content" to JsonArray(content.map(::codexAudioPart))))
     }
 
     private fun collectCallIds(input: JsonArray): Set<String> {

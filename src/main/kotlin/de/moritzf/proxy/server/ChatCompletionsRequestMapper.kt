@@ -1,5 +1,6 @@
 package de.moritzf.proxy.server
 
+import de.moritzf.proxy.model.ChatGptSubscriptionModels
 import de.moritzf.proxy.model.CodexInstructionsProvider
 import de.moritzf.proxy.model.ModelAliasResolver
 import de.moritzf.proxy.model.ReasoningEffort
@@ -50,7 +51,7 @@ internal class ChatCompletionsRequestMapper(
                     item.put("type", "message")
                     item.put("role", "user")
                     val content = createArrayNode()
-                    addContentParts(content, msg["content"])
+                    addContentParts(content, msg["content"], model)
                     item.set("content", content)
                     input.add(item)
                 }
@@ -288,7 +289,7 @@ internal class ChatCompletionsRequestMapper(
         return ""
     }
 
-    private fun addContentParts(target: MutableJsonArray, content: JsonElement?) {
+    private fun addContentParts(target: MutableJsonArray, content: JsonElement?, model: String) {
         if (content == null) return
         if (content.isTextual()) {
             val part = createObjectNode()
@@ -315,6 +316,12 @@ internal class ChatCompletionsRequestMapper(
                         part.put("detail", imageUrl.stringPath("detail", ""))
                     }
                     target.add(part)
+                } else if (
+                    type == "input_audio" &&
+                        chatGptBackend &&
+                        ChatGptSubscriptionModels.supportsAudioInput(model)
+                ) {
+                    target.add(codexAudioPart(item))
                 }
             }
         }

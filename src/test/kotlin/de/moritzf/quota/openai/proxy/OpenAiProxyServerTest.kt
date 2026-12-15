@@ -1747,6 +1747,7 @@ class OpenAiProxyServerTest {
                 val modelInfo = firstModel["model_info"]!!.jsonObject
                 assertEquals("chat", modelInfo["mode"]!!.jsonPrimitive.content)
                 assertEquals("272000", modelInfo["max_input_tokens"]!!.jsonPrimitive.content)
+                assertEquals("true", modelInfo["supports_audio_input"]!!.jsonPrimitive.content)
                 assertEquals(
                     listOf("low", "medium", "high", "xhigh", "max", "ultra", "persistent"),
                     modelInfo["reasoning_effort_levels"]!!.jsonArray.map {

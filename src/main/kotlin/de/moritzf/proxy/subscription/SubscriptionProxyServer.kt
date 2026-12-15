@@ -474,6 +474,7 @@ class SubscriptionProxyServer(
         }
         model.supportsToolChoice?.let { modelInfo["supports_tool_choice"] = it }
         model.supportsVision?.let { modelInfo["supports_vision"] = it }
+        model.supportsAudioInput?.let { modelInfo["supports_audio_input"] = it }
         model.supportsPdfInput?.let { modelInfo["supports_pdf_input"] = it }
         model.reasoningEfforts?.let { modelInfo.putAll(ReasoningCapabilities.liteLlmFields(it)) }
         model.supportsPromptCaching?.let { modelInfo["supports_prompt_caching"] = it }

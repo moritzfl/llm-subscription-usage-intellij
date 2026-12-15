@@ -26,6 +26,7 @@ class LiteLlmModelInfoHandler(private val modelResolver: ModelResolver) {
                 "supports_parallel_function_calling" to false,
                 "supports_tool_choice" to true,
                 "supports_vision" to true,
+                "supports_audio_input" to ChatGptSubscriptionModels.supportsAudioInput(id),
                 "supports_prompt_caching" to true,
                 "max_input_tokens" to ChatGptSubscriptionModels.maxInputTokens(id),
                 "max_output_tokens" to 128_000,

@@ -38,6 +38,8 @@ internal object ChatGptSubscriptionModels {
     private val GPT_6_2_EFFORTS = listOf("low", "medium", "high", "xhigh", "max", "ultra")
     private val GPT_6_3_ASTRA_EFFORTS = GPT_6_2_EFFORTS + "persistent"
 
+    fun supportsAudioInput(model: String?): Boolean = baseName(model) == GPT_6_3_ASTRA
+
     // Use the bundled picker defaults, not the larger opt-in window or public API limits.
     fun maxInputTokens(model: String): Int =
         when (baseName(model)) {
