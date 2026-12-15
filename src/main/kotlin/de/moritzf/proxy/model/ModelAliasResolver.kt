@@ -40,7 +40,8 @@ class ModelAliasResolver {
         val modelName = model?.lowercase(Locale.ROOT).orEmpty()
         if (chatGptBackend) {
             ChatGptSubscriptionModels.reasoningEfforts(modelName)?.let {
-                return ReasoningEffort.fit(effort, it)
+                val fitted = ReasoningEffort.fit(effort, it) ?: return null
+                return ChatGptSubscriptionModels.upstreamEffort(modelName, fitted)
             }
         }
         if (chatGptBackend && isMiniModel(modelName)) {
@@ -121,7 +122,7 @@ class ModelAliasResolver {
         // explicit tier choice, so it takes precedence over separate reasoning_effort.
         private val REASONING_SUFFIX =
             Pattern.compile(
-                "^(.*?)\\s*\\((low|medium|high|xhigh|max|ultra|minimal|none)\\)$",
+                "^(.*?)\\s*\\((${ReasoningEffort.LEVELS.joinToString("|")})\\)$",
                 Pattern.CASE_INSENSITIVE,
             )
     }

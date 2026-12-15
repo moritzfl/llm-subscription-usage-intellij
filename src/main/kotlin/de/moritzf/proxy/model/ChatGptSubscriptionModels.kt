@@ -4,13 +4,15 @@ import java.util.Locale
 
 /** Model catalog and constraints for Codex with a ChatGPT account, not the public OpenAI API. */
 internal object ChatGptSubscriptionModels {
-    const val DEFAULT_MODEL = "gpt-6.2-sol"
+    private const val GPT_6_3_ASTRA = "gpt-6.3-astra"
+    const val DEFAULT_MODEL = GPT_6_3_ASTRA
 
     // Visible base IDs in Codex's bundled models-manager/models.json, in picker priority order.
     // Reserve is a ChatGPT quota fallback, not an entry in the bundled catalog.
     val advertised =
         listOf(
             DEFAULT_MODEL,
+            "gpt-6.2-sol",
             "gpt-6.2-astra",
             "gpt-6.1-terra",
             "gpt-6.1-sol",
@@ -34,23 +36,36 @@ internal object ChatGptSubscriptionModels {
         )
 
     private val GPT_6_2_EFFORTS = listOf("low", "medium", "high", "xhigh", "max", "ultra")
+    private val GPT_6_3_ASTRA_EFFORTS = GPT_6_2_EFFORTS + "persistent"
 
     // Use the bundled picker defaults, not the larger opt-in window or public API limits.
     fun maxInputTokens(model: String): Int =
         when (baseName(model)) {
-            DEFAULT_MODEL,
+            "gpt-6.2-sol",
             "gpt-6.1-sol",
             "gpt-6.1-terra" -> 500_000
             else -> 272_000
         }
 
-    /** Exact Codex levels for GPT-6.2. Other models keep their existing compatibility rules. */
+    /** Codex picker levels. Other models keep their existing compatibility rules. */
     fun reasoningEfforts(model: String): List<String>? =
         when (baseName(model)) {
-            DEFAULT_MODEL,
+            GPT_6_3_ASTRA -> GPT_6_3_ASTRA_EFFORTS
+            "gpt-6.2-sol",
             "gpt-6.2-astra" -> GPT_6_2_EFFORTS
             else -> null
         }
+
+    // Codex 0.177.3 ModelInfo::resolve_reasoning_effort uses Astra's multi_agent_reasoning_effort
+    // for Ultra and the wire value "disabled" for Persistent.
+    fun upstreamEffort(model: String, effort: String): String {
+        if (baseName(model) != GPT_6_3_ASTRA) return effort
+        return when (effort) {
+            "ultra" -> "xhigh"
+            "persistent" -> "disabled"
+            else -> effort
+        }
+    }
 
     fun isUnsupported(model: String?): Boolean {
         val name = baseName(model)

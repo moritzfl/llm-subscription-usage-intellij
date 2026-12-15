@@ -1693,6 +1693,7 @@ class OpenAiProxyServerTest {
                     root["data"]!!.jsonArray.map { it.jsonObject["id"]!!.jsonPrimitive.content }
                 assertEquals(
                     listOf(
+                        "gpt-6.3-astra",
                         "gpt-6.2-sol",
                         "gpt-6.2-astra",
                         "gpt-6.1-terra",
@@ -1737,17 +1738,17 @@ class OpenAiProxyServerTest {
                 assertEquals(200, response.statusCode())
                 val root = parseObject(response.body())
                 val firstModel = root["data"]!!.jsonArray[0].jsonObject
-                assertEquals("gpt-6.2-sol", firstModel["id"]!!.jsonPrimitive.content)
-                assertEquals("gpt-6.2-sol", firstModel["model_name"]!!.jsonPrimitive.content)
+                assertEquals("gpt-6.3-astra", firstModel["id"]!!.jsonPrimitive.content)
+                assertEquals("gpt-6.3-astra", firstModel["model_name"]!!.jsonPrimitive.content)
                 assertEquals(
-                    "gpt-6.2-sol",
+                    "gpt-6.3-astra",
                     firstModel["litellm_params"]!!.jsonObject["model"]!!.jsonPrimitive.content,
                 )
                 val modelInfo = firstModel["model_info"]!!.jsonObject
                 assertEquals("chat", modelInfo["mode"]!!.jsonPrimitive.content)
-                assertEquals("500000", modelInfo["max_input_tokens"]!!.jsonPrimitive.content)
+                assertEquals("272000", modelInfo["max_input_tokens"]!!.jsonPrimitive.content)
                 assertEquals(
-                    listOf("low", "medium", "high", "xhigh", "max", "ultra"),
+                    listOf("low", "medium", "high", "xhigh", "max", "ultra", "persistent"),
                     modelInfo["reasoning_effort_levels"]!!.jsonArray.map {
                         it.jsonPrimitive.content
                     },

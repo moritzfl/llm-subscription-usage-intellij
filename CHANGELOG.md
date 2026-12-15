@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers. It is the new default for requests without a model and supports Codex’s Persistent reasoning mode.
+
 ## [1.31.0] - 2026-12-11
 
 - Track JetBrains AI quota in the status bar, popup, and `subscription_quota`. Use the current Air/Central CLI login or an independent, unofficial experimental browser login; select a license or workspace when needed. Period credits, top-ups, and refill times are shown separately.

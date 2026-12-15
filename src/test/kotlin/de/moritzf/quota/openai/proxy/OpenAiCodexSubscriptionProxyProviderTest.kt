@@ -39,7 +39,10 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                         .jsonArray
                         .associate { it.jsonObject["id"]!!.jsonPrimitive.content to it.jsonObject }
                 val ids = models.keys
-                assertEquals(listOf("oa-gpt-6.2-sol", "oa-gpt-6.2-astra"), ids.take(2))
+                assertEquals(
+                    listOf("oa-gpt-6.3-astra", "oa-gpt-6.2-sol", "oa-gpt-6.2-astra"),
+                    ids.take(3),
+                )
                 assertTrue("oa-gpt-6.1-sol" in ids)
                 assertTrue("oa-gpt-6-astra" in ids)
                 assertTrue("oa-gpt-6-sol" in ids)
@@ -63,10 +66,14 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                             it.jsonObject["id"]!!.jsonPrimitive.content to
                                 it.jsonObject["model_info"]!!.jsonObject
                         }
-                for ((id, maxInput) in
-                    listOf("oa-gpt-6.2-sol" to "500000", "oa-gpt-6.2-astra" to "272000")) {
+                val levels = listOf("low", "medium", "high", "xhigh", "max", "ultra")
+                for ((id, maxInput, efforts) in
+                    listOf(
+                        Triple("oa-gpt-6.3-astra", "272000", levels + "persistent"),
+                        Triple("oa-gpt-6.2-sol", "500000", levels),
+                        Triple("oa-gpt-6.2-astra", "272000", levels),
+                    )) {
                     val reasoning = models.getValue(id)["reasoning"]!!.jsonObject
-                    val efforts = listOf("low", "medium", "high", "xhigh", "max", "ultra")
                     val modelInfo = info.getValue(id)
                     assertEquals("true", reasoning["mandatory"]!!.jsonPrimitive.content)
                     assertEquals(
@@ -82,6 +89,12 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                         },
                     )
                 }
+                val astra = info.getValue("oa-gpt-6.3-astra")
+                assertEquals("true", astra["is_default"]!!.jsonPrimitive.content)
+                assertEquals(
+                    "false",
+                    info.getValue("oa-gpt-6.2-sol")["is_default"]!!.jsonPrimitive.content,
+                )
                 assertNull(upstream.requests.poll())
             } finally {
                 proxy.stop()
@@ -124,7 +137,7 @@ class OpenAiCodexSubscriptionProxyProviderTest {
     }
 
     @Test
-    fun fitsGpt62EffortForChatAndResponsesAndDefaultsToSol() {
+    fun fitsCodexEffortForChatAndResponsesAndDefaultsToGpt63Astra() {
         TestUpstream(responseBody = COMPLETED_RESPONSE_STREAM_WITH_TEXT).use { upstream ->
             val proxy = newProxy(upstream.baseUri)
             try {
@@ -136,6 +149,13 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                         """{"messages":[{"role":"user","content":"Say pong"}],"reasoning_effort":"none"}""",
                     )
                 assertEquals(200, chat.statusCode(), chat.body())
+                val persistent =
+                    post(
+                        proxy.port,
+                        "/v1/responses",
+                        """{"model":"oa-gpt-6.3-astra","input":"Say pong","reasoning":{"effort":"persistent"}}""",
+                    )
+                assertEquals(200, persistent.statusCode(), persistent.body())
                 val responses =
                     post(
                         proxy.port,
@@ -144,7 +164,11 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                     )
                 assertEquals(200, responses.statusCode(), responses.body())
                 for ((model, effort) in
-                    listOf("gpt-6.2-sol" to "low", "gpt-6.2-astra" to "ultra")) {
+                    listOf(
+                        "gpt-6.3-astra" to "low",
+                        "gpt-6.3-astra" to "disabled",
+                        "gpt-6.2-astra" to "ultra",
+                    )) {
                     val request = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
                     val body = JsonHelper.JSON.parseToJsonElement(request.body).jsonObject
                     assertEquals(model, body["model"]!!.jsonPrimitive.content)

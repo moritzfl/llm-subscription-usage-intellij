@@ -69,6 +69,21 @@ class ModelAliasResolverTest {
     }
 
     @Test
+    fun resolvesAstra63PickerModesOnlyForCodex() {
+        val model = "gpt-6.3-astra"
+        val alias = resolver.resolve("$model (Persistent)")
+        assertEquals(model, alias.model)
+        assertEquals("persistent", alias.reasoningEffort)
+        assertEquals("disabled", resolver.clampReasoningEffort(model, alias.reasoningEffort))
+        assertEquals("xhigh", resolver.clampReasoningEffort(model, "ultra"))
+        assertEquals("max", resolver.clampReasoningEffort(model, "max"))
+        assertEquals("low", resolver.clampReasoningEffort(model, "minimal"))
+        assertEquals("low", resolver.clampReasoningEffort(model, "none", chatGptBackend = false))
+        assertEquals("max", resolver.clampReasoningEffort(model, "ultra", chatGptBackend = false))
+        assertNull(resolver.clampReasoningEffort(model, "persistent", chatGptBackend = false))
+    }
+
+    @Test
     fun parsesMaxAndUltraSuffixes() {
         val max = resolver.resolve("gpt-6-astra (max)")
         assertEquals("gpt-6-astra", max.model)
