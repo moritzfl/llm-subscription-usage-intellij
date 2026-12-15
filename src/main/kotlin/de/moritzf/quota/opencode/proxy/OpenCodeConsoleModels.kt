@@ -8,13 +8,11 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 
 /** Only the Console fields needed to route models; credentials come from the active OAuth login. */
 @Serializable internal data class OpenCodeConsoleConfig(val providers: Map<String, ConsoleProvider>)
@@ -33,6 +31,7 @@ internal data class ConsoleProvider(
 @Serializable
 internal data class ConsoleModel(
     val modelID: String? = null,
+    val type: String? = null,
     @SerialName("package") val packageName: String? = null,
     val settings: ConsoleSettings? = null,
     val headers: Map<String, String> = emptyMap(),
@@ -44,7 +43,7 @@ internal data class ConsoleModel(
 
 @Serializable
 internal data class ConsoleCapabilities(
-    val tools: Boolean = true,
+    val tools: Boolean? = null,
     val input: List<String> = emptyList(),
 )
 
@@ -61,9 +60,11 @@ internal enum class OpenCodePool {
 }
 
 internal data class OpenCodePools(
-    val go: Set<String> = emptySet(),
-    val zen: Set<String> = emptySet(),
-)
+    val go: Map<String, OpenCodeGatewayModel> = emptyMap(),
+    val zen: Map<String, OpenCodeGatewayModel> = emptyMap(),
+) {
+    operator fun get(pool: OpenCodePool) = if (pool == OpenCodePool.GO) go else zen
+}
 
 internal data class OpenCodeConsoleModel(
     val model: SubscriptionProxyModel,
@@ -71,8 +72,6 @@ internal data class OpenCodeConsoleModel(
     val baseUri: URI,
     val headers: Map<String, String>,
     val body: JsonObject,
-    val supportsPdf: Boolean = false,
-    val pdfCapabilityKnown: Boolean = false,
     val google: Boolean = false,
 ) {
     val targetUri: URI
@@ -84,9 +83,12 @@ internal data class OpenCodeConsoleModel(
                 // Native document/vision paths post OpenAI/Anthropic payloads directly; Gemini is
                 // proxy-only.
                 models.filterNot { it.google }.map { it.model.upstreamId },
-                models.filter { !it.google && it.supportsPdf }.map { it.model.upstreamId }.toSet(),
                 models
-                    .filter { !it.google && it.pdfCapabilityKnown }
+                    .filter { !it.google && it.model.supportsPdfInput == true }
+                    .map { it.model.upstreamId }
+                    .toSet(),
+                models
+                    .filter { !it.google && it.model.supportsPdfInput != null }
                     .map { it.model.upstreamId }
                     .toSet(),
             )
@@ -123,53 +125,46 @@ internal data class OpenCodeConsoleModel(
             val disabled = disabledModels(providers)
             val parsed = providers.flatMap { (providerId, provider) ->
                 provider.models.mapNotNull { (id, model) ->
-                    runCatching { toModel(providerId, provider, id, model) }.getOrNull()
+                    runCatching { toModel(providerId, provider, id, model, pools) }.getOrNull()
                 }
             }
             // The Console config is an overlay: it carries only overrides and disabled
             // entries. The gateway /models lists are the actual pool catalogs.
-            val present = parsed.mapTo(mutableSetOf()) { it.model.localId }
+            val present = parsed.map { it.model.localId }.toSet()
             val presentUpstream =
                 parsed
                     .mapNotNull { model ->
                         poolOfLocalId(model.model.localId)?.let { it to model.model.upstreamId }
                     }
                     .groupBy({ it.first }, { it.second })
-                    .mapValues { (_, ids) -> ids.toMutableSet() }
-                    .toMutableMap()
+                    .mapValues { (_, ids) -> ids.toSet() }
             val synthesized = configured.flatMap { pool ->
                 val provider =
                     providers.entries
                         .firstOrNull { (id, value) -> poolForProvider(id, value) == pool }
-                        ?.value
-                val upstreamIds = presentUpstream.getOrPut(pool) { mutableSetOf() }
+                        ?.value ?: ConsoleProvider()
+                val upstreamIds = presentUpstream[pool].orEmpty()
                 val disabledIds = disabled[pool].orEmpty()
-                poolIds(pools, pool).mapNotNull { id ->
+                pools[pool].mapNotNull { (id, gateway) ->
                     val localId = localId(pool, id)
-                    val model = provider?.models?.get(id)
-                    val upstreamId = model?.modelID ?: id
+                    // Never re-create an override that was skipped (disabled, non-chat, or
+                    // invalid).
                     if (
                         localId in present ||
                             id in disabledIds ||
-                            upstreamId in disabledIds ||
-                            upstreamId in upstreamIds ||
-                            model?.disabled == true
+                            id in upstreamIds ||
+                            id in provider.models
                     )
                         return@mapNotNull null
-                    runCatching { synthesized(pool, id, model, provider) }
-                        .getOrNull()
-                        ?.also {
-                            present += localId
-                            upstreamIds += it.model.upstreamId
-                        }
+                    synthesized(pool, gateway, provider)
                 }
             }
             return withPoolTwins(parsed + synthesized, pools, configured)
         }
 
         fun fetchPools(httpClient: HttpClient = HttpClient.newHttpClient()): OpenCodePools {
-            val go = fetchIds(httpClient, GO_MODELS_URL)
-            val zen = fetchIds(httpClient, ZEN_MODELS_URL)
+            val go = fetchCatalog(httpClient, GO_MODELS_URL)
+            val zen = fetchCatalog(httpClient, ZEN_MODELS_URL)
             val previous = lastPools.get()
             val merged =
                 OpenCodePools(
@@ -224,12 +219,6 @@ internal data class OpenCodeConsoleModel(
 
         private fun poolFor(providerId: String, uri: URI): OpenCodePool? =
             poolOf(uri) ?: providerPool(providerId)
-
-        private fun poolIds(pools: OpenCodePools, pool: OpenCodePool): Set<String> =
-            when (pool) {
-                OpenCodePool.GO -> pools.go
-                OpenCodePool.ZEN -> pools.zen
-            }
 
         /** Protocol the gateway speaks for a model, independent of our local proxy route. */
         private data class WireRoute(
@@ -288,8 +277,9 @@ internal data class OpenCodeConsoleModel(
             provider: ConsoleProvider,
             id: String,
             model: ConsoleModel,
+            pools: OpenCodePools,
         ): OpenCodeConsoleModel? {
-            if (model.disabled) return null
+            if (model.disabled || (model.type != null && model.type != "chat")) return null
             val packageName = model.packageName ?: provider.packageName
             val upstreamId = model.modelID ?: id
             val explicitBase = model.settings?.baseURL ?: provider.settings?.baseURL
@@ -297,9 +287,10 @@ internal data class OpenCodeConsoleModel(
                 explicitBase?.let {
                     runCatching { poolFor(providerId, URI.create(it)) }.getOrNull()
                 } ?: providerPool(providerId) ?: return null
-            val wireRoute = wireRoute(packageName, upstreamId, pool) ?: return null
+            val gateway = pools[pool][upstreamId] ?: pools[pool][id]
+            val wireRoute = wireRoute(packageName, upstreamId, pool, gateway) ?: return null
             val uri = explicitBase?.let(::inferenceUri) ?: defaultBase(pool, wireRoute)
-            return entry(id, upstreamId, model, provider, wireRoute, uri, pool)
+            return entry(id, upstreamId, model, provider, wireRoute, uri, pool, gateway)
         }
 
         /**
@@ -308,22 +299,23 @@ internal data class OpenCodeConsoleModel(
          */
         private fun synthesized(
             pool: OpenCodePool,
-            id: String,
-            model: ConsoleModel?,
-            provider: ConsoleProvider?,
+            gateway: OpenCodeGatewayModel,
+            provider: ConsoleProvider,
+            id: String = gateway.id,
+            upstreamId: String = gateway.id,
+            twinBase: URI? = null,
         ): OpenCodeConsoleModel? {
-            val config = model ?: ConsoleModel()
-            val packageName = config.packageName
-            val upstreamId = config.modelID ?: id
-            val wireRoute = wireRoute(packageName, upstreamId, pool) ?: return null
+            val wireRoute = wireRoute(null, upstreamId, pool, gateway) ?: return null
+            val base = defaultBase(pool, wireRoute)
             return entry(
                 id,
                 upstreamId,
-                config,
-                provider ?: ConsoleProvider(),
+                ConsoleModel(),
+                provider,
                 wireRoute,
-                defaultBase(pool, wireRoute),
+                twinBase?.resolve(base.path) ?: base,
                 pool,
+                gateway,
             )
         }
 
@@ -341,23 +333,27 @@ internal data class OpenCodeConsoleModel(
             return uri
         }
 
-        /**
-         * Explicit Console packages win. The public model lists carry no package, so infer the
-         * gateway protocol from the model id, matching the Console's own routing.
-         */
+        /** Console overrides win. Infer a protocol from the ID only for sparse catalogs. */
         private fun wireRoute(
             packageName: String?,
             modelId: String,
             pool: OpenCodePool,
+            gateway: OpenCodeGatewayModel?,
         ): WireRoute? {
+            if (gateway?.type != null && gateway.type != "chat") return null
             when (packageName) {
+                "@opencode/ai/providers/google/interactions" ->
+                    if ("generate-content" !in gateway?.api.orEmpty()) return null
                 in GOOGLE_PACKAGES ->
                     return WireRoute(SubscriptionProxyRoute.CHAT_COMPLETIONS, true)
                 "aisdk:@ai-sdk/openai-compatible",
+                "@opencode/ai/providers/mistral",
                 "@opencode/ai/providers/openai-compatible" ->
                     return WireRoute(SubscriptionProxyRoute.CHAT_COMPLETIONS)
                 "aisdk:@ai-sdk/openai",
                 "@opencode/ai/providers/openai",
+                "@opencode/ai/providers/openai/responses",
+                "@opencode/ai/providers/openai-compatible/responses",
                 "@opencode/ai/providers/openai-compatible-responses" ->
                     return WireRoute(SubscriptionProxyRoute.RESPONSES)
                 "aisdk:@ai-sdk/anthropic",
@@ -367,12 +363,27 @@ internal data class OpenCodeConsoleModel(
                 null -> Unit
                 else -> return null
             }
+            val protocols = listOfNotNull(gateway?.recommendedApi) + gateway?.api.orEmpty().keys
+            if (protocols.isNotEmpty()) {
+                // Gemini recommends Interactions but also lists generateContent. Only use
+                // protocols we implement, and construct URLs on the trusted pool origin.
+                return protocols.firstNotNullOfOrNull {
+                    when (it) {
+                        "chat-completions" -> WireRoute(SubscriptionProxyRoute.CHAT_COMPLETIONS)
+                        "responses" -> WireRoute(SubscriptionProxyRoute.RESPONSES)
+                        "messages" -> WireRoute(SubscriptionProxyRoute.ANTHROPIC_MESSAGES)
+                        "generate-content" ->
+                            WireRoute(SubscriptionProxyRoute.CHAT_COMPLETIONS, true)
+                        else -> null
+                    }
+                }
+            }
             return when {
                 modelId.startsWith("gpt-") -> WireRoute(SubscriptionProxyRoute.RESPONSES)
                 modelId.startsWith("claude-") ->
                     WireRoute(SubscriptionProxyRoute.ANTHROPIC_MESSAGES)
                 modelId.startsWith("grok-") -> WireRoute(SubscriptionProxyRoute.RESPONSES)
-                modelId.startsWith("muse-spark-") || modelId.startsWith("muse-wonder-") ->
+                modelId.startsWith("muse-") || modelId.startsWith("subq-savant-") ->
                     WireRoute(SubscriptionProxyRoute.RESPONSES)
                 // Console serves qwen3.8-max as Chat Completions, Go as Anthropic Messages.
                 modelId == "qwen3.8-max" ->
@@ -381,8 +392,8 @@ internal data class OpenCodeConsoleModel(
                         else SubscriptionProxyRoute.CHAT_COMPLETIONS,
                     )
                 modelId.startsWith("qwen") -> WireRoute(SubscriptionProxyRoute.ANTHROPIC_MESSAGES)
-                // MiniMax uses Anthropic Messages on Go and Chat Completions on Console.
-                pool == OpenCodePool.GO && modelId.startsWith("minimax-") ->
+                // Go serves M3 via Messages, M3.1 Flash and M4 via Chat Completions.
+                pool == OpenCodePool.GO && modelId == "minimax-m3" ->
                     WireRoute(SubscriptionProxyRoute.ANTHROPIC_MESSAGES)
                 modelId.startsWith("gemini-") ->
                     WireRoute(SubscriptionProxyRoute.CHAT_COMPLETIONS, true)
@@ -411,9 +422,18 @@ internal data class OpenCodeConsoleModel(
             wireRoute: WireRoute,
             uri: URI,
             pool: OpenCodePool,
+            gateway: OpenCodeGatewayModel?,
         ): OpenCodeConsoleModel {
             val nativeRoute = wireRoute.route
             val google = wireRoute.google
+            val tools = model.capabilities?.tools ?: gateway?.capabilities?.tools?.supported ?: true
+            val input =
+                model.capabilities?.input?.takeIf { it.isNotEmpty() } ?: gateway?.modalities?.input
+            val efforts =
+                gateway?.efforts(nativeRoute == SubscriptionProxyRoute.ANTHROPIC_MESSAGES)
+                    ?: if (!google && nativeRoute == SubscriptionProxyRoute.CHAT_COMPLETIONS)
+                        chatReasoningEfforts(upstreamId)
+                    else null
             return OpenCodeConsoleModel(
                 model =
                     SubscriptionProxyModel(
@@ -427,26 +447,23 @@ internal data class OpenCodeConsoleModel(
                                 add(SubscriptionProxyRoute.CHAT_COMPLETIONS)
                                 if (!google) add(nativeRoute)
                             },
-                        supportsFunctionCalling = model.capabilities?.tools ?: true,
-                        supportsToolChoice = model.capabilities?.tools ?: true,
-                        supportsVision = model.capabilities?.input?.contains("image") == true,
-                        maxInputTokens = model.limit?.input ?: model.limit?.context,
-                        maxOutputTokens = model.limit?.output,
-                        reasoningEfforts =
-                            if (!google && nativeRoute == SubscriptionProxyRoute.CHAT_COMPLETIONS) {
-                                chatReasoningEfforts(upstreamId)
-                            } else {
-                                // Messages and Responses models get their effort fitted on their
-                                // own protocol (AnthropicReasoning, ModelAliasResolver).
-                                null
-                            },
+                        supportsFunctionCalling = tools,
+                        supportsToolChoice = tools,
+                        supportsVision =
+                            input?.any { it == "image" || it.startsWith("image/") } == true,
+                        supportsPdfInput = input?.any { it == "pdf" || it == "application/pdf" },
+                        maxInputTokens =
+                            model.limit?.input
+                                ?: model.limit?.context
+                                ?: gateway?.limit?.input
+                                ?: gateway?.limit?.context,
+                        maxOutputTokens = model.limit?.output ?: gateway?.limit?.output,
+                        reasoningEfforts = efforts,
                     ),
                 nativeRoute = nativeRoute,
                 baseUri = uri,
                 headers = provider.headers + model.headers,
                 body = JsonObject(provider.body + model.body),
-                supportsPdf = model.capabilities?.input?.contains("pdf") == true,
-                pdfCapabilityKnown = model.capabilities?.input?.isNotEmpty() == true,
                 google = google,
             )
         }
@@ -461,12 +478,25 @@ internal data class OpenCodeConsoleModel(
                 val pool = poolOf(model.baseUri) ?: return@mapNotNull null
                 val other = if (pool == OpenCodePool.ZEN) OpenCodePool.GO else OpenCodePool.ZEN
                 if (other in configured) return@mapNotNull null
-                val ids = if (other == OpenCodePool.GO) pools.go else pools.zen
                 val catalogId = catalogId(model)
-                if (catalogId !in ids && model.model.upstreamId !in ids) return@mapNotNull null
+                val gateway =
+                    pools[other][model.model.upstreamId]
+                        ?: pools[other][catalogId]
+                        ?: return@mapNotNull null
                 val rewritten = rewritePoolBase(model.baseUri, other) ?: return@mapNotNull null
                 val id = localId(other, catalogId)
                 if (!present.add(id)) return@mapNotNull null
+                // The same ID can speak a different protocol on Go and Zen.
+                if (gateway.type != null || gateway.recommendedApi != null || gateway.api != null) {
+                    return@mapNotNull synthesized(
+                        other,
+                        gateway,
+                        ConsoleProvider(headers = model.headers, body = model.body),
+                        catalogId,
+                        model.model.upstreamId,
+                        rewritten,
+                    )
+                }
                 model.copy(
                     model = model.model.copy(localId = id, providerName = poolLabel(other)),
                     baseUri = rewritten,
@@ -504,29 +534,28 @@ internal data class OpenCodeConsoleModel(
                 null -> "OpenCode"
             }
 
-        private fun fetchIds(httpClient: HttpClient, url: String): Set<String> {
-            return runCatching {
-                    val request =
-                        HttpRequest.newBuilder(URI.create(url))
-                            .timeout(Duration.ofSeconds(8))
-                            .header("Accept", "application/json")
-                            .GET()
-                            .build()
-                    val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
-                    if (response.statusCode() !in 200..299) return emptySet()
-                    val data =
-                        (JsonSupport.json.parseToJsonElement(response.body()) as? JsonObject)?.get(
-                            "data",
-                        ) as? JsonArray ?: return emptySet()
-                    data
-                        .mapNotNull {
-                            (it as? JsonObject)?.get("id")?.let { id ->
-                                (id as? JsonPrimitive)?.contentOrNull
-                            }
-                        }
-                        .toSet()
-                }
-                .getOrDefault(emptySet())
+        private fun fetchCatalog(
+            httpClient: HttpClient,
+            url: String,
+        ): Map<String, OpenCodeGatewayModel> {
+            return try {
+                val request =
+                    HttpRequest.newBuilder(URI.create(url))
+                        .timeout(Duration.ofSeconds(8))
+                        .header("Accept", "application/json")
+                        .GET()
+                        .build()
+                val response = httpClient.send(request, HttpResponse.BodyHandlers.ofString())
+                if (response.statusCode() !in 200..299) return emptyMap()
+                OpenCodeGatewayModel.parse(response.body())
+            } catch (cancelled: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw cancelled
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyMap()
+            }
         }
     }
 }

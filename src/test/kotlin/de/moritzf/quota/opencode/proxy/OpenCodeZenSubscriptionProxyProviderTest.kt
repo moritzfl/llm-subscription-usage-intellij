@@ -27,6 +27,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class OpenCodeZenSubscriptionProxyProviderTest {
+    private fun catalogOf(vararg ids: String) = ids.associateWith { OpenCodeGatewayModel(it) }
+
     @Test
     fun logoutDisablesProxyAndDoesNotReuseCachedModels() {
         Upstream().use { upstream ->
@@ -139,6 +141,14 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         OpenCodeConsoleSession("account", "oauth", "org_a") { null }
                     },
                     consoleEndpoint = upstream.endpoint,
+                    pools = {
+                        OpenCodePools(
+                            zen =
+                                OpenCodeGatewayModel.parse(
+                                    """{"data":[{"id":"gpt","type":"chat","capabilities":{"reasoning":{"supported":true,"effort":["low","high","max"]}}}]}""",
+                                ),
+                        )
+                    },
                 )
             withProxy(provider) { port ->
                 for (model in listOf("oc-zen-gpt", "oc-zen-claude")) {
@@ -146,7 +156,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         post(
                             port,
                             "/v1/chat/completions",
-                            """{"model":"$model","messages":[{"role":"user","content":"hi"}]}""",
+                            """{"model":"$model","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"medium"}""",
                         )
                     assertEquals(200, chat.statusCode(), chat.body())
                     val body = JsonHelper.JSON.parseToJsonElement(chat.body()).jsonObject
@@ -157,7 +167,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     post(
                         port,
                         "/responses",
-                        """{"model":"oc-zen-gpt","input":"hello","stream":true}""",
+                        """{"model":"oc-zen-gpt","input":"hello","stream":true,"reasoning":{"effort":"medium"}}""",
                     )
                 assertEquals(200, responses.statusCode())
                 assertTrue(responses.body().contains("response.completed"))
@@ -186,6 +196,13 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                 )
                 assertTrue(calls[0].body.contains("\"input\""))
                 assertTrue(calls[1].body.contains("\"max_tokens\""))
+                for (call in listOf(calls[0], calls[2])) {
+                    val reasoning =
+                        JsonHelper.JSON.parseToJsonElement(call.body)
+                            .jsonObject["reasoning"]!!
+                            .jsonObject
+                    assertEquals("high", reasoning["effort"]!!.jsonPrimitive.content)
+                }
             }
         }
     }
@@ -314,7 +331,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         OpenCodeConsoleSession("account", "oauth", "org_a") { null }
                     },
                     consoleEndpoint = upstream.endpoint,
-                    pools = { OpenCodePools(go = setOf("claude")) },
+                    pools = { OpenCodePools(go = catalogOf("claude")) },
                 )
             for (pool in listOf("go", "zen")) {
                 withProxy(
@@ -472,6 +489,100 @@ class OpenCodeZenSubscriptionProxyProviderTest {
         )
 
     @Test
+    fun richCatalogRoutesChatModelsAndRespectsWorkspaceOverrides() {
+        val config =
+            """{"providers":{
+            "opencode-go":{"models":{
+                "video":{},
+                "alias":{"modelID":"glm-5.4","limit":{"output":4096}},
+                "custom":{"package":"aisdk:@ai-sdk/anthropic","capabilities":{"tools":false,"input":["text"]}}
+            }},
+            "opencode":{"models":{}}
+        }}"""
+        val go =
+            OpenCodeGatewayModel.parse(
+                """{"data":[
+                {"id":"video","type":"video"},
+                {"id":"judge","type":"decision"},
+                {"id":"embed","type":"embedding"},
+                {"id":"broken","limit":{"context":"invalid"}},
+                {"id":"unsupported","type":"chat","recommended_api":"interactions","api":{"interactions":{}}},
+                {"id":"minimax-m4","type":"chat","recommended_api":"chat-completions",
+                    "api":{"messages":{},"chat-completions":{"base_url":"https://ignored.invalid/"}}},
+                {"id":"glm-5.4","type":"chat","recommended_api":"chat-completions",
+                    "modalities":{"input":["text","image/jpeg","application/pdf"]},
+                    "capabilities":{"tools":{"supported":true},"reasoning":{"supported":true,"effort":["low","high","max"]}},
+                    "limit":{"context":1000000,"output":131072}},
+                {"id":"custom","type":"chat","recommended_api":"responses",
+                    "modalities":{"input":["text","image/png"]},"capabilities":{"tools":{"supported":true}}},
+                {"id":"legacy"}
+            ]}""",
+            )
+        val zen =
+            OpenCodeGatewayModel.parse(
+                """{"data":[
+                {"id":"muse-ember-1.1-free","type":"chat","recommended_api":"responses",
+                    "limit":{"context":200000,"input":160000,"output":40000},
+                    "capabilities":{"tools":{"supported":false},"reasoning":{"supported":false}}},
+                {"id":"gemini-4-neon","type":"chat","recommended_api":"interactions",
+                    "api":{"interactions":{},"generate-content":{}}}
+            ]}""",
+            )
+        val models =
+            OpenCodeConsoleModel.parse(config, OpenCodePools(go, zen)).associateBy {
+                it.model.localId
+            }
+        assertEquals(
+            setOf(
+                "oc-go-alias",
+                "oc-go-minimax-m4",
+                "oc-go-custom",
+                "oc-go-legacy",
+                "oc-zen-muse-ember-1.1-free",
+                "oc-zen-gemini-4-neon",
+            ),
+            models.keys,
+        )
+        assertEquals(
+            "https://opencode.ai/inference/go/openai/v1/chat/completions",
+            models.getValue("oc-go-minimax-m4").targetUri.toString(),
+        )
+        val glm = models.getValue("oc-go-alias").model
+        assertEquals("glm-5.4", glm.upstreamId)
+        assertEquals(1_000_000, glm.maxInputTokens)
+        assertEquals(4096, glm.maxOutputTokens)
+        assertEquals(true, glm.supportsVision)
+        assertEquals(true, glm.supportsPdfInput)
+        assertEquals(listOf("low", "high", "max"), glm.reasoningEfforts)
+        assertEquals(listOf("glm-5.4"), OpenCodeConsoleModel.visionModelIds(models.values.toList()))
+        val custom = models.getValue("oc-go-custom")
+        assertEquals(SubscriptionProxyRoute.ANTHROPIC_MESSAGES, custom.nativeRoute)
+        assertEquals(false, custom.model.supportsFunctionCalling)
+        assertEquals(false, custom.model.supportsVision)
+        val muse = models.getValue("oc-zen-muse-ember-1.1-free")
+        assertEquals(SubscriptionProxyRoute.RESPONSES, muse.nativeRoute)
+        assertEquals(160_000, muse.model.maxInputTokens)
+        assertEquals(40_000, muse.model.maxOutputTokens)
+        assertEquals(false, muse.model.supportsToolChoice)
+        assertEquals(emptyList(), muse.model.reasoningEfforts)
+        assertTrue(models.getValue("oc-zen-gemini-4-neon").google)
+    }
+
+    @Test
+    fun twinUsesTheOtherPoolsProtocolAndEfforts() {
+        val config = """{"providers":{"opencode":{"models":{"qwen3.8-max":{}}}}}"""
+        val go =
+            OpenCodeGatewayModel.parse(
+                """{"data":[{"id":"qwen3.8-max","type":"chat","recommended_api":"messages",
+              "capabilities":{"reasoning":{"supported":true,"toggle":true,"effort":["low","medium","xhigh"]}}}]}""",
+            )
+        val models = OpenCodeConsoleModel.parse(config, OpenCodePools(go = go))
+        assertEquals("/inference/openai/v1/chat/completions", models.first().targetUri.path)
+        assertEquals("/inference/go/anthropic/v1/messages", models.last().targetUri.path)
+        assertEquals(listOf("none", "low", "medium", "xhigh"), models.last().model.reasoningEfforts)
+    }
+
+    @Test
     fun sparseConsoleConfigUsesGatewayCatalogs() {
         val body =
             """{"providers":{
@@ -486,7 +597,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     body,
                     OpenCodePools(
                         zen =
-                            setOf(
+                            catalogOf(
                                 "grok-build-0.1",
                                 "claude-sonnet-5",
                                 "gpt-6-luna",
@@ -494,7 +605,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                                 "muse-wonder-1.0",
                                 "claude-opus-5",
                             ),
-                        go = setOf("glm-5.3", "minimax-m3", "grok-4.6"),
+                        go = catalogOf("glm-5.3", "minimax-m3", "grok-4.6"),
                     ),
                 )
                 .associateBy { it.model.localId }
@@ -554,7 +665,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
         val models =
             OpenCodeConsoleModel.parse(
                     body,
-                    OpenCodePools(zen = setOf("gpt-6-luna", "claude-sonnet-5")),
+                    OpenCodePools(zen = catalogOf("gpt-6-luna", "claude-sonnet-5")),
                 )
                 .associateBy { it.model.localId }
 
@@ -581,7 +692,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
         val models =
             OpenCodeConsoleModel.parse(
                 body,
-                OpenCodePools(zen = setOf("claude-sonnet-5", "gpt-6-luna")),
+                OpenCodePools(zen = catalogOf("claude-sonnet-5", "gpt-6-luna")),
             )
 
         assertFalse(models.any { it.model.localId == "oc-zen-claude-sonnet-5" })
@@ -597,7 +708,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
             }},
             "opencode-go":{"models":{}}
         }}"""
-        val models = OpenCodeConsoleModel.parse(body, OpenCodePools(zen = setOf("gpt-6-luna")))
+        val models = OpenCodeConsoleModel.parse(body, OpenCodePools(zen = catalogOf("gpt-6-luna")))
 
         assertEquals(listOf("oc-zen-gpt-6-luna"), models.map { it.model.localId })
     }
@@ -620,8 +731,8 @@ class OpenCodeZenSubscriptionProxyProviderTest {
             OpenCodeConsoleModel.parse(
                     body,
                     OpenCodePools(
-                        go = setOf("deepseek-v4.1-flash", "qwen3.6-plus", "hy3"),
-                        zen = setOf("deepseek-v4.1-flash"),
+                        go = catalogOf("deepseek-v4.1-flash", "qwen3.6-plus", "hy3"),
+                        zen = catalogOf("deepseek-v4.1-flash"),
                     ),
                 )
                 .associateBy { it.model.localId }
@@ -679,8 +790,8 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     consoleEndpoint = upstream.endpoint,
                     pools = {
                         OpenCodePools(
-                            zen = setOf("grok-build-0.1", "disabled-chat", "claude-sonnet-5"),
-                            go = setOf("glm-5.3", "minimax-m3", "grok-4.6"),
+                            zen = catalogOf("grok-build-0.1", "disabled-chat", "claude-sonnet-5"),
+                            go = catalogOf("glm-5.3", "minimax-m3", "grok-4.6"),
                         )
                     },
                 )
@@ -713,7 +824,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         OpenCodeConsoleSession("account", "oauth", "org_a") { null }
                     },
                     consoleEndpoint = upstream.endpoint,
-                    pools = { OpenCodePools(go = setOf("chat", "mini")) },
+                    pools = { OpenCodePools(go = catalogOf("chat", "mini")) },
                 )
             withProxy(provider) { port ->
                 val ids =
@@ -810,7 +921,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         OpenCodeConsoleSession("account", "oauth", "org_a") { null }
                     },
                     consoleEndpoint = upstream.endpoint,
-                    pools = { OpenCodePools(go = setOf("chat")) },
+                    pools = { OpenCodePools(go = catalogOf("chat")) },
                 )
             withProxy(provider) { port ->
                 val ids =
@@ -907,7 +1018,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                         OpenCodeConsoleSession("account", "oauth", "org_a") { null }
                     },
                     consoleEndpoint = upstream.endpoint,
-                    pools = { OpenCodePools(go = setOf("chat")) },
+                    pools = { OpenCodePools(go = catalogOf("chat")) },
                 )
             withProxy(provider) { port ->
                 val ids =

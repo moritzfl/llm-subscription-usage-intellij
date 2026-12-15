@@ -4,6 +4,7 @@ import de.moritzf.proxy.media.RemoteImageHop
 import de.moritzf.proxy.media.SafeRemoteImageFetcher
 import de.moritzf.proxy.model.ReasoningEffort
 import de.moritzf.proxy.server.JsonHelper
+import de.moritzf.proxy.subscription.SubscriptionProxyModel
 import de.moritzf.proxy.subscription.SubscriptionProxyRequest
 import java.net.URI
 import java.net.http.HttpClient
@@ -216,7 +217,7 @@ internal class GoogleGeminiChatBridge {
 
         val tools = openAiToolsToGemini(body)
         val toolChoice = openAiToolChoiceToGemini(body["tool_choice"] ?: body["function_call"])
-        val generationConfig = generationConfig(body, configuredBody, model)
+        val generationConfig = generationConfig(body, configuredBody, request.model)
         val mapped = buildJsonObject {
             put("contents", JsonArray(contents))
             if (systemParts.isNotEmpty()) {
@@ -663,16 +664,16 @@ internal class GoogleGeminiChatBridge {
     private fun generationConfig(
         body: JsonObject,
         configuredBody: JsonObject,
-        model: String,
+        model: SubscriptionProxyModel,
     ): JsonObject {
         val configured = configuredBody["generationConfig"] as? JsonObject ?: JsonObject(emptyMap())
         val configuredThinking =
             configured["thinkingConfig"] as? JsonObject
                 ?: configuredBody["thinkingConfig"] as? JsonObject
         val requestedLevel =
-            stringField(body, "reasoning_effort")?.let(::thinkingLevel)?.takeIf {
-                supportsThinkingLevelModel(model)
-            }
+            stringField(body, "reasoning_effort")
+                ?.takeIf { supportsThinkingLevelModel(model.upstreamId) }
+                ?.let { ReasoningEffort.fit(it, model.reasoningEfforts ?: GEMINI_THINKING_LEVELS) }
         // The client's explicit effort wins over a Console default; a configured
         // thinkingBudget must go because Gemini rejects it next to thinkingLevel.
         val thinking =
@@ -886,13 +887,6 @@ internal class GoogleGeminiChatBridge {
         val match = Regex("^gemini(?:-live)?-(\\d+)", RegexOption.IGNORE_CASE).find(model)
         return (match?.groupValues?.get(1)?.toIntOrNull() ?: 3) >= 3
     }
-
-    /**
-     * Gemini 3.7/3.8 Flash, 3.1 Pro, and Gemini 4 reject `minimal` and thinking cannot be turned
-     * off, so efforts map onto the levels every current Gemini chat model accepts.
-     */
-    private fun thinkingLevel(effort: String): String? =
-        ReasoningEffort.fit(effort, GEMINI_THINKING_LEVELS)
 
     private fun contentText(content: JsonElement?): String {
         return when (content) {

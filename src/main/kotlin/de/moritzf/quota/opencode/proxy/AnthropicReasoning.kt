@@ -18,14 +18,22 @@ import kotlinx.serialization.json.contentOrNull
 internal object AnthropicReasoning {
     private val LEVELS = listOf("low", "medium", "high", "xhigh", "max")
 
-    fun apply(body: JsonObject, modelId: String, requested: JsonElement? = null): JsonObject {
+    fun apply(
+        body: JsonObject,
+        modelId: String,
+        requested: JsonElement? = null,
+        advertised: List<String>? = null,
+    ): JsonObject {
         val effort =
             ((requested ?: body["reasoning_effort"]) as? JsonPrimitive)?.contentOrNull
                 ?: return body
         val family = family(modelId)
         val disabled = effort.trim().lowercase() in setOf("none", "minimal")
         if (family == Family.CLAUDE) {
-            val levels = claudeEffortLevels(modelId) ?: return JsonObject(body - "reasoning_effort")
+            val levels =
+                advertised
+                    ?: claudeEffortLevels(modelId)
+                    ?: return JsonObject(body - "reasoning_effort")
             if (disabled) {
                 // Anthropic cannot turn thinking off on every model; `low` is the floor.
                 return withEffort(body, "low")

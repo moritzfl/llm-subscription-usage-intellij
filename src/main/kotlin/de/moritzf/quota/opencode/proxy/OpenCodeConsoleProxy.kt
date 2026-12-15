@@ -17,6 +17,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import java.util.concurrent.CancellationException
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -72,6 +73,10 @@ internal class OpenCodeConsoleProxy(
         val models =
             try {
                 OpenCodeConsoleModel.parse(response.body(), pools())
+            } catch (cancelled: InterruptedException) {
+                throw cancelled
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (_: Exception) {
                 throw OpenCodeQuotaException(
                     "Could not parse OpenCode inference configuration",
@@ -218,6 +223,7 @@ internal class OpenCodeConsoleProxy(
                     forwardPromptCacheHeaders = false,
                     instructionsProvider =
                         CodexInstructionsProvider("You are a helpful assistant."),
+                    reasoningEffortLevels = { configured.model.reasoningEfforts },
                     responsesBodyTransformer = { body ->
                         configured.body.forEach { (key, value) ->
                             if (!body.has(key)) body.set(key, value)
@@ -262,6 +268,7 @@ internal class OpenCodeConsoleProxy(
                             merged,
                             configured.model.upstreamId,
                             body["reasoning_effort"],
+                            configured.model.reasoningEfforts,
                         )
                     else merged
                 },
