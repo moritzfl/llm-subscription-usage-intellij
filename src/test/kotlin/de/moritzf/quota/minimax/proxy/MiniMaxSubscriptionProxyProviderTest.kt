@@ -40,7 +40,12 @@ class MiniMaxSubscriptionProxyProviderTest {
                         .jsonArray
                         .map { it.jsonObject["id"]!!.jsonPrimitive.content }
                 assertEquals(
-                    listOf("mm-MiniMax-M2.1", "mm-MiniMax-M4", "mm-DeepSeek-Flash"),
+                    listOf(
+                        "mm-MiniMax-M2.1",
+                        "mm-MiniMax-M3",
+                        "mm-MiniMax-M4",
+                        "mm-DeepSeek-Flash",
+                    ),
                     ids.filter { it !in OpenAiMedia.advertisedMediaIds(setOf("minimax")) },
                 )
                 assertTrue("mm-image-01" in ids)
@@ -87,6 +92,9 @@ class MiniMaxSubscriptionProxyProviderTest {
                 val m4 = info.getValue("mm-MiniMax-M4")
                 val flash = info.getValue("mm-DeepSeek-Flash")
                 assertEquals("true", m4["supports_vision"]!!.jsonPrimitive.content)
+                assertEquals("1000000", m4["max_input_tokens"]!!.jsonPrimitive.content)
+                assertEquals("256000", m4["max_output_tokens"]!!.jsonPrimitive.content)
+                assertEquals("32000", flash["max_output_tokens"]!!.jsonPrimitive.content)
                 assertEquals("false", m4["supports_none_reasoning_effort"]!!.jsonPrimitive.content)
                 assertEquals(
                     "true",
@@ -108,6 +116,17 @@ class MiniMaxSubscriptionProxyProviderTest {
                 val none = """"reasoning_effort":"none""""
                 val adaptive = forward("MiniMax-M4", none)
                 assertEquals("low", adaptive["reasoning_effort"]!!.jsonPrimitive.content)
+                val m3 = forward("MiniMax-M3", none)
+                assertTrue("reasoning_effort" !in m3)
+                assertEquals(
+                    "disabled",
+                    m3["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content,
+                )
+                val enabled = forward("MiniMax-M3", """"reasoning_effort":"medium"""")
+                assertEquals(
+                    "adaptive",
+                    enabled["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content,
+                )
                 val highspeed = forward("MiniMax-M4-Highspeed", off)
                 assertTrue("thinking" !in highspeed)
                 assertEquals("low", highspeed["reasoning_effort"]!!.jsonPrimitive.content)
@@ -219,8 +238,9 @@ class MiniMaxSubscriptionProxyProviderTest {
                     if (exchange.requestURI.rawPath.endsWith("/models")) {
                         "{\"object\":\"list\",\"data\":[" +
                             "{\"id\":\"MiniMax-M2.1\",\"object\":\"model\"}," +
+                            "{\"id\":\"MiniMax-M3\",\"object\":\"model\"}," +
                             "{\"id\":\"MiniMax-M4\",\"object\":\"model\"}," +
-                            "{\"id\":\"DeepSeek-Flash\",\"object\":\"model\"}," +
+                            "{\"id\":\"DeepSeek-Flash\",\"object\":\"model\",\"max_output_tokens\":32000}," +
                             "{\"id\":\"embedding\",\"object\":\"embedding\"}" +
                             "]}"
                     } else {

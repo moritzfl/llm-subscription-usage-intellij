@@ -1,6 +1,7 @@
 package de.moritzf.quota.minimax.proxy
 
 import de.moritzf.proxy.subscription.OpenAiCompatibleApiKeySubscriptionProxyProvider
+import de.moritzf.proxy.subscription.OpenAiCompatibleApiKeySubscriptionProxyProvider.StaticModel
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyRequest
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
@@ -26,23 +27,13 @@ class MiniMaxSubscriptionProxyProvider(
             baseUri = upstreamBaseUri ?: baseUriFor(regionProvider()),
             apiKeyProvider = apiKeyProvider,
             localIdPrefix = PREFIX,
-            modelTransformer = { model ->
-                // /models lists IDs only. See
-                // https://platform.minimax.io/docs/guides/text-models-matrix
-                when (model.id.lowercase()) {
-                    in ADAPTIVE_ONLY,
-                    "minimax-m3" -> model.copy(supportsVision = true)
-                    "deepseek-flash" ->
-                        model.copy(
-                            supportsVision = true,
-                            reasoningEfforts = model.acceptedReasoningEfforts() ?: DEEPSEEK_EFFORTS,
-                        )
-                    else -> model
-                }
-            },
+            modelTransformer = ::modelDetails,
             requestBodyTransformer = { request, body ->
-                if (request.model.upstreamId.lowercase() in ADAPTIVE_ONLY) adaptiveThinking(body)
-                else body
+                when (request.model.upstreamId.lowercase()) {
+                    in ADAPTIVE_ONLY -> adaptiveThinking(body)
+                    "minimax-m3" -> toggleThinking(body)
+                    else -> body
+                }
             },
             httpClient = httpClient,
             fullRequestLogging = fullRequestLogging,
@@ -86,8 +77,43 @@ class MiniMaxSubscriptionProxyProvider(
                 MiniMaxRegion.CN -> CN_BASE_URI
             }
 
+        /** The plan lists IDs only. https://platform.minimax.io/docs/guides/text-models-matrix */
+        private fun modelDetails(model: StaticModel): StaticModel {
+            val id = model.id.lowercase()
+            val output =
+                when (id) {
+                    "minimax-m3",
+                    "minimax-m3.1-flash" -> 512_000
+                    "minimax-m4",
+                    "minimax-m4-highspeed" -> 256_000
+                    "deepseek-flash" -> 384_000
+                    else -> return model
+                }
+            return model.copy(
+                supportsVision = true,
+                maxInputTokens = model.maxInputTokens ?: 1_000_000,
+                maxOutputTokens = model.maxOutputTokens ?: output,
+                reasoningEfforts =
+                    model.acceptedReasoningEfforts()
+                        ?: when (id) {
+                            "minimax-m3" -> listOf("none", "high")
+                            "deepseek-flash" -> DEEPSEEK_EFFORTS
+                            else -> null
+                        },
+            )
+        }
+
+        /** M3 takes a switch rather than a depth. Preserve an explicit native switch. */
+        private fun toggleThinking(body: JsonObject): JsonObject {
+            val effort = body["reasoning_effort"] ?: return body
+            val type = if (effort == JsonPrimitive("none")) "disabled" else "adaptive"
+            val thinking = body["thinking"] ?: JsonObject(mapOf("type" to JsonPrimitive(type)))
+            return JsonObject(body - "reasoning_effort" + ("thinking" to thinking))
+        }
+
         private fun adaptiveThinking(body: JsonObject): JsonObject {
             val thinking = body["thinking"] as? JsonObject ?: return body
+            if (thinking["type"] == JsonPrimitive("enabled")) return JsonObject(body - "thinking")
             if (thinking["type"] != JsonPrimitive("disabled")) return body
             // Adaptive is the default. Omitting the rejected switch alone would select max.
             return JsonObject(
