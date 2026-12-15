@@ -6,8 +6,8 @@ import java.util.Locale
 object ReasoningEffort {
     private val STRENGTH = listOf("minimal", "low", "medium", "high", "xhigh", "max", "ultra")
 
-    /** Advertisement order. `none` and `persistent` are modes, never rounding targets. */
-    val LEVELS: List<String> = listOf("none") + STRENGTH + "persistent"
+    /** Advertisement order. `none` is the off switch, not a strength. */
+    val LEVELS: List<String> = listOf("none") + STRENGTH
 
     /**
      * Fits [requested] to the [supported] levels like LiteLLM: the weakest supported level at least
@@ -18,7 +18,6 @@ object ReasoningEffort {
      */
     fun fit(requested: String?, supported: List<String>): String? {
         val effort = requested?.trim()?.lowercase(Locale.ROOT) ?: return null
-        if (effort == "persistent") return effort.takeIf { it in supported }
         val ladder = ladder(supported)
         if (effort == "none") return if ("none" in supported) "none" else ladder.firstOrNull()
         val rank = STRENGTH.indexOf(effort)

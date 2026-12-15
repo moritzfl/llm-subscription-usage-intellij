@@ -35,8 +35,7 @@ internal object ChatGptSubscriptionModels {
             "gpt-5.5-pro",
         )
 
-    private val GPT_6_2_EFFORTS = listOf("low", "medium", "high", "xhigh", "max", "ultra")
-    private val GPT_6_3_ASTRA_EFFORTS = GPT_6_2_EFFORTS + "persistent"
+    private val LOW_TO_ULTRA = listOf("low", "medium", "high", "xhigh", "max", "ultra")
 
     fun supportsAudioInput(model: String?): Boolean = baseName(model) == GPT_6_3_ASTRA
 
@@ -49,23 +48,35 @@ internal object ChatGptSubscriptionModels {
             else -> 272_000
         }
 
-    /** Codex picker levels. Other models keep their existing compatibility rules. */
+    /** Persistent needs a client-managed turn, so it is only accepted on explicit requests. */
     fun reasoningEfforts(model: String): List<String>? =
         when (baseName(model)) {
-            GPT_6_3_ASTRA -> GPT_6_3_ASTRA_EFFORTS
+            GPT_6_3_ASTRA,
             "gpt-6.2-sol",
-            "gpt-6.2-astra" -> GPT_6_2_EFFORTS
+            "gpt-6.2-astra" -> LOW_TO_ULTRA
             else -> null
         }
 
-    // Codex 0.177.3 ModelInfo::resolve_reasoning_effort uses Astra's multi_agent_reasoning_effort
-    // for Ultra and the wire value "disabled" for Persistent.
-    fun upstreamEffort(model: String, effort: String): String {
-        if (baseName(model) != GPT_6_3_ASTRA) return effort
-        return when (effort) {
-            "ultra" -> "xhigh"
-            "persistent" -> "disabled"
-            else -> effort
+    // Codex 0.177.3 resolves Ultra to multi_agent_reasoning_effort, falling back to max.
+    // The backend rejects literal "ultra" and "persistent". "disabled" still uses reasoning
+    // tokens on Astra 6.3, so it must never be selected for "none" or by effort rounding.
+    fun explicitModeEffort(model: String, effort: String): String? {
+        val name = baseName(model)
+        if (effort == "persistent" || effort == "disabled") {
+            return if (name == GPT_6_3_ASTRA) "disabled" else null
+        }
+        if (effort != "ultra") return null
+        return when (name) {
+            GPT_6_3_ASTRA,
+            "gpt-6.2-astra",
+            "gpt-6.2-sol",
+            "gpt-6.1-sol",
+            "gpt-6.1-terra",
+            "gpt-6-astra" -> "xhigh"
+            "gpt-6-sol",
+            "gpt-5.6-sol",
+            "gpt-5.6-terra" -> "max"
+            else -> null
         }
     }
 

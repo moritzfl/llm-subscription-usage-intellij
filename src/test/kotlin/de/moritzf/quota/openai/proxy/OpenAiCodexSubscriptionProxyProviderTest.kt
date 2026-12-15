@@ -66,12 +66,12 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                             it.jsonObject["id"]!!.jsonPrimitive.content to
                                 it.jsonObject["model_info"]!!.jsonObject
                         }
-                val levels = listOf("low", "medium", "high", "xhigh", "max", "ultra")
-                for ((id, maxInput, efforts) in
+                val efforts = listOf("low", "medium", "high", "xhigh", "max", "ultra")
+                for ((id, maxInput) in
                     listOf(
-                        Triple("oa-gpt-6.3-astra", "272000", levels + "persistent"),
-                        Triple("oa-gpt-6.2-sol", "500000", levels),
-                        Triple("oa-gpt-6.2-astra", "272000", levels),
+                        "oa-gpt-6.3-astra" to "272000",
+                        "oa-gpt-6.2-sol" to "500000",
+                        "oa-gpt-6.2-astra" to "272000",
                     )) {
                     val reasoning = models.getValue(id)["reasoning"]!!.jsonObject
                     val modelInfo = info.getValue(id)
@@ -91,6 +91,10 @@ class OpenAiCodexSubscriptionProxyProviderTest {
                 }
                 val astra = info.getValue("oa-gpt-6.3-astra")
                 assertEquals("true", astra["is_default"]!!.jsonPrimitive.content)
+                assertEquals(
+                    "false",
+                    astra["supports_none_reasoning_effort"]!!.jsonPrimitive.content,
+                )
                 assertEquals("true", astra["supports_audio_input"]!!.jsonPrimitive.content)
                 assertEquals(
                     "false",
@@ -143,41 +147,45 @@ class OpenAiCodexSubscriptionProxyProviderTest {
             val proxy = newProxy(upstream.baseUri)
             try {
                 proxy.start()
-                val chat =
-                    post(
-                        proxy.port,
-                        "/v1/chat/completions",
-                        """{"messages":[{"role":"user","content":"Say pong"}],"reasoning_effort":"none"}""",
-                    )
-                assertEquals(200, chat.statusCode(), chat.body())
-                val persistent =
-                    post(
-                        proxy.port,
-                        "/v1/responses",
-                        """{"model":"oa-gpt-6.3-astra","input":"Say pong","reasoning":{"effort":"persistent"}}""",
-                    )
-                assertEquals(200, persistent.statusCode(), persistent.body())
-                val responses =
-                    post(
-                        proxy.port,
-                        "/v1/responses",
-                        """{"model":"oa-gpt-6.2-astra","input":"Say pong","reasoning":{"effort":"ultra"}}""",
-                    )
-                assertEquals(200, responses.statusCode(), responses.body())
-                for ((model, effort) in
-                    listOf(
-                        "gpt-6.3-astra" to "low",
-                        "gpt-6.3-astra" to "disabled",
-                        "gpt-6.2-astra" to "ultra",
-                    )) {
+                fun assertUpstream(path: String, payload: String, model: String, effort: String) {
+                    val response = post(proxy.port, path, payload)
+                    assertEquals(200, response.statusCode(), response.body())
                     val request = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
                     val body = JsonHelper.JSON.parseToJsonElement(request.body).jsonObject
                     assertEquals(model, body["model"]!!.jsonPrimitive.content)
                     assertEquals(
                         effort,
                         body["reasoning"]!!.jsonObject["effort"]!!.jsonPrimitive.content,
+                        payload,
                     )
                 }
+                for ((requested, expected) in
+                    listOf(
+                        "none" to "low",
+                        "disabled" to "disabled",
+                        "persistent" to "disabled",
+                        "ultra" to "xhigh",
+                        "max" to "max",
+                    )) {
+                    assertUpstream(
+                        "/v1/chat/completions",
+                        """{"messages":[{"role":"user","content":"Say pong"}],"reasoning_effort":"$requested"}""",
+                        "gpt-6.3-astra",
+                        expected,
+                    )
+                    assertUpstream(
+                        "/v1/responses",
+                        """{"model":"oa-gpt-6.3-astra","input":"Say pong","reasoning":{"effort":"$requested"}}""",
+                        "gpt-6.3-astra",
+                        expected,
+                    )
+                }
+                assertUpstream(
+                    "/v1/responses",
+                    """{"model":"oa-gpt-6.2-astra","input":"Say pong","reasoning":{"effort":"ultra"}}""",
+                    "gpt-6.2-astra",
+                    "xhigh",
+                )
             } finally {
                 proxy.stop()
             }

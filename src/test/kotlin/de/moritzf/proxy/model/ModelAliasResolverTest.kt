@@ -38,15 +38,18 @@ class ModelAliasResolverTest {
     }
 
     @Test
-    fun keepsMaxAndUltraForGpt56Family() {
+    fun mapsCodexUltraToTheModelsMultiAgentEffortOrMax() {
         assertEquals("max", resolver.clampReasoningEffort("gpt-6-astra", "max"))
-        assertEquals("ultra", resolver.clampReasoningEffort("gpt-6-astra", "ultra"))
+        assertEquals("xhigh", resolver.clampReasoningEffort("gpt-6-astra", "ultra"))
+        assertEquals("xhigh", resolver.clampReasoningEffort("gpt-6.1-sol", "ultra"))
+        assertEquals("xhigh", resolver.clampReasoningEffort("gpt-6.1-terra", "ultra"))
         assertEquals("max", resolver.clampReasoningEffort("gpt-reserve", "ultra"))
         assertEquals("xhigh", resolver.clampReasoningEffort("gpt-reserve", "xhigh"))
-        assertEquals("ultra", resolver.clampReasoningEffort("gpt-6-sol", "ultra"))
+        assertEquals("max", resolver.clampReasoningEffort("gpt-6-sol", "ultra"))
         assertEquals("max", resolver.clampReasoningEffort("gpt-6-luna", "ultra"))
         assertEquals("max", resolver.clampReasoningEffort("gpt-5.6-sol", "max"))
-        assertEquals("ultra", resolver.clampReasoningEffort("gpt-5.6-terra", "ultra"))
+        assertEquals("max", resolver.clampReasoningEffort("gpt-5.6-terra", "ultra"))
+        assertEquals("max", resolver.clampReasoningEffort("gpt-5.6-sol", "ultra"))
         assertEquals("max", resolver.clampReasoningEffort("gpt-5.6-luna", "ultra"))
         assertEquals("xhigh", resolver.clampReasoningEffort("gpt-5.5", "max"))
     }
@@ -56,7 +59,8 @@ class ModelAliasResolverTest {
         for (model in listOf("gpt-6.2-astra", "gpt-6.2-sol")) {
             assertEquals("low", resolver.clampReasoningEffort(model, "none"))
             assertEquals("low", resolver.clampReasoningEffort(model, "minimal"))
-            assertEquals("ultra", resolver.clampReasoningEffort(model, "ultra"))
+            assertEquals("xhigh", resolver.clampReasoningEffort(model, "ultra"))
+            assertNull(resolver.clampReasoningEffort(model, "disabled"))
             assertEquals(
                 "low",
                 resolver.clampReasoningEffort(model, "none", chatGptBackend = false),
@@ -75,12 +79,16 @@ class ModelAliasResolverTest {
         assertEquals(model, alias.model)
         assertEquals("persistent", alias.reasoningEffort)
         assertEquals("disabled", resolver.clampReasoningEffort(model, alias.reasoningEffort))
+        assertEquals("disabled", resolver.resolve("$model (Disabled)").reasoningEffort)
+        assertEquals("disabled", resolver.clampReasoningEffort(model, "disabled"))
+        assertEquals("low", resolver.clampReasoningEffort(model, "none"))
         assertEquals("xhigh", resolver.clampReasoningEffort(model, "ultra"))
         assertEquals("max", resolver.clampReasoningEffort(model, "max"))
         assertEquals("low", resolver.clampReasoningEffort(model, "minimal"))
         assertEquals("low", resolver.clampReasoningEffort(model, "none", chatGptBackend = false))
         assertEquals("max", resolver.clampReasoningEffort(model, "ultra", chatGptBackend = false))
         assertNull(resolver.clampReasoningEffort(model, "persistent", chatGptBackend = false))
+        assertNull(resolver.clampReasoningEffort(model, "disabled", chatGptBackend = false))
     }
 
     @Test

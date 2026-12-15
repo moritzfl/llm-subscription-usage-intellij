@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers. It is the new default for requests without a model and supports audio input and Codex’s Persistent reasoning mode.
+- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers as the new proxy default. It accepts WAV and MP3 input. Explicit `persistent` and `disabled` requests use Codex’s `disabled` setting, which still consumes reasoning tokens. The client manages long-running tasks.
+- Fix HTTP 400 errors when selecting Ultra on Codex models. The proxy uses the model’s single-request effort (`xhigh` or `max`); the client handles subagents.
 
 ## [1.31.0] - 2026-12-11
 

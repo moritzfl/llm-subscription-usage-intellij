@@ -1749,7 +1749,7 @@ class OpenAiProxyServerTest {
                 assertEquals("272000", modelInfo["max_input_tokens"]!!.jsonPrimitive.content)
                 assertEquals("true", modelInfo["supports_audio_input"]!!.jsonPrimitive.content)
                 assertEquals(
-                    listOf("low", "medium", "high", "xhigh", "max", "ultra", "persistent"),
+                    listOf("low", "medium", "high", "xhigh", "max", "ultra"),
                     modelInfo["reasoning_effort_levels"]!!.jsonArray.map {
                         it.jsonPrimitive.content
                     },

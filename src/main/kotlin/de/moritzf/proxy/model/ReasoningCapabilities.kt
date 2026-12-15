@@ -40,10 +40,8 @@ object ReasoningCapabilities {
                 "high" -> true
                 "xhigh",
                 "max" -> flags[level] == true
-                "none",
-                "minimal",
-                "low" -> flags[level] != false
-                else -> false // Ultra and Persistent require an explicit level list.
+                "ultra" -> false // Only infer it from an explicit level list.
+                else -> flags[level] != false
             }
         }
     }
