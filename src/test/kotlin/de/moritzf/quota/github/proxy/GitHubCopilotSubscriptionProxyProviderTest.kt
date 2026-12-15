@@ -398,8 +398,9 @@ class GitHubCopilotSubscriptionProxyProviderTest {
                 assertEquals("/models", request.path)
                 assertEquals("Bearer github-token", request.firstHeader("Authorization"))
                 assertEquals("vscode-chat", request.firstHeader("Copilot-Integration-Id"))
-                assertEquals("vscode/1.149.0", request.firstHeader("Editor-Version"))
-                assertEquals("copilot-chat/0.48.1", request.firstHeader("Editor-Plugin-Version"))
+                assertEquals("vscode/1.151.0", request.firstHeader("Editor-Version"))
+                assertEquals("copilot-chat/0.79.0", request.firstHeader("Editor-Plugin-Version"))
+                assertEquals("GitHubCopilotChat/0.79.0", request.firstHeader("User-Agent"))
                 assertEquals("2026-06-01", request.firstHeader("X-GitHub-Api-Version"))
             } finally {
                 proxy.stop()

@@ -8,6 +8,7 @@
 - Advertise image input on MiniMax M3, M3.1 Flash, M4 and DeepSeek-Flash. Requests to turn off reasoning use `low` on M4 and M3.1 Flash, while DeepSeek-Flash still accepts `none`.
 - OpenCode Go and Zen now use each catalog’s chat protocols, reasoning levels, tool support, image and PDF inputs, and token limits. The proxy excludes non-chat models and preserves reasoning effort when translating chat requests to Anthropic Messages.
 - For shared LiteLLM aliases, offer only the reasoning levels common to deployments that report them. Respect Azure GPT models that require explicit support for `none`.
+- Refresh the client versions reported to Claude, Kimi, and GitHub Copilot.
 
 ## [1.31.0] - 2026-12-11
 
