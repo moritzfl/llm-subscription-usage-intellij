@@ -2,12 +2,14 @@
 
 ## [Unreleased]
 
-- Add GPT-6.3 Astra (`oa-gpt-6.3-astra`) to the OpenAI/Codex proxy and model pickers as the new proxy default. It accepts WAV and MP3 input. Explicit `persistent` and `disabled` requests use Codex’s `disabled` setting, which still consumes reasoning tokens. The client manages long-running tasks.
-- Fix HTTP 400 errors when selecting Ultra on Codex models. The proxy uses the model’s single-request effort (`xhigh` or `max`); the client handles subagents.
-- Use GLM-5.4 as the Z.ai Coding Plan proxy default when available. The proxy advertises image input for GLM-5.4 and GLM-5.3-Flash and maps unsupported reasoning settings to the levels GLM-5.4 accepts.
-- Report image support and token limits for MiniMax M3, M3.1 Flash, M4 and DeepSeek-Flash. Requests to turn off reasoning use `low` on M4 and M3.1 Flash, and disable thinking on M3 and DeepSeek-Flash.
-- OpenCode Go and Zen now use each catalog’s chat protocols, reasoning levels, tool support, image and PDF inputs, and token limits. The proxy excludes non-chat models and preserves reasoning effort when translating chat requests to Anthropic Messages.
-- For shared LiteLLM aliases, offer only the reasoning levels common to deployments that report them. Respect Azure GPT models that require explicit support for `none`.
+## [1.31.1] - 2026-12-15
+
+- GPT-6.3 Astra (`oa-gpt-6.3-astra`) is the new OpenAI/Codex proxy default and appears in the model pickers. It accepts WAV and MP3 input. Explicit `persistent` and `disabled` requests use Codex’s `disabled` setting, which still consumes reasoning tokens. The client manages long-running tasks.
+- Fix HTTP 400 errors when selecting Ultra on Codex models. Ultra works without subagents: the proxy sends `xhigh` or `max` for the individual request. The client controls subagents.
+- Use GLM-5.4 by default on the Z.ai Coding Plan when available. Report image support for GLM-5.4 and GLM-5.3-Flash and map unsupported reasoning settings to levels GLM-5.4 accepts.
+- Report image support and token limits for MiniMax M3, M3.1 Flash, M4 and DeepSeek-Flash. Turning off reasoning selects `low` on M4 and M3.1 Flash and disables thinking on M3 and DeepSeek-Flash.
+- Use OpenCode Go and Zen catalogs to select the right chat protocol and report reasoning levels, tool support, image and PDF inputs, and token limits. Exclude non-chat models and preserve reasoning effort when translating chat requests to Anthropic Messages.
+- Offer only the reasoning levels shared by LiteLLM deployments that report them. Respect Azure GPT models that require explicit support for `none`.
 - Refresh the client versions reported to Claude, Kimi, and GitHub Copilot.
 
 ## [1.31.0] - 2026-12-11
@@ -854,7 +856,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.0...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.1...HEAD
+[1.31.1]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.0...1.31.1
 [1.31.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...1.30.0
 [1.29.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.28.3...1.29.0
