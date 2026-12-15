@@ -1,6 +1,7 @@
 package de.moritzf.quota.opencode.proxy
 
 import de.moritzf.proxy.model.ReasoningEffort
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -17,8 +18,10 @@ import kotlinx.serialization.json.contentOrNull
 internal object AnthropicReasoning {
     private val LEVELS = listOf("low", "medium", "high", "xhigh", "max")
 
-    fun apply(body: JsonObject, modelId: String): JsonObject {
-        val effort = (body["reasoning_effort"] as? JsonPrimitive)?.contentOrNull ?: return body
+    fun apply(body: JsonObject, modelId: String, requested: JsonElement? = null): JsonObject {
+        val effort =
+            ((requested ?: body["reasoning_effort"]) as? JsonPrimitive)?.contentOrNull
+                ?: return body
         val family = family(modelId)
         val disabled = effort.trim().lowercase() in setOf("none", "minimal")
         if (family == Family.CLAUDE) {
@@ -102,5 +105,5 @@ internal object AnthropicReasoning {
         put("type", JsonPrimitive("disabled"))
     }
 
-    private val CLAUDE_VERSION = Regex("^claude-[a-z]+-(\\d+)(?:\\.(\\d+))?")
+    private val CLAUDE_VERSION = Regex("^claude-[a-z]+-(\\d+)(?:[.-](\\d+))?")
 }

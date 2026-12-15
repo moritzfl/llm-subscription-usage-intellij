@@ -257,7 +257,12 @@ internal class OpenCodeConsoleProxy(
                     val merged = JsonObject(configured.body + transformed)
                     // Anthropic models control thinking with output_config.effort, not
                     // reasoning_effort, which the bridge does not forward.
-                    if (bridge) AnthropicReasoning.apply(merged, configured.model.upstreamId)
+                    if (bridge)
+                        AnthropicReasoning.apply(
+                            merged,
+                            configured.model.upstreamId,
+                            body["reasoning_effort"],
+                        )
                     else merged
                 },
                 jsonResponseTransformer = { req, body ->

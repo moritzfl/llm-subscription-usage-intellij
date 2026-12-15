@@ -736,7 +736,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     post(
                         port,
                         "/v1/chat/completions",
-                        """{"model":"oc-go-mini","messages":[{"role":"user","content":"hi"}]}""",
+                        """{"model":"oc-go-mini","messages":[{"role":"user","content":"hi"}],"reasoning_effort":"high"}""",
                     )
                 assertEquals(200, mini.statusCode(), mini.body())
                 val legacy =
@@ -755,6 +755,16 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     ),
                     calls.map { it.path },
                 )
+                val messages = JsonHelper.JSON.parseToJsonElement(calls[1].body).jsonObject
+                assertEquals(
+                    "high",
+                    messages["output_config"]?.jsonObject?.get("effort")?.jsonPrimitive?.content,
+                )
+                assertEquals(
+                    "adaptive",
+                    messages["thinking"]!!.jsonObject["type"]!!.jsonPrimitive.content,
+                )
+                assertFalse("reasoning_effort" in messages)
             }
         }
     }
@@ -1154,7 +1164,7 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                 "settings":{"baseURL":"http://127.0.0.1:${server.address.port}/inference/go/openai/v1"},
                 "headers":{"x-opencode-org-id":"$org"},"models":{
                     "chat":{},
-                    "mini":{"package":"aisdk:@ai-sdk/anthropic","settings":{"baseURL":"http://127.0.0.1:${server.address.port}/inference/go/anthropic/v1"}}
+                    "mini":{"modelID":"minimax-m3","package":"aisdk:@ai-sdk/anthropic","settings":{"baseURL":"http://127.0.0.1:${server.address.port}/inference/go/anthropic/v1"}}
                 }}"""
             return """{"providers":{"$zenProviderId":{
             "package":"aisdk:@ai-sdk/openai-compatible",

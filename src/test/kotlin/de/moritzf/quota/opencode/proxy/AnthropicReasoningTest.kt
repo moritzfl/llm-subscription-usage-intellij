@@ -33,7 +33,7 @@ class AnthropicReasoningTest {
             "max",
             sonnet46["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content,
         )
-        val sonnet46Max = AnthropicReasoning.apply(body("max"), "claude-sonnet-4.6")
+        val sonnet46Max = AnthropicReasoning.apply(body("max"), "claude-sonnet-4-6")
         assertEquals(
             "max",
             sonnet46Max["output_config"]!!.jsonObject["effort"]!!.jsonPrimitive.content,
