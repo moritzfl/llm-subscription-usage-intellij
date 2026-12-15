@@ -79,6 +79,32 @@ class LiteLlmClientTest {
     }
 
     @Test
+    fun sharedAliasesUseOnlyReasoningLevelsAcceptedByAllReportingDeployments() {
+        server({ _, _ ->
+            200 to
+                """{"data":[
+                    {"model_name":"mixed","model_info":{"reasoning_effort_levels":["high","low","none","max"]}},
+                    {"model_name":"mixed","model_info":{"litellm_provider":"azure","key":"azure/gpt-5.2","supports_xhigh_reasoning_effort":true}},
+                    {"model_name":"mixed"},
+                    {"model_name":"incompatible","model_info":{"reasoning_effort_levels":["high"]}},
+                    {"model_name":"incompatible","model_info":{"supports_reasoning":false}}
+                ]}"""
+        }) { endpoint ->
+            val models =
+                CompatibleSubscriptionProxyProvider(
+                        "one",
+                        "Gateway",
+                        endpoint.copy(modelIds = listOf("mixed", "incompatible")),
+                        { "key" },
+                    )
+                    .models()
+                    .associateBy { it.upstreamId }
+            assertEquals(listOf("low", "high"), models.getValue("mixed").reasoningEfforts)
+            assertEquals(emptyList(), models.getValue("incompatible").reasoningEfforts)
+        }
+    }
+
+    @Test
     fun deploymentWithoutMetadataKeepsSharedAliasCapabilitiesUnknown() {
         server({ _, _ ->
             200 to

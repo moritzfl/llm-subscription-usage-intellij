@@ -58,9 +58,13 @@ class LiteLlmClient(
                     agreed { it.positiveInt("max_output_tokens") } ?: model.maxOutputTokens,
                 inputCostPerToken = agreed { it.nonNegative("input_cost_per_token") },
                 outputCostPerToken = agreed { it.nonNegative("output_cost_per_token") },
-                // Only when every deployment of the model group states the same levels.
+                // LiteLLM routes an alias to any deployment. Only declared sets constrain it.
                 reasoningEfforts =
-                    agreed { ReasoningCapabilities.fromLiteLlm(it) } ?: model.reasoningEfforts,
+                    deployments.mapNotNull(ReasoningCapabilities::fromLiteLlm).reduceOrNull {
+                        common,
+                        levels ->
+                        common.filter { it in levels }
+                    } ?: model.reasoningEfforts,
             )
         }
     }

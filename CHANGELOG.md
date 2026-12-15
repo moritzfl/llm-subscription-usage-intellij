@@ -7,6 +7,7 @@
 - Use GLM-5.4 as the Z.ai Coding Plan proxy default when available. The proxy advertises image input for GLM-5.4 and GLM-5.3-Flash and maps unsupported reasoning settings to the levels GLM-5.4 accepts.
 - Advertise image input on MiniMax M3, M3.1 Flash, M4 and DeepSeek-Flash. Requests to turn off reasoning use `low` on M4 and M3.1 Flash, while DeepSeek-Flash still accepts `none`.
 - OpenCode Go and Zen now use each catalog’s chat protocols, reasoning levels, tool support, image and PDF inputs, and token limits. The proxy excludes non-chat models and preserves reasoning effort when translating chat requests to Anthropic Messages.
+- For shared LiteLLM aliases, offer only the reasoning levels common to deployments that report them. Respect Azure GPT models that require explicit support for `none`.
 
 ## [1.31.0] - 2026-12-11
 

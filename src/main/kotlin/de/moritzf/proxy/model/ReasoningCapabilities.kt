@@ -23,9 +23,10 @@ object ReasoningCapabilities {
         )
 
     /**
-     * LiteLLM's rules (router_utils/reasoning_effort_capability.py): a declared
+     * LiteLLM's rules (litellm_core_utils/reasoning_effort_capability.py): a declared
      * `reasoning_effort_levels` list wins whole; otherwise medium and high are unconditional,
-     * none/minimal/low are opt-out, and xhigh/max are opt-in. An entry with no flags says nothing.
+     * minimal/low are opt-out, and xhigh/max are opt-in. The Azure GPT reasoning route makes `none`
+     * opt-in too. An entry with no flags says nothing.
      */
     fun fromLiteLlm(info: JsonObject): List<String>? {
         (info["reasoning_effort_levels"] as? JsonArray)?.let {
@@ -38,12 +39,23 @@ object ReasoningCapabilities {
             when (level) {
                 "medium",
                 "high" -> true
+                "none" -> flags[level] ?: !azureGptReasoning(info)
                 "xhigh",
                 "max" -> flags[level] == true
                 "ultra" -> false // Only infer it from an explicit level list.
                 else -> flags[level] != false
             }
         }
+    }
+
+    /** Match LiteLLM's AzureOpenAIGPT5Config against its catalog key, never a public alias. */
+    private fun azureGptReasoning(info: JsonObject): Boolean {
+        if ((info["litellm_provider"] as? JsonPrimitive)?.contentOrNull != "azure") return false
+        val key = (info["key"] as? JsonPrimitive)?.contentOrNull ?: return false
+        return (("gpt-5" in key || "gpt-6" in key) && "gpt-5-chat" !in key) ||
+            key.substringAfterLast('/') == "chat-latest" ||
+            "gpt-chat-latest" in key ||
+            "gpt5_series" in key
     }
 
     /**

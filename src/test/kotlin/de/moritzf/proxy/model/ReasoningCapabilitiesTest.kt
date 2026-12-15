@@ -29,6 +29,25 @@ class ReasoningCapabilitiesTest {
     }
 
     @Test
+    fun onlyAzureGptReasoningRequiresAnExplicitNoneFlag() {
+        fun supportsNone(provider: String, key: String, extra: String = ""): Boolean =
+            "none" in
+                ReasoningCapabilities.fromLiteLlm(
+                    parse(
+                        """{"litellm_provider":"$provider","key":"$key","supports_low_reasoning_effort":true$extra}""",
+                    ),
+                )!!
+        assertEquals(false, supportsNone("azure", "azure/gpt-6-astra"))
+        assertEquals(
+            true,
+            supportsNone("azure", "azure/gpt-5.2", ""","supports_none_reasoning_effort":true"""),
+        )
+        assertEquals(true, supportsNone("azure", "azure/gpt-5-chat"))
+        assertEquals(true, supportsNone("azure", "azure/other"))
+        assertEquals(true, supportsNone("openai", "gpt-5"))
+    }
+
+    @Test
     fun declaredLiteLlmLevelsWinWhole() {
         assertEquals(
             listOf("low", "high", "max"),
