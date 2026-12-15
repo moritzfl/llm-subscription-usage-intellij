@@ -103,17 +103,17 @@ class ZaiSubscriptionProxyProvider(
             System.getProperty("java.io.tmpdir") +
                 "/openai-usage-quota-intellij/subscription-proxy-zai-requests"
 
-        /** The plan serves GLM-5.3 and GLM-5.3-Flash; older GLM models are routed to these. */
+        /** Documented Coding Plan fallback: https://docs.z.ai/devpack/overview */
         private val STATIC_MODELS =
-            listOf(
+            listOf("glm-5.4", "glm-5.3", "glm-5.3-flash").map { id ->
                 StaticModel(
-                    id = "glm-5.3",
+                    id = id,
+                    supportsVision = id != "glm-5.3",
                     maxInputTokens = 1_000_000,
                     maxOutputTokens = 131_072,
-                    isDefault = true,
-                ),
-                StaticModel(id = "glm-5.3-flash"),
-            )
+                    isDefault = id == "glm-5.4",
+                )
+            }
 
         internal fun modelIds(body: String): List<String> {
             val root = JsonHelper.parseToJsonElementOrNull(body)
@@ -133,12 +133,13 @@ class ZaiSubscriptionProxyProvider(
         }
 
         /**
-         * GLM-5.3 always thinks and rejects `thinking.type: disabled`; clients that turn thinking
-         * off get the lowest effort instead.
+         * GLM-5.3 and 5.4 reject `thinking.type: disabled`; clients that turn thinking off get the
+         * lowest effort instead.
          */
         internal fun alwaysThinking(body: JsonObject): JsonObject {
             val model = (body["model"] as? JsonPrimitive)?.contentOrNull ?: return body
-            if (!model.startsWith("glm-5.3", ignoreCase = true)) return body
+            if (!model.startsWith("glm-5.3", true) && !model.startsWith("glm-5.4", true))
+                return body
             val thinking = body["thinking"] as? JsonObject ?: return body
             if ((thinking["type"] as? JsonPrimitive)?.contentOrNull != "disabled") return body
             return JsonObject(

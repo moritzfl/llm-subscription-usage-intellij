@@ -44,7 +44,7 @@ object KnownReasoningLevels {
             rule("gemini-3\\.[56]-flash", MINIMAL_TO_HIGH),
             rule("gemini-3\\.1-pro|gemini-3\\.[7-9]|gemini-[4-9]", LOW_TO_HIGH),
             // Open-weight families
-            rule("glm-5\\.3", listOf("low", "high", "max")),
+            rule("glm-5\\.[34]", listOf("low", "high", "max")),
             rule("glm-5\\.2", listOf("none", "high", "xhigh")),
             rule(
                 "deepseek-v4\\.1|deepseek-v4-flash-0731|deepseek-v4-pro-0813|deepseek-v4-flash-vision",

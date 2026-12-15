@@ -36,15 +36,30 @@ class ZaiSubscriptionProxyProviderTest {
                         .jsonObject["data"]!!
                         .jsonArray
                         .map { it.jsonObject["id"]!!.jsonPrimitive.content }
-                assertTrue("za-glm-5.3" in ids && "za-glm-5.3-flash" in ids, ids.toString())
-                assertTrue("za-glm-5.2" !in ids, "the plan routes older GLM models to GLM-5.3")
+                assertEquals(
+                    listOf("za-glm-5.4", "za-glm-5.3", "za-glm-5.3-flash"),
+                    ids.filter { it.startsWith("za-glm-5") },
+                )
                 assertTrue(ids.all { it.startsWith(ZaiSubscriptionProxyProvider.PREFIX) })
+                val info =
+                    JsonHelper.JSON.parseToJsonElement(get(proxy.port, "/v1/model/info").body())
+                        .jsonObject["data"]!!
+                        .jsonArray
+                        .single { it.jsonObject["id"]!!.jsonPrimitive.content == "za-glm-5.4" }
+                        .jsonObject["model_info"]!!
+                        .jsonObject
+                assertEquals("true", info["supports_vision"]!!.jsonPrimitive.content)
+                assertEquals("1000000", info["max_input_tokens"]!!.jsonPrimitive.content)
+                assertEquals(
+                    listOf("low", "high", "max"),
+                    info["reasoning_effort_levels"]!!.jsonArray.map { it.jsonPrimitive.content },
+                )
 
                 val chatResponse =
                     post(
                         proxy.port,
                         "/v1/chat/completions",
-                        "{\"model\":\"za-glm-5.3\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+                        """{"messages":[{"role":"user","content":"hi"}],"reasoning_effort":"medium","thinking":{"type":"disabled","clear_thinking":false}}""",
                     )
 
                 assertEquals(200, chatResponse.statusCode())
@@ -55,7 +70,12 @@ class ZaiSubscriptionProxyProviderTest {
                     )
                 assertEquals("/api/coding/paas/v4/chat/completions", chatRequest.path)
                 assertEquals("Bearer zai-key", chatRequest.firstHeader("Authorization"))
-                assertTrue(chatRequest.body.contains("\"model\":\"glm-5.3\""), chatRequest.body)
+                val body = JsonHelper.JSON.parseToJsonElement(chatRequest.body).jsonObject
+                assertEquals("glm-5.4", body["model"]!!.jsonPrimitive.content)
+                assertEquals("high", body["reasoning_effort"]!!.jsonPrimitive.content)
+                val thinking = body["thinking"]!!.jsonObject
+                assertEquals("enabled", thinking["type"]!!.jsonPrimitive.content)
+                assertEquals("false", thinking["clear_thinking"]!!.jsonPrimitive.content)
             } finally {
                 proxy.server.stop(gracePeriodMillis = 0)
             }
@@ -73,7 +93,7 @@ class ZaiSubscriptionProxyProviderTest {
                     post(
                         proxy.port,
                         "/v1/chat/completions",
-                        "{\"model\":\"za-glm-5.4\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
+                        "{\"model\":\"za-glm-future\",\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}]}",
                     )
 
                 assertEquals(200, chatResponse.statusCode())
@@ -83,8 +103,8 @@ class ZaiSubscriptionProxyProviderTest {
                             .firstOrNull { it.path.endsWith("/chat/completions") },
                     )
                 assertEquals("/api/coding/paas/v4/chat/completions", chatRequest.path)
-                assertTrue(chatRequest.body.contains("\"model\":\"glm-5.4\""), chatRequest.body)
-                assertTrue(!chatRequest.body.contains("za-glm-5.4"), chatRequest.body)
+                assertTrue(chatRequest.body.contains("\"model\":\"glm-future\""), chatRequest.body)
+                assertTrue(!chatRequest.body.contains("za-glm-future"), chatRequest.body)
             } finally {
                 proxy.server.stop(gracePeriodMillis = 0)
             }
