@@ -6,7 +6,6 @@ import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.SubscriptionProxyServer
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.ServerSocket
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -18,6 +17,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -318,7 +318,6 @@ class SuperGrokSubscriptionProxyProviderTest {
     }
 
     private fun newProxy(upstreamBaseUri: URI): TestProxy {
-        val port = freePort()
         val provider =
             SuperGrokSubscriptionProxyProvider(
                 accessTokenProvider = { "grok-token" },
@@ -327,9 +326,8 @@ class SuperGrokSubscriptionProxyProviderTest {
                     Files.createTempDirectory("supergrok-subscription-proxy-test-logs").toString(),
             )
         return TestProxy(
-            port,
             SubscriptionProxyServer(
-                port = port,
+                port = 0,
                 localApiKeyProvider = { "local-key" },
                 providers = { listOf(provider) },
                 requestLogDir =
@@ -359,8 +357,14 @@ class SuperGrokSubscriptionProxyProviderTest {
         )
     }
 
-    private data class TestProxy(val port: Int, val server: SubscriptionProxyServer) {
-        fun start() = server.start()
+    private class TestProxy(private val server: SubscriptionProxyServer) {
+        var port: Int = 0
+            private set
+
+        fun start() {
+            server.start()
+            port = runBlocking { server.boundPort() }
+        }
 
         fun stop() = server.stop(gracePeriodMillis = 0)
     }
@@ -413,13 +417,6 @@ class SuperGrokSubscriptionProxyProviderTest {
                 .firstOrNull { it.key.equals(name, ignoreCase = true) }
                 ?.value
                 ?.firstOrNull()
-        }
-    }
-
-    private fun freePort(): Int {
-        ServerSocket(0).use { socket ->
-            socket.reuseAddress = true
-            return socket.localPort
         }
     }
 
