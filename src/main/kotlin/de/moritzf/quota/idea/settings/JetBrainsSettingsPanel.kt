@@ -28,6 +28,9 @@ internal class JetBrainsSettingsPanel(
         override fun toString() = label
     }
 
+    override val validationTarget
+        get() = method
+
     private val method =
         ComboBox(arrayOf(message("settings.jetbrains.cli"), message("settings.jetbrains.login")))
             .shrinkable()

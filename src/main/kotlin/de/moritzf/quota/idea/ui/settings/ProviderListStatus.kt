@@ -1,18 +1,16 @@
 package de.moritzf.quota.idea.ui.settings
 
-import com.intellij.ui.JBColor
 import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.idea.ui.indicator.ProviderAuthState
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
-import java.awt.Color
 
-internal enum class ProviderListStatus(val color: Color) {
-    OK(Color(0x4CAF50)),
-    ERROR(Color(0xF44336)),
-    WARNING(Color(0xFFC107)),
-    NEVER_CONFIGURED(JBColor.GRAY);
+internal enum class ProviderListStatus {
+    OK,
+    ERROR,
+    WARNING,
+    NEVER_CONFIGURED;
 
     companion object {
         fun resolve(

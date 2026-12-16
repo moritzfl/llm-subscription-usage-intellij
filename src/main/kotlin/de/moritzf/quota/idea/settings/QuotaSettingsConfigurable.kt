@@ -8,16 +8,16 @@ import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
-import com.intellij.ui.JBColor
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.AlignY
+import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.messages.MessageBusConnection
-import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
@@ -31,23 +31,20 @@ import de.moritzf.quota.idea.mcp.McpServerStatusState
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
 import de.moritzf.quota.idea.mcp.McpServerUrlResolver
 import de.moritzf.quota.idea.openai.OpenAiProxyService
-import de.moritzf.quota.idea.ui.QuotaUiUtil
-import de.moritzf.quota.idea.ui.indicator.*
 import de.moritzf.quota.idea.ui.settings.AccountDetailsSplitter
+import de.moritzf.quota.idea.ui.settings.AccountHeader
 import de.moritzf.quota.idea.ui.settings.AccountListPanel
 import de.moritzf.quota.idea.ui.settings.ProviderListStatus
-import de.moritzf.quota.idea.ui.settings.providerIcon
 import de.moritzf.quota.shared.ProviderQuota
 import java.awt.CardLayout
 import java.awt.Component
 import java.awt.Dimension
 import javax.swing.DefaultListCellRenderer
-import javax.swing.Icon
+import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
-import javax.swing.SwingConstants
 import javax.swing.Timer
 import javax.swing.UIManager
 
@@ -61,28 +58,20 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     private var rootComponent: JComponent? = null
     private var panel: DialogPanel? = null
     private var connection: MessageBusConnection? = null
-    private var updatingDisplayModeChoices: Boolean = false
 
     private val providerPanelsByType = linkedMapOf<QuotaProviderType, ProviderSettingsPanel>()
     private val testApiKeyDrafts = mutableMapOf<String, String>()
 
-    private var locationComboBox: ComboBox<QuotaIndicatorLocation>? = null
-    private var displayModeComboBox: ComboBox<QuotaDisplayMode>? = null
-    private var indicatorSourceComboBox: ComboBox<QuotaIndicatorSource>? = null
-    private var displayModePreview: DisplayModePreviewComponent? = null
+    private var indicator: IndicatorSettingsPanel? = null
     private var accountListPanel: AccountListPanel? = null
-    private var accountNameField: com.intellij.ui.components.JBTextField? = null
+    private var accountHeader: AccountHeader? = null
+    private var addAccountButton: JButton? = null
     private var routingPanel: JComponent? = null
-    private var visibilitySlot: BorderLayoutPanel? = null
     private var primaryAccountCombo: ComboBox<ProviderAccount>? = null
     private var standbyCheckBox: JBCheckBox? = null
     private var updatingRouting: Boolean = false
     private var serviceCards: JPanel? = null
     private var serviceCardLayout: CardLayout? = null
-    private var detailHeaderPanel: JComponent? = null
-    private var detailHeaderIcon: JBLabel? = null
-    private var detailHeaderName: JBLabel? = null
-    private var detailHeaderReason: JBLabel? = null
     private var mcpSyncCheckBox: JBCheckBox? = null
     private var mcpServerStatusLabel: JBLabel? = null
     private var mcpServerStatusTimer: Timer? = null
@@ -103,11 +92,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             )
         providerPanelsByType.putAll(ProviderSettingsRegistry.createPanels(providerPanelContext))
 
-        locationComboBox = createIndicatorComboBox(QuotaIndicatorLocation.entries.toTypedArray())
-        displayModeComboBox = createIndicatorComboBox(QuotaDisplayMode.entries.toTypedArray())
-        indicatorSourceComboBox =
-            createIndicatorComboBox(QuotaIndicatorSource.entries.toTypedArray())
-        displayModePreview = DisplayModePreviewComponent()
+        indicator = IndicatorSettingsPanel()
         mcpSyncCheckBox = JBCheckBox("Sync IntelliJ MCP server URL to config and text files")
         mcpSyncTargetsPanel = McpServerSyncTargetsPanel(emptyList())
         mcpServerStatusLabel = JBLabel()
@@ -115,18 +100,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             SubscriptionProxySettingsPanel(testSettingsProvider = ::captureProxyTestSettings) {
                 panel ?: rootComponent
             }
-
-        locationComboBox!!.addActionListener {
-            updateDisplayModeChoices()
-            updateDisplayModePreview()
-        }
-
-        displayModeComboBox!!.addActionListener {
-            if (updatingDisplayModeChoices) {
-                return@addActionListener
-            }
-            updateDisplayModePreview()
-        }
 
         serviceCardLayout = CardLayout()
         serviceCards =
@@ -142,31 +115,31 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 }
                 .apply { isOpaque = false }
 
-        accountNameField = com.intellij.ui.components.JBTextField()
         primaryAccountCombo =
-            ComboBox<ProviderAccount>().apply {
-                renderer = AccountNameRenderer()
-                prototypeDisplayValue = ProviderAccount(name = "firstname.lastname@example.com")
-                toolTipText =
-                    "Used first for MCP tools when no account is specified, and for the local proxy."
-            }
+            ComboBox<ProviderAccount>()
+                .apply {
+                    renderer = AccountNameRenderer()
+                    prototypeDisplayValue = ProviderAccount(name = "firstname.lastname@example.com")
+                    toolTipText = message("settings.account.default.help")
+                }
+                .shrinkable()
         standbyCheckBox =
-            JBCheckBox().apply {
-                toolTipText =
-                    "If this login is out of quota, MCP spend tools and the local proxy may use the other logins."
+            JBCheckBox(message("settings.account.failover")).apply {
+                toolTipText = message("settings.account.failover.help")
             }
         accountListPanel =
             AccountListPanel(
-                onAccountSelected = { account -> showAccountDetail(account) },
-                onAccountsChanged = { showAccountDetail(accountListPanel?.selectedAccount()) },
-                onBeforeRemove = { flushVisibleAccountFields() },
+                onAccountSelected = ::showAccountDetail,
+                onBeforeChange = ::flushVisibleAccountFields,
             )
+        accountHeader =
+            AccountHeader({ accountListPanel!!.accounts() }, ::refreshAccountNameDisplays)
+        createRoutingPanel()
 
         rebuildServiceCards()
 
         panel = buildSettingsPanel()
         rootComponent = panel
-        showAccountDetail(accountListPanel?.selectedAccount())
 
         connection = ApplicationManager.getApplication().messageBus.connect()
         connection!!.subscribe(
@@ -184,14 +157,12 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                         .invokeLater(
                             {
                                 val selected = accountListPanel?.selectedAccount()
-                                if (
-                                    selected != null &&
-                                        (selected.id == accountId ||
-                                            selected.providerType() == type)
-                                ) {
+                                if (selected?.id == accountId && selected.providerType() == type) {
                                     providerPanel.updateResponseArea()
                                     providerPanel.updateStatus()
-                                    updateDetailHeaderReason(selected)
+                                    accountHeader?.updateStatus(
+                                        ProviderListStatus.snapshot(selected),
+                                    )
                                 }
                                 accountListPanel?.refreshStatuses()
                             },
@@ -211,16 +182,11 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     }
 
     override fun apply() {
-        persistAccountRouting()
-        mcpSyncTargetsPanel?.validationError()?.let { error -> throw ConfigurationException(error) }
-        if (
-            accountListPanel?.hasDuplicateNames()
-                ?: QuotaSettingsState.getInstance().hasDuplicateAccountNames()
-        ) {
-            throw ConfigurationException(
-                "Account names must be unique per provider and cannot be blank.",
-            )
+        val accounts = accountListPanel ?: return
+        accounts.selectedAccount()?.nameError(accounts.accounts())?.let {
+            settingsError(it, accountHeader!!.nameField)
         }
+        mcpSyncTargetsPanel?.validationError()?.let { error -> throw ConfigurationException(error) }
         panel?.apply()
     }
 
@@ -246,24 +212,16 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         connection = null
         rootComponent = null
         panel = null
-        locationComboBox = null
-        displayModeComboBox = null
-        indicatorSourceComboBox = null
-        displayModePreview = null
+        indicator = null
         accountListPanel = null
-        accountNameField = null
+        accountHeader = null
+        addAccountButton = null
         routingPanel = null
-        visibilitySlot = null
         primaryAccountCombo = null
         standbyCheckBox = null
         updatingRouting = false
         serviceCards = null
         serviceCardLayout = null
-        detailHeaderPanel = null
-        detailHeaderIcon = null
-        detailHeaderName = null
-        detailHeaderReason = null
-        updatingDisplayModeChoices = false
         providerPanelsByType.clear()
         mcpSyncCheckBox = null
         mcpServerStatusTimer?.stop()
@@ -298,36 +256,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         label.toolTipText = status.message
     }
 
-    private fun updateDisplayModeChoices(preferredMode: QuotaDisplayMode? = null) {
-        val combo = displayModeComboBox ?: return
-        val location = locationComboBox?.selectedItem as? QuotaIndicatorLocation ?: return
-        val selectedMode =
-            preferredMode
-                ?: combo.selectedItem as? QuotaDisplayMode
-                ?: QuotaSettingsState.getInstance().displayMode()
-        val sanitizedMode = QuotaDisplayMode.sanitizeFor(location, selectedMode)
-        updatingDisplayModeChoices = true
-        try {
-            combo.removeAllItems()
-            QuotaDisplayMode.supportedFor(location).forEach(combo::addItem)
-            combo.selectedItem = sanitizedMode
-        } finally {
-            updatingDisplayModeChoices = false
-        }
-    }
-
-    private fun updateDisplayModePreview() {
-        val mode = displayModeComboBox?.selectedItem as? QuotaDisplayMode ?: return
-        displayModePreview?.updateMode(mode)
-    }
-
-    private fun <T> createIndicatorComboBox(items: Array<T>): ComboBox<T> {
-        return ComboBox(items).apply {
-            preferredSize = Dimension(JBUI.scale(220), preferredSize.height)
-            minimumSize = preferredSize
-        }
-    }
-
     private fun rebuildServiceCards() {
         val cards = serviceCards ?: return
         cards.removeAll()
@@ -342,96 +270,47 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     }
 
     private fun showAccountDetail(account: ProviderAccount?) {
+        if (account != null && account.id == boundDetailAccountId) return
         flushVisibleAccountFields()
         compatiblePanels().forEach { it.cancelRequests() }
         boundDetailAccountId = account?.id
         val type = account?.providerType()
+        accountHeader?.bind(account)
+        providerPanelsByType.forEach { (key, panel) ->
+            val selected = account?.takeIf { key == type }
+            panel.boundAccountId = selected?.id.orEmpty()
+            panel.boundAccount = selected
+        }
         if (account == null || type == null) {
-            providerPanelsByType.values.forEach { panel ->
-                panel.boundAccountId = ""
-                panel.boundAccount = null
-            }
-            detailHeaderPanel?.isVisible = false
-            visibilitySlot?.removeAll()
             setRoutingVisible(false)
             serviceCardLayout?.show(serviceCards, EMPTY_CARD_ID)
         } else {
-            detailHeaderPanel?.isVisible = true
-            val iconLabel = detailHeaderIcon
-            if (iconLabel != null) {
-                iconLabel.icon = providerIcon(type, JBUI.scale(DETAIL_HEADER_ICON_SIZE), iconLabel)
-            }
-            detailHeaderName?.text =
-                accountListPanel?.listLabel(account)
-                    ?: QuotaSettingsState.getInstance().accountListLabel(account)
-            accountNameField?.text = account.name
             updateRoutingControls(account)
-            updateDetailHeaderReason(account)
-            bindVisibilityToggle(type, account)
-            bindPanelsToAccount(account)
+            accountHeader?.updateStatus(ProviderListStatus.snapshot(account))
+            providerPanelsByType[type]?.apply {
+                updateFields()
+                updateStatus()
+                updateResponseArea()
+                refreshApplyNote()
+            }
             serviceCardLayout?.show(serviceCards, type.id)
         }
-        detailHeaderPanel?.revalidate()
         serviceCards?.revalidate()
         serviceCards?.repaint()
     }
 
-    private fun bindPanelsToAccount(account: ProviderAccount) {
-        providerPanelsByType.values.forEach { panel ->
-            panel.boundAccountId = account.id
-            panel.boundAccount = account
-        }
-        providerPanelsByType[account.providerType()]?.let { panel ->
-            panel.updateFields()
-            panel.updateStatus()
-            panel.updateResponseArea()
-            panel.refreshApplyNote()
-        }
-    }
-
-    private fun updateDetailHeaderReason(account: ProviderAccount) {
-        val reason = detailHeaderReason ?: return
-        val snapshot = ProviderListStatus.snapshot(account)
-        if (
-            snapshot.status == ProviderListStatus.WARNING ||
-                snapshot.status == ProviderListStatus.ERROR
-        ) {
-            reason.text = "<html>${QuotaUiUtil.escapeHtml(snapshot.explanation)}</html>"
-            reason.foreground = snapshot.status.color
-            reason.isVisible = true
-        } else {
-            reason.isVisible = false
-        }
-    }
-
-    private fun createDetailHeader(): JComponent {
-        val icon = JBLabel()
-        val name = JBLabel().apply { font = JBFont.h3().asBold() }
-        val reason =
-            JBLabel().apply {
-                font = JBFont.small()
-                isVisible = false
-            }
-        detailHeaderIcon = icon
-        detailHeaderName = name
-        detailHeaderReason = reason
-        val titles =
-            BorderLayoutPanel().apply {
-                isOpaque = false
-                border = JBUI.Borders.emptyLeft(8)
-                addToTop(name)
-                addToCenter(reason)
-            }
-        val nameField = accountNameField!!
+    private fun createRoutingPanel() {
         val combo = primaryAccountCombo!!
         combo.addActionListener {
             if (updatingRouting) return@addActionListener
             val selected = combo.selectedItem as? ProviderAccount ?: return@addActionListener
             val typeId = selected.typeId
+            val wasStandby = selected.allowFailover
             accountListPanel
                 ?.accounts()
                 ?.filter { it.typeId == typeId }
                 ?.forEach { sibling ->
+                    if (sibling.isDefault) sibling.allowFailover = wasStandby
                     sibling.isDefault = sibling.id == selected.id
                     if (sibling.isDefault) sibling.allowFailover = false
                 }
@@ -446,66 +325,46 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 ?.filter { it.typeId == account.typeId }
                 ?.forEach { sibling -> sibling.allowFailover = enabled && !sibling.isDefault }
         }
-        accountNameField
-            ?.document
-            ?.addDocumentListener(
-                object : com.intellij.ui.DocumentAdapter() {
-                    override fun textChanged(e: javax.swing.event.DocumentEvent) {
-                        val account = accountListPanel?.selectedAccount() ?: return
-                        account.name = accountNameField?.text.orEmpty()
-                        refreshAccountNameDisplays(account)
-                    }
-                },
-            )
-        val identity =
-            BorderLayoutPanel().apply {
-                isOpaque = false
-                addToLeft(icon)
-                addToCenter(titles)
-            }
-        val visibility = BorderLayoutPanel().apply { isOpaque = false }
-        visibilitySlot = visibility
-        val accountGroup = panel {
-            group("Account") {
-                row("Name:") { cell(nameField).align(AlignX.FILL).resizableColumn() }
-                row { cell(visibility).align(AlignX.FILL).resizableColumn() }
-            }
-        }
         routingPanel = panel {
             group(message("settings.integrations.group")) {
-                row { cell(combo).align(AlignX.FILL).resizableColumn() }
+                row(message("settings.account.default")) {
+                    cell(combo).align(AlignX.FILL).resizableColumn()
+                }
                 row { cell(standbyCheckBox!!) }
             }
         }
         setRoutingVisible(false)
-        return BorderLayoutPanel()
-            .apply {
-                isOpaque = false
-                border = JBUI.Borders.emptyBottom(10)
-                addToTop(identity)
-                addToCenter(accountGroup)
-            }
-            .also { detailHeaderPanel = it }
     }
 
     private fun createEmptyDetail(): JComponent {
-        return JBLabel("Add a provider").apply {
-            horizontalAlignment = SwingConstants.CENTER
-            foreground = JBColor.GRAY
+        val add =
+            JButton(message("settings.account.add"), AllIcons.General.Add).apply {
+                addActionListener {
+                    accountListPanel?.showTypeChooser(RelativePoint.getSouthWestOf(this))
+                }
+            }
+        addAccountButton = add
+        return panel {
+            row { cell(add) }
+            row { comment(message("settings.account.add.help"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
     }
 
     private fun buildSettingsPanel(): DialogPanel {
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)
+        val indicatorTab = verticalScrollPane(indicator!!.component)
         val tabs =
             JTabbedPane().apply {
                 isOpaque = false
-                addTab("Subscription Usage", buildSubscriptionUsageTab())
-                addTab("MCP Synchronisation", verticalScrollPane(buildMcpSyncTab()))
-                addTab("Proxy", proxyTab)
+                addTab(message("settings.accounts"), buildAccountsTab())
+                addTab(message("settings.indicator"), indicatorTab)
+                addTab(message("settings.mcp.tab"), verticalScrollPane(buildMcpSyncTab()))
+                addTab(message("settings.proxy.tab"), proxyTab)
                 addChangeListener {
                     if (selectedComponent === proxyTab)
                         proxySettingsPanel?.refreshDraftConnections()
+                    if (selectedComponent === indicatorTab)
+                        indicator?.updateAccounts(accountListPanel?.accounts().orEmpty())
                 }
             }
         providerPanelsByType.forEach { (type, panel) ->
@@ -531,23 +390,13 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 .resizableRow()
 
             onApply {
-                val selectedLocation =
-                    locationComboBox?.selectedItem as? QuotaIndicatorLocation ?: return@onApply
-                val selectedDisplayMode =
-                    displayModeComboBox?.selectedItem as? QuotaDisplayMode ?: return@onApply
-                val selectedSource =
-                    indicatorSourceComboBox?.selectedItem as? QuotaIndicatorSource ?: return@onApply
-                val sanitizedDisplayMode =
-                    QuotaDisplayMode.sanitizeFor(selectedLocation, selectedDisplayMode)
                 val state = QuotaSettingsState.getInstance()
                 val draft = state.getState()
                 val normalizedMcpTargets =
                     normalizeTargets(mcpSyncTargetsPanel?.targets().orEmpty())
                 val proxyPanel = proxySettingsPanel ?: return@onApply
                 val proxyApiKeyChanged = proxyPanel.isProxyApiKeyModified()
-                draft.setLocation(selectedLocation)
-                draft.setDisplayMode(sanitizedDisplayMode)
-                draft.setSource(selectedSource)
+                indicator?.applyTo(draft)
                 persistAccountRouting()
                 draft.accounts =
                     accountListPanel?.accounts().orEmpty().map { it.snapshot() }.toMutableList()
@@ -576,22 +425,30 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                                 saveCredentials = { writes.forEach { it.write() } },
                             )
                     if (applied) writes.forEach { it.onSaved() }
+                } catch (failure: InvalidAccountSettings) {
+                    accountListPanel?.selectAccount(failure.accountId)
+                    val account = accountListPanel?.selectedAccount()
+                    val target =
+                        if (account?.nameError(draft.accounts) != null) accountHeader!!.nameField
+                        else
+                            providerPanelsByType[account?.providerType()]?.validationTarget
+                                ?: accountHeader!!.nameField
+                    settingsError(failure.message ?: message("settings.invalid"), target)
                 } catch (failure: IllegalArgumentException) {
-                    throw ConfigurationException(failure.message ?: "Invalid settings")
+                    throw ConfigurationException(failure.message ?: message("settings.invalid"))
                 }
                 accountListPanel?.acceptPendingChanges()
-                providerPanelsByType.values.forEach { it.refreshApplyNote() }
+                val type = accountListPanel?.selectedAccount()?.providerType()
+                providerPanelsByType[type]?.refreshApplyNote()
                 proxyPanel.refreshAfterApply()
-                providerPanelsByType[QuotaProviderType.GITHUB]?.updateFields()
-                providerPanelsByType[QuotaProviderType.OLLAMA]?.updateFields()
+                if (type == QuotaProviderType.GITHUB || type == QuotaProviderType.OLLAMA) {
+                    providerPanelsByType[type]?.updateFields()
+                }
             }
 
             onReset {
                 boundDetailAccountId = null
-                locationComboBox?.selectedItem = QuotaSettingsState.getInstance().location()
-                updateDisplayModeChoices(QuotaSettingsState.getInstance().displayMode())
-                updateDisplayModePreview()
-                indicatorSourceComboBox?.selectedItem = QuotaSettingsState.getInstance().source()
+                indicator?.reset(QuotaSettingsState.getInstance())
                 accountListPanel?.discardPending()
                 accountListPanel?.reloadFromSettings()
                 showAccountDetail(accountListPanel?.selectedAccount())
@@ -600,34 +457,17 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 mcpSyncTargetsPanel?.setTargets(
                     normalizeTargets(QuotaSettingsState.getInstance().mcpServerSyncTargets),
                 )
-                providerPanelsByType.values.forEach { providerPanel ->
-                    providerPanel.updateFields()
-                    providerPanel.updateResponseArea()
-                }
                 accountListPanel?.refreshStatuses()
                 proxySettingsPanel?.updateFields()
             }
 
             onIsModified {
-                val selectedLocation =
-                    locationComboBox?.selectedItem as? QuotaIndicatorLocation
-                        ?: return@onIsModified false
-                val selectedDisplayMode =
-                    displayModeComboBox?.selectedItem as? QuotaDisplayMode
-                        ?: return@onIsModified false
-                val selectedSource =
-                    indicatorSourceComboBox?.selectedItem as? QuotaIndicatorSource
-                        ?: return@onIsModified false
                 val state = QuotaSettingsState.getInstance()
                 val keptIds = accountListPanel?.accounts().orEmpty().map { it.id }.toSet()
-                selectedLocation != state.location() ||
-                    QuotaDisplayMode.sanitizeFor(selectedLocation, selectedDisplayMode) !=
-                        state.displayMode() ||
-                    selectedSource != state.source() ||
+                indicator?.isModified(state) == true ||
                     providerPanelsByType.values.any { it.secretsModified(keptIds) } ||
                     selectedAccountExtrasModified(state) ||
                     accountListPanel?.isModifiedVs(state) == true ||
-                    accountListPanel?.hasDuplicateNames() == true ||
                     mcpSyncCheckBox?.isSelected != state.syncIntellijMcpServerUrl ||
                     normalizeTargets(mcpSyncTargetsPanel?.currentTargets().orEmpty()) !=
                         normalizeTargets(state.mcpServerSyncTargets) ||
@@ -640,42 +480,27 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                     proxySettingsPanel?.isCompletionsModified() == true
             }
         }
-            .apply { preferredFocusedComponent = locationComboBox }
+            .apply {
+                preferredFocusedComponent =
+                    if (QuotaSettingsState.getInstance().accounts.isEmpty()) addAccountButton
+                    else accountListPanel?.focusTarget
+            }
     }
 
-    private fun buildSubscriptionUsageTab(): JComponent {
+    private fun buildAccountsTab(): JComponent {
         val detail =
             BorderLayoutPanel().apply {
                 background = UIUtil.getPanelBackground()
                 isOpaque = true
                 border = JBUI.Borders.empty(4, 12, 0, 0)
-                addToTop(createDetailHeader())
+                addToTop(accountHeader!!.component)
                 addToCenter(serviceCards!!)
             }
-        val splitter = AccountDetailsSplitter(accountListPanel!!, detail)
         return BorderLayoutPanel().apply {
             background = UIUtil.getPanelBackground()
             isOpaque = true
-            addToTop(
-                panel {
-                    row("Indicator location:") { cell(locationComboBox!!) }
-
-                    row("Indicator display:") {
-                        cell(displayModeComboBox!!)
-                        cell(displayModePreview!!).gap(RightGap.SMALL)
-                    }
-
-                    row("Indicator quota source:") { cell(indicatorSourceComboBox!!) }
-                },
-            )
-            addToCenter(
-                BorderLayoutPanel().apply {
-                    background = UIUtil.getPanelBackground()
-                    isOpaque = true
-                    border = JBUI.Borders.emptyTop(12)
-                    addToCenter(splitter)
-                },
-            )
+            border = JBUI.Borders.emptyTop(8)
+            addToCenter(AccountDetailsSplitter(accountListPanel!!, detail))
         }
     }
 
@@ -707,10 +532,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         persistAccountFields(account)
     }
 
-    private fun refreshAccountNameDisplays(account: ProviderAccount) {
-        detailHeaderName?.text =
-            accountListPanel?.listLabel(account)
-                ?: QuotaSettingsState.getInstance().accountListLabel(account)
+    private fun refreshAccountNameDisplays() {
         accountListPanel?.refreshStatuses()
         val combo = primaryAccountCombo ?: return
         combo.revalidate()
@@ -738,29 +560,9 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             combo.removeAllItems()
             siblings.forEach(combo::addItem)
             combo.selectedItem = siblings.firstOrNull { it.isDefault } ?: siblings.first()
-            standbyCheckBox?.text =
-                "Also try my other ${type.displayName} logins if this one is exhausted"
             standbyCheckBox?.isSelected = siblings.any { !it.isDefault && it.allowFailover }
         } finally {
             updatingRouting = false
-        }
-    }
-
-    private fun bindVisibilityToggle(type: QuotaProviderType, account: ProviderAccount) {
-        if (!de.moritzf.quota.idea.common.ProviderCatalog.get(type).capabilities.quota) {
-            visibilitySlot?.removeAll()
-            visibilitySlot?.revalidate()
-            visibilitySlot?.repaint()
-            return
-        }
-        val toggle = providerPanelsByType[type]?.popupVisibilityToggle ?: return
-        toggle.isHidden = account.hiddenFromPopup
-        val slot = visibilitySlot ?: return
-        if (toggle.parent != slot) {
-            slot.removeAll()
-            slot.addToCenter(toggle)
-            slot.revalidate()
-            slot.repaint()
         }
     }
 
@@ -780,7 +582,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
 
     private fun persistAccountRouting() {
         val selected = accountListPanel?.selectedAccount() ?: return
-        selected.name = accountNameField?.text.orEmpty().trim()
         persistAccountFields(selected)
     }
 
@@ -791,7 +592,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             if (key == null) testApiKeyDrafts.remove(account.id)
             else testApiKeyDrafts[account.id] = key
         }
-        account.hiddenFromPopup = panel?.popupVisibilityToggle?.isHidden == true
         panel?.writeAccountFields(account)
     }
 
@@ -799,9 +599,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         val selected = accountListPanel?.selectedAccount() ?: return false
         val panel = providerPanelsByType[selected.providerType()] ?: return false
         val persisted = state.account(selected.id)
-        return panel.popupVisibilityToggle.isHidden !=
-            (persisted?.hiddenFromPopup ?: selected.hiddenFromPopup) ||
-            panel.accountFieldsModified(selected, persisted, state)
+        return panel.accountFieldsModified(selected, persisted, state)
     }
 
     private fun captureProxyTestSettings(): ProxyTestSettings {
@@ -867,55 +665,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     companion object {
         private const val MCP_SERVER_STATUS_REFRESH_MILLIS = 5_000
         private const val EMPTY_CARD_ID = "empty"
-        private const val DETAIL_HEADER_ICON_SIZE = 20
         private const val DETAIL_PREF_WIDTH = 420
-    }
-
-    private class DisplayModePreviewComponent : BorderLayoutPanel() {
-        private val previewIconLabel =
-            JBLabel().apply {
-                horizontalAlignment = SwingConstants.CENTER
-                verticalAlignment = SwingConstants.CENTER
-            }
-        private val percentagePreview =
-            QuotaPercentageIndicator().apply {
-                update("42% • 2h 9m", 0.42, QuotaUsageColors.GREEN, periodElapsedFraction = 0.55)
-            }
-
-        init {
-            isOpaque = false
-            updateMode(QuotaDisplayMode.ICON_ONLY)
-        }
-
-        fun updateMode(mode: QuotaDisplayMode) {
-            removeAll()
-            when (mode) {
-                QuotaDisplayMode.ICON_ONLY -> {
-                    previewIconLabel.icon = QuotaIcons.STATUS
-                    addToCenter(previewIconLabel)
-                }
-
-                QuotaDisplayMode.CAKE_DIAGRAM -> {
-                    previewIconLabel.icon = scaledCakeIcon(previewIconLabel)
-                    addToCenter(previewIconLabel)
-                }
-
-                QuotaDisplayMode.PERCENTAGE_BAR -> {
-                    percentagePreview.update(
-                        text = "42% • 2h 9m",
-                        fraction = 0.42,
-                        fillColor = QuotaUsageColors.GREEN,
-                        periodElapsedFraction = 0.55,
-                    )
-                    addToCenter(percentagePreview)
-                }
-            }
-            revalidate()
-            repaint()
-        }
-
-        private fun scaledCakeIcon(component: JComponent): Icon {
-            return scaleIconToQuotaStatusSize(QuotaIcons.CAKE_40, component)
-        }
     }
 }

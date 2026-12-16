@@ -172,10 +172,12 @@ class SettingsApplyCoordinatorTest {
         // The panel keeps unparseable text in the draft instead of throwing.
         account.setExtra(ProviderAccount.EXTRA_OLLAMA_MONTHLY_RESET, "next tuesday")
         val failure =
-            assertFailsWith<IllegalArgumentException> {
+            assertFailsWith<InvalidAccountSettings> {
                 coordinator(state, mutableListOf()).apply(draft)
             }
-        assertTrue(failure.message.orEmpty().startsWith("Ollama: Ollama monthly reset"))
+        assertEquals(account.id, failure.accountId)
+        assertTrue(failure.message.orEmpty().contains("monthly reset"))
+        assertTrue(failure.message.orEmpty().contains("ISO-8601 UTC"))
         assertTrue(state.accounts.single().extras.isEmpty())
 
         account.setExtra(ProviderAccount.EXTRA_OLLAMA_MONTHLY_RESET, "2026-10-02T18:08:50Z")

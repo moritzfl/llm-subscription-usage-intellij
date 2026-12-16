@@ -66,14 +66,14 @@ Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking on
 ## Quick start
 
 1. Install **LLM Subscription Usage** from `Settings` > `Plugins` > `Marketplace`.
-2. Open `Settings` > `Tools` > `LLM Subscription Usage` and add your accounts.
-3. Sign in or enter the requested credentials. Your quota appears in the status bar; click it for details.
+2. Open `Settings` > `Tools` > `LLM Subscription Usage` > `Accounts`. Click **Add Account…** or **+** and choose a provider.
+3. Sign in or enter the requested credentials, then click **Apply**. Click the status bar indicator for details.
 
 MCP tools, server URL sync, and the local proxy are optional and configured on the same settings page.
 
 ## Quota tracking
 
-Hover over the status bar widget for a summary, or click for usage windows, reset times, and refresh timestamps. You can also place the indicator in the main toolbar.
+Hover over the status bar widget for a summary, or click for usage windows, reset times, and refresh timestamps. Use the **Indicator** tab to preview the display, choose a quota source, or move it to the main toolbar.
 
 ![Status bar icon](docs/quota-statusbar-icon.png) ![Status bar with percentage](docs/quota-statusbar-percentage.png) ![Status bar with cake diagram](docs/quota-statusbar-cake.png)
 

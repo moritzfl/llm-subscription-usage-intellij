@@ -1,10 +1,10 @@
 package de.moritzf.quota.idea.ui.settings
 
-import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.MessageDialogBuilder
 import com.intellij.openapi.ui.popup.JBPopupFactory
-import com.intellij.ui.AnActionButton
 import com.intellij.ui.CollectionListModel
 import com.intellij.ui.ToolbarDecorator
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBList
 import com.intellij.util.IconUtil
@@ -28,8 +28,7 @@ import javax.swing.ListSelectionModel
 
 internal class AccountListPanel(
     private val onAccountSelected: (ProviderAccount?) -> Unit,
-    private val onAccountsChanged: () -> Unit,
-    private val onBeforeRemove: () -> Unit = {},
+    private val onBeforeChange: () -> Unit,
     private val deleteSecrets: (Runnable) -> Unit = {
         com.intellij.openapi.application.ApplicationManager.getApplication()
             .executeOnPooledThread(it)
@@ -43,8 +42,8 @@ internal class AccountListPanel(
         JBList(model).apply {
             selectionMode = ListSelectionModel.SINGLE_SELECTION
             cellRenderer = AccountCellRenderer()
-            emptyText.text = "Add a provider"
-            accessibleContext.accessibleName = "Accounts"
+            emptyText.text = message("settings.accounts.empty")
+            accessibleContext.accessibleName = message("settings.accounts")
         }
 
     init {
@@ -52,13 +51,13 @@ internal class AccountListPanel(
         preferredSize = Dimension(JBUI.scale(260), JBUI.scale(200))
         minimumSize = Dimension(JBUI.scale(200), JBUI.scale(80))
         val header =
-            JBLabel("Accounts").apply {
+            JBLabel(message("settings.accounts")).apply {
                 foreground = UIUtil.getContextHelpForeground()
                 border = JBUI.Borders.emptyBottom(6)
             }
         val decorator =
             ToolbarDecorator.createDecorator(list)
-                .setAddAction { button -> showTypeChooser(button) }
+                .setAddAction { button -> showTypeChooser(button.preferredPopupPoint) }
                 .setRemoveAction { removeSelected() }
                 .setMoveUpAction { moveSelected(-1) }
                 .setMoveDownAction { moveSelected(1) }
@@ -70,7 +69,13 @@ internal class AccountListPanel(
                 onAccountSelected(list.selectedValue)
             }
         }
-        reloadFromSettings()
+    }
+
+    val focusTarget: JComponent
+        get() = list
+
+    fun selectAccount(id: String) {
+        model.items.firstOrNull { it.id == id }?.let { list.setSelectedValue(it, true) }
     }
 
     fun selectedAccount(): ProviderAccount? = list.selectedValue
@@ -83,13 +88,15 @@ internal class AccountListPanel(
         persistedIds = state.accounts.map { it.id }.toSet()
         pendingRemovals.clear()
         pendingAdds.clear()
-        model.replaceAll(state.accounts.map { it.snapshot() })
-        val restore = model.items.firstOrNull { it.id == selectedId } ?: model.items.firstOrNull()
-        if (restore != null) {
-            list.setSelectedValue(restore, true)
-        } else {
+        list.valueIsAdjusting = true
+        try {
             list.clearSelection()
-            onAccountSelected(null)
+            model.replaceAll(state.accounts.map { it.snapshot() })
+            val restore =
+                model.items.firstOrNull { it.id == selectedId } ?: model.items.firstOrNull()
+            if (restore != null) list.setSelectedValue(restore, true)
+        } finally {
+            list.valueIsAdjusting = false
         }
         list.repaint()
     }
@@ -123,18 +130,6 @@ internal class AccountListPanel(
         }
     }
 
-    fun hasDuplicateNames(): Boolean {
-        return model.items.any { account ->
-            val name = account.name.trim()
-            if (name.isEmpty()) return@any true
-            model.items.any { other ->
-                other.id != account.id &&
-                    other.typeId == account.typeId &&
-                    other.name.trim().equals(name, ignoreCase = true)
-            }
-        }
-    }
-
     fun removedAccounts(): List<ProviderAccount> = pendingRemovals.map { it.snapshot() }
 
     fun acceptPendingChanges() {
@@ -164,6 +159,7 @@ internal class AccountListPanel(
     }
 
     private fun addAccount(type: QuotaProviderType) {
+        onBeforeChange()
         val siblings = model.items.filter { it.typeId == type.id }
         if (!ProviderCatalog.get(type).capabilities.multipleAccounts && siblings.isNotEmpty())
             return
@@ -181,36 +177,44 @@ internal class AccountListPanel(
         pendingAdds += created
         model.add(created)
         list.setSelectedValue(created, true)
-        onAccountsChanged()
+        list.requestFocusInWindow()
     }
 
     private fun removeSelected() {
         val account = list.selectedValue ?: return
+        onBeforeChange()
         val label = listLabel(account)
+        val cli =
+            when (account.providerType()) {
+                QuotaProviderType.ANTIGRAVITY -> "AGY"
+                QuotaProviderType.AZURE -> "Azure"
+                QuotaProviderType.JETBRAINS -> if (account.jetBrainsUsesCli()) "Air" else null
+                else -> null
+            }
         val confirmed =
-            Messages.showYesNoDialog(
-                this,
-                when (account.providerType()) {
-                    QuotaProviderType.ANTIGRAVITY ->
-                        "Remove $label quota tracking? Your AGY CLI login will remain available."
-                    QuotaProviderType.AZURE ->
-                        "Remove $label? Your Azure CLI login will remain available."
-                    else -> "Remove $label? Its keys and login are deleted when you apply."
-                },
-                message("settings.account.remove.title"),
-                Messages.getQuestionIcon(),
-            ) == Messages.YES
+            MessageDialogBuilder.okCancel(
+                    message("settings.account.remove.title"),
+                    if (cli != null) message("settings.account.remove.cli", label, cli)
+                    else message("settings.account.remove.confirm", label),
+                )
+                .yesText(message("settings.account.remove"))
+                .ask(this)
         if (!confirmed) return
-        onBeforeRemove()
         pendingRemovals += account
         pendingAdds.removeAll { it.id == account.id }
-        model.remove(account)
-        val siblings = model.items.filter { it.typeId == account.typeId }
-        if (account.isDefault && siblings.isNotEmpty() && siblings.none { it.isDefault }) {
-            siblings.first().isDefault = true
-            siblings.first().allowFailover = false
+        val index = list.selectedIndex
+        list.valueIsAdjusting = true
+        try {
+            model.remove(account)
+            val siblings = model.items.filter { it.typeId == account.typeId }
+            if (account.isDefault && siblings.isNotEmpty() && siblings.none { it.isDefault }) {
+                siblings.first().isDefault = true
+                siblings.first().allowFailover = false
+            }
+            if (model.size > 0) list.selectedIndex = minOf(index, model.size - 1)
+        } finally {
+            list.valueIsAdjusting = false
         }
-        onAccountsChanged()
     }
 
     private fun moveSelected(delta: Int) {
@@ -218,13 +222,18 @@ internal class AccountListPanel(
         val target = index + delta
         if (index < 0 || target !in 0 until model.size) return
         val item = model.getElementAt(index)
-        model.remove(index)
-        model.add(target, item)
-        list.selectedIndex = target
-        onAccountsChanged()
+        list.valueIsAdjusting = true
+        try {
+            model.remove(index)
+            model.add(target, item)
+            list.selectedIndex = target
+            list.ensureIndexIsVisible(target)
+        } finally {
+            list.valueIsAdjusting = false
+        }
     }
 
-    private fun showTypeChooser(button: AnActionButton) {
+    fun showTypeChooser(anchor: RelativePoint) {
         val types =
             QuotaProviderType.defaultProviderOrder().filter { type ->
                 ProviderCatalog.get(type).capabilities.multipleAccounts ||
@@ -241,7 +250,7 @@ internal class AccountListPanel(
                 .setMovable(false)
                 .setRequestFocus(true)
                 .createPopup()
-        popup.show(button.preferredPopupPoint)
+        popup.show(anchor)
     }
 
     private class ProviderTypeCellRenderer : DefaultListCellRenderer() {
@@ -262,7 +271,7 @@ internal class AccountListPanel(
         }
     }
 
-    private class AccountCellRenderer : DefaultListCellRenderer() {
+    private inner class AccountCellRenderer : DefaultListCellRenderer() {
         override fun getListCellRendererComponent(
             list: JList<*>,
             value: Any?,
@@ -273,16 +282,9 @@ internal class AccountListPanel(
             val component =
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
             val account = value as? ProviderAccount ?: return component
-            val items = (list.model as? CollectionListModel<*>)?.items.orEmpty()
             val type = account.providerType()
-            text =
-                if (
-                    type != null && items.count { (it as? ProviderAccount)?.typeId == type.id } > 1
-                ) {
-                    "${type.displayName} (${account.name})"
-                } else {
-                    type?.displayName ?: account.name
-                }
+            text = listLabel(account)
+            toolTipText = text
             if (type != null) {
                 icon = scaledListIcon(type, this)
             }

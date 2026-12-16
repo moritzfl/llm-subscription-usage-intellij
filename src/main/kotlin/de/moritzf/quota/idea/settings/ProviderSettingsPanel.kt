@@ -25,7 +25,6 @@ import javax.swing.Timer
 internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
     private var accountUiGeneration = 0L
     private val secrets = mutableListOf<StoredSecret>()
-    val popupVisibilityToggle = PopupVisibilityToggle()
     var boundAccountId: String = ""
         set(value) {
             if (field != value) accountUiGeneration++
@@ -34,6 +33,10 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
         }
 
     var boundAccount: ProviderAccount? = null
+
+    /** Field to reveal after selecting an account whose connection draft failed validation. */
+    open val validationTarget: JComponent?
+        get() = secrets.firstOrNull()?.firstField
 
     /** Registers a secret this panel edits; Apply saves it, Cancel and Reset discard it. */
     protected fun storedSecret(

@@ -1,7 +1,26 @@
 package de.moritzf.quota.idea.settings
 
+import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.compatible.isCompatibleConnection
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
+
+internal class InvalidAccountSettings(
+    val accountId: String,
+    reason: String,
+    cause: Throwable? = null,
+) : IllegalArgumentException(reason, cause)
+
+internal fun ProviderAccount.nameError(accounts: List<ProviderAccount>): String? {
+    val trimmed = name.trim()
+    if (trimmed.isEmpty()) return message("settings.account.name.required")
+    if (
+        accounts.any { it.id != id && it.typeId == typeId && it.name.trim().equals(trimmed, true) }
+    ) {
+        return message("settings.account.name.duplicate", providerType()?.displayName ?: typeId)
+    }
+    return null
+}
 
 /** Editable configuration only: applying a dialog must never overwrite live quota caches. */
 internal data class QuotaSettingsDraft(
@@ -23,24 +42,17 @@ internal data class QuotaSettingsDraft(
     val completionsPriority: Boolean,
 ) {
     fun validate() {
-        require(accounts.all { it.name.isNotBlank() }) { "Account names cannot be blank." }
-        require(
-            accounts.count {
-                it.providerType() == de.moritzf.quota.idea.common.QuotaProviderType.JETBRAINS &&
-                    it.jetBrainsUsesCli()
-            } <= 1,
-        ) {
-            "Only one JetBrains AI account can use the current Air CLI login."
-        }
-        require(
-            accounts
-                .groupBy { it.typeId }
-                .values
-                .all { rows ->
-                    rows.map { it.name.trim().lowercase() }.distinct().size == rows.size
-                },
-        ) {
-            "Account names must be unique per provider."
+        var cliAccountSeen = false
+        accounts.forEach { account ->
+            account.nameError(accounts)?.let { throw InvalidAccountSettings(account.id, it) }
+            if (
+                account.providerType() == QuotaProviderType.JETBRAINS && account.jetBrainsUsesCli()
+            ) {
+                if (cliAccountSeen) {
+                    throw InvalidAccountSettings(account.id, message("settings.jetbrains.oneCli"))
+                }
+                cliAccountSeen = true
+            }
         }
         accounts
             .filter { it.providerType().isCompatibleConnection() }
@@ -51,19 +63,22 @@ internal data class QuotaSettingsDraft(
                         account.extra(ProviderAccount.EXTRA_COMPATIBLE_MODELS).orEmpty(),
                     )
                 } catch (failure: IllegalArgumentException) {
-                    throw IllegalArgumentException("${account.name}: ${failure.message}")
+                    throw InvalidAccountSettings(account.id, "${account.name}: ${failure.message}")
                 }
             }
         accounts
-            .filter { it.providerType() == de.moritzf.quota.idea.common.QuotaProviderType.OLLAMA }
+            .filter { it.providerType() == QuotaProviderType.OLLAMA }
             .forEach { account ->
                 val reset = account.extra(ProviderAccount.EXTRA_OLLAMA_MONTHLY_RESET)
-                require(
-                    reset.isNullOrBlank() ||
-                        de.moritzf.quota.ollama.OllamaResetSchedule.parseMonthlyAnchor(reset) !=
-                            null,
+                if (
+                    !reset.isNullOrBlank() &&
+                        de.moritzf.quota.ollama.OllamaResetSchedule.parseMonthlyAnchor(reset) ==
+                            null
                 ) {
-                    "${account.name}: Ollama monthly reset must be ISO-8601 UTC, or ollama.com/settings HTML containing the Monthly usage Resets data-time."
+                    throw InvalidAccountSettings(
+                        account.id,
+                        message("settings.ollama.reset.invalid", account.name),
+                    )
                 }
             }
     }

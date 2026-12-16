@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.settings
 
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.Align
@@ -14,11 +15,30 @@ import java.awt.Rectangle
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JScrollPane
+import javax.swing.JTabbedPane
 import javax.swing.JViewport
 import javax.swing.ScrollPaneConstants
 import javax.swing.Scrollable
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
+
+/** Reveal the actual field, even when Apply was pressed from another settings tab. */
+internal fun settingsError(message: String, field: JComponent): Nothing {
+    val tabs = SwingUtilities.getAncestorOfClass(JTabbedPane::class.java, field) as? JTabbedPane
+    tabs
+        ?.components
+        ?.firstOrNull { SwingUtilities.isDescendingFrom(field, it) }
+        ?.let {
+            tabs.selectedComponent = it
+        }
+    SwingUtilities.invokeLater {
+        if (field.isShowing) {
+            field.scrollRectToVisible(Rectangle(field.size))
+            field.requestFocusInWindow()
+        }
+    }
+    throw ConfigurationException(message)
+}
 
 /**
  * Scrolls [content] vertically. The content follows the viewport width as far as its minimum width

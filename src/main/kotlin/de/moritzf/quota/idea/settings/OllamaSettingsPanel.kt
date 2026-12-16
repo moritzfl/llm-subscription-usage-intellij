@@ -27,6 +27,9 @@ internal class OllamaSettingsPanel(
     private val modalityComponentProvider: () -> JComponent?,
     private val statusLabelDefaultForeground: Color? = null,
 ) : ProviderSettingsPanel() {
+    override val validationTarget
+        get() = monthlyResetField
+
     val monthlyResetField =
         JBTextField().apply {
             columns = 40

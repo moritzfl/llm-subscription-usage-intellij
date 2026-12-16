@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Set up accounts on the **Accounts** tab. Use **Show in quota popup** to control visibility with the keyboard or mouse. The **Indicator** tab previews the display and explains which account supplies the quota.
+- Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
+
 ## [1.31.1] - 2026-12-15
 
 - GPT-6.3 Astra (`oa-gpt-6.3-astra`) is the new OpenAI/Codex proxy default and appears in the model pickers. It accepts WAV and MP3 input. Explicit `persistent` and `disabled` requests use Codex’s `disabled` setting, which still consumes reasoning tokens. The client manages long-running tasks.

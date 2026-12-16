@@ -58,6 +58,8 @@ internal class StoredSecret(
     private val entries = mutableMapOf<String, Entry>()
     private var accountId: String? = null
     private var updating = false
+    val firstField: JTextComponent
+        get() = fields.first()
 
     val hint =
         JBLabel().apply {
@@ -223,7 +225,8 @@ internal class StoredSecret(
                     try {
                         join(draft)
                     } catch (failure: Exception) {
-                        throw IllegalArgumentException(
+                        throw InvalidAccountSettings(
+                            id,
                             failure.message ?: message("settings.secret.invalid"),
                             failure,
                         )

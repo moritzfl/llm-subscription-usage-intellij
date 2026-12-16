@@ -43,6 +43,9 @@ internal class CompatibleSettingsPanel(
             columns = 1
         }
     val modelIdsField = JBTextArea(3, 25)
+    override val validationTarget
+        get() = baseUrlField
+
     val apiKeyField = JBPasswordField().apply { columns = 1 }
     val status = JBLabel()
     private val keyHint = JBLabel().apply { minimumSize = java.awt.Dimension(0, 16) }

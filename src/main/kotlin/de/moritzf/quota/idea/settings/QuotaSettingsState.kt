@@ -349,15 +349,8 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         return "${type.displayName} $index"
     }
 
-    fun duplicateAccountName(account: ProviderAccount): Boolean {
-        val name = account.name.trim()
-        if (name.isEmpty()) return true
-        return accounts.any { other ->
-            other.id != account.id &&
-                other.typeId == account.typeId &&
-                other.name.trim().equals(name, ignoreCase = true)
-        }
-    }
+    fun duplicateAccountName(account: ProviderAccount): Boolean =
+        account.nameError(accounts) != null
 
     fun hasDuplicateAccountNames(): Boolean = accounts.any(::duplicateAccountName)
 
