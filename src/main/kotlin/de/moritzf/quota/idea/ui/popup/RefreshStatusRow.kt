@@ -144,8 +144,8 @@ internal class RefreshStatusRow(private val refreshDuration: (String) -> Duratio
             // Overflow keeps the most important state visible. Shapes also distinguish the colors.
             val failed = entries.any { it.failed }
             if (!failed && entries.none { it.refreshing }) return
-            val markerWidth = JBUI.scale(if (failed) 5 else 12)
-            val markerHeight = JBUI.scale(if (failed) 5 else 3)
+            val markerWidth = JBUI.scale(if (failed) 12 else 5)
+            val markerHeight = JBUI.scale(if (failed) 3 else 5)
             val graphics = g.create() as Graphics2D
             try {
                 graphics.setRenderingHint(
