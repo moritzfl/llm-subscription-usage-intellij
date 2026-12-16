@@ -13,9 +13,12 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.mcp.McpConfigFile
 import de.moritzf.quota.idea.mcp.McpJsonTargetUpdater
+import de.moritzf.quota.idea.mcp.McpJsonTargetValidationError
 import de.moritzf.quota.idea.mcp.McpJsonTargetValidationProblem
 import de.moritzf.quota.idea.mcp.McpServerSyncFormat
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
@@ -29,6 +32,7 @@ import javax.swing.DefaultCellEditor
 import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JTable
+import javax.swing.SwingUtilities
 import javax.swing.table.DefaultTableCellRenderer
 import javax.swing.table.DefaultTableModel
 import javax.swing.table.TableCellEditor
@@ -72,8 +76,11 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
 
     private val table =
         JBTable(model).apply {
+            accessibleContext.accessibleName = message("settings.mcp.targets")
+            emptyText.text = message("settings.mcp.targets.empty")
+            tableHeader.reorderingAllowed = false
             preferredScrollableViewportSize = Dimension(JBUI.scale(760), JBUI.scale(180))
-            rowHeight = JBUI.scale(26)
+            rowHeight = maxOf(rowHeight, JBUI.scale(28))
             fillsViewportHeight = true
             columnModel.getColumn(FILE_COLUMN).preferredWidth = JBUI.scale(360)
             columnModel.getColumn(FILE_COLUMN).cellEditor = JsonFileCellEditor()
@@ -87,49 +94,64 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             columnModel.getColumn(PROPERTY_COLUMN).cellRenderer =
                 ValidationCellRenderer(PROPERTY_COLUMN)
         }
-    private var rowValidations: Map<Int, RowValidation> = emptyMap()
+    private var rowErrors = emptyMap<Int, McpJsonTargetValidationError>()
+    private val feedback =
+        JBLabel().apply {
+            foreground = UIUtil.getErrorForeground()
+            border = JBUI.Borders.emptyTop(4)
+            isVisible = false
+        }
 
     init {
         isOpaque = false
-        model.addTableModelListener { refreshValidationState() }
         setTargets(initialTargets)
+        model.addTableModelListener { refreshValidationState() }
         addToCenter(targetsTablePanel())
+        addToBottom(feedback)
     }
 
-    fun targets(): List<McpServerSyncTarget> {
-        table.cellEditor?.stopCellEditing()
-        return readTargets()
-    }
-
-    fun currentTargets(): List<McpServerSyncTarget> = readTargets()
+    fun currentTargets(): List<McpServerSyncTarget> =
+        (0 until model.rowCount).map(::readTargetAt).filterNot { it.isEmptyRow() }
 
     fun setTargets(targets: List<McpServerSyncTarget>) {
         table.cellEditor?.cancelCellEditing()
         model.rowCount = 0
-        targets.forEach { addTarget(it) }
+        targets.forEach(::addTarget)
         refreshValidationState()
     }
 
-    fun validationError(): String? {
+    fun validateForApply(enabled: Boolean) {
         table.cellEditor?.stopCellEditing()
-        refreshValidationState()
-        (0 until model.rowCount).forEach { row ->
-            val error = rowValidations[row]?.firstError ?: return@forEach
-            return "MCP sync target row ${row + 1}: $error"
-        }
-        return null
+        refreshValidationState(checkFiles = enabled)
+        val (row, error) = rowErrors.entries.firstOrNull() ?: return
+        val target = editCell(row, error.column)
+        settingsError(message("settings.mcp.row.error", row + 1, error.message), target)
     }
 
     private fun targetsTablePanel(): JComponent {
         return ToolbarDecorator.createDecorator(table)
-            .setAddAction { addTarget() }
+            .setAddAction {
+                table.cellEditor?.stopCellEditing()
+                addTarget(McpServerSyncTarget())
+                editCell(model.rowCount - 1, FILE_COLUMN)
+            }
             .setRemoveAction { removeSelectedTargets() }
             .disableUpDownActions()
             .setToolbarPosition(ActionToolbarPosition.TOP)
             .createPanel()
     }
 
-    private fun addTarget(target: McpServerSyncTarget = McpServerSyncTarget()) {
+    private fun editCell(modelRow: Int, column: Int): JComponent {
+        val row = table.convertRowIndexToView(modelRow)
+        table.changeSelection(row, column, false, false)
+        table.scrollRectToVisible(table.getCellRect(row, column, true))
+        table.editCellAt(row, column)
+        val field = (table.editorComponent as? TextFieldWithBrowseButton)?.textField ?: table
+        SwingUtilities.invokeLater { if (field.isShowing) field.requestFocusInWindow() }
+        return field
+    }
+
+    private fun addTarget(target: McpServerSyncTarget) {
         model.addRow(
             arrayOf<Any>(
                 target.jsonFilePath,
@@ -149,22 +171,6 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         table.clearSelection()
         selectedRows.map(table::convertRowIndexToModel).sortedDescending().forEach(model::removeRow)
         table.requestFocusInWindow()
-    }
-
-    private fun readTargets(): List<McpServerSyncTarget> {
-        return (0 until model.rowCount).mapNotNull { row ->
-            val target = readTargetAt(row)
-            if (target.jsonFilePath.isBlank() && target.jsonPropertyPath.isBlank()) {
-                return@mapNotNull null
-            }
-            if (
-                target.effectiveFormat() != McpServerSyncFormat.TEXT &&
-                    target.jsonPropertyPath.isBlank()
-            ) {
-                return@mapNotNull null
-            }
-            target
-        }
     }
 
     private fun readTargetAt(row: Int): McpServerSyncTarget {
@@ -197,46 +203,23 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         return model.getValueAt(modelRow, modelColumn)
     }
 
-    private fun refreshValidationState() {
-        rowValidations = (0 until model.rowCount).associateWith(::validateRow)
+    private fun refreshValidationState(checkFiles: Boolean = false) {
+        // Avoid reopening every target on the EDT whenever a cell changes or settings reset.
+        rowErrors = buildMap {
+            for (row in 0 until model.rowCount) {
+                readTargetAt(row).validationError(checkFiles)?.let { put(row, it) }
+            }
+        }
+        val first = rowErrors.entries.firstOrNull()
+        feedback.text = first?.let {
+            wrappingHtml(message("settings.mcp.row.error", it.key + 1, it.value.message))
+        }
+        feedback.isVisible = first != null
         table.repaint()
     }
 
-    private fun validateRow(row: Int): RowValidation {
-        val target = readTargetAt(row)
-        if (target.jsonFilePath.isBlank()) {
-            return if (target.effectiveFormat() == McpServerSyncFormat.TEXT) {
-                RowValidation(fileError = "MCP sync file path is required.")
-            } else {
-                RowValidation()
-            }
-        }
-        if (
-            target.effectiveFormat() != McpServerSyncFormat.TEXT &&
-                target.jsonPropertyPath.isBlank()
-        ) {
-            return RowValidation()
-        }
-        val error =
-            McpJsonTargetUpdater.validateTargetFile(
-                target.jsonFilePath,
-                target.jsonPropertyPath,
-                target.format(),
-            ) ?: return RowValidation()
-        return when (error.problem) {
-            McpJsonTargetValidationProblem.FILE -> RowValidation(fileError = error.message)
-            McpJsonTargetValidationProblem.PROPERTY -> RowValidation(propertyError = error.message)
-        }
-    }
-
-    private fun validationErrorForCell(modelRow: Int, modelColumn: Int): String? {
-        val validation = rowValidations[modelRow] ?: return null
-        return when (modelColumn) {
-            FILE_COLUMN -> validation.fileError
-            PROPERTY_COLUMN -> validation.propertyError
-            else -> null
-        }
-    }
+    private val McpJsonTargetValidationError.column: Int
+        get() = if (problem == McpJsonTargetValidationProblem.FILE) FILE_COLUMN else PROPERTY_COLUMN
 
     private inner class ValidationCellRenderer(private val modelColumn: Int) :
         DefaultTableCellRenderer() {
@@ -248,14 +231,25 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             row: Int,
             column: Int,
         ): Component {
-            val component =
-                super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
-            val error = validationErrorForCell(table.convertRowIndexToModel(row), modelColumn)
-            toolTipText = error
-            if (error != null) {
-                component.foreground = JBColor.RED
-            }
-            return component
+            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
+            val error =
+                rowErrors[table.convertRowIndexToModel(row)]?.takeIf { it.column == modelColumn }
+            val wholeFile = modelColumn == PROPERTY_COLUMN && !table.isCellEditable(row, column)
+            toolTipText =
+                when {
+                    wholeFile -> message("settings.mcp.wholeFile.help")
+                    error != null -> error.message
+                    else -> text
+                }
+            if (wholeFile) text = message("settings.mcp.wholeFile")
+            foreground =
+                when {
+                    isSelected -> table.selectionForeground
+                    error != null -> UIUtil.getErrorForeground()
+                    wholeFile -> UIUtil.getContextHelpForeground()
+                    else -> table.foreground
+                }
+            return this
         }
     }
 
@@ -268,8 +262,8 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         if (jsonFilePath.isBlank()) {
             Messages.showErrorDialog(
                 table,
-                "Select a JSON, JSONC, TOML, or YAML file before browsing properties.",
-                "Property Path",
+                message("settings.mcp.property.chooseFile"),
+                message("settings.mcp.property"),
             )
             return null
         }
@@ -280,8 +274,8 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             .getOrElse { error ->
                 Messages.showErrorDialog(
                     table,
-                    error.message ?: "Could not read target file.",
-                    "Property Path",
+                    error.message ?: message("settings.mcp.file.readError"),
+                    message("settings.mcp.property"),
                 )
                 return null
             }
@@ -296,13 +290,14 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         init {
             val descriptor =
                 FileChooserDescriptorFactory.singleFile()
-                    .withTitle("Select MCP Sync Target File")
-                    .withDescription(
-                        "Choose the JSON, JSONC, TOML, YAML, or plain text file to update.",
-                    )
+                    .withTitle(message("settings.mcp.file.choose"))
+                    .withDescription(message("settings.mcp.file.help"))
                     .withShowHiddenFiles(true)
                     .apply { setForcedToUseIdeaFileChooser(true) }
             textFieldWithBrowseButton.addBrowseFolderListener(null, descriptor)
+            textFieldWithBrowseButton.textField.accessibleContext.accessibleName =
+                message("settings.mcp.file")
+            textFieldWithBrowseButton.textField.addActionListener { stopCellEditing() }
         }
 
         override fun getTableCellEditorComponent(
@@ -326,6 +321,9 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         private var currentModelRow: Int = -1
 
         init {
+            textFieldWithBrowseButton.textField.accessibleContext.accessibleName =
+                message("settings.mcp.property")
+            textFieldWithBrowseButton.textField.addActionListener { stopCellEditing() }
             textFieldWithBrowseButton.addActionListener {
                 if (currentModelRow < 0) {
                     return@addActionListener
@@ -363,7 +361,7 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
             }
 
         init {
-            title = "Select Property"
+            title = message("settings.mcp.property.choose")
             init()
             expandAllRows()
             selectInitialPath(initialPath)
@@ -371,13 +369,10 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
 
         override fun createCenterPanel(): JComponent {
             val help =
-                JBLabel(
-                        "Select the string property that should receive the current IntelliJ MCP server URL.",
-                    )
-                    .apply {
-                        foreground = JBColor.GRAY
-                        border = JBUI.Borders.emptyBottom(8)
-                    }
+                JBLabel(wrappingHtml(message("settings.mcp.property.help"))).apply {
+                    foreground = JBColor.GRAY
+                    border = JBUI.Borders.emptyBottom(8)
+                }
             return BorderLayoutPanel().apply {
                 border = JBUI.Borders.empty(8)
                 preferredSize = Dimension(JBUI.scale(520), JBUI.scale(360))
@@ -387,12 +382,8 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         }
 
         override fun doValidate(): ValidationInfo? {
-            val selectedNode = selectedNode() ?: return ValidationInfo("Select a property.", tree)
-            if (selectedNode.path == null) {
-                return ValidationInfo("Select a property.", tree)
-            }
-            return if (selectedNode.canUpdate) null
-            else ValidationInfo("Select a string property.", tree)
+            return if (selectedPath() != null) null
+            else ValidationInfo(message("settings.mcp.property.help"), tree)
         }
 
         fun selectedPath(): String? {
@@ -616,16 +607,13 @@ internal class McpServerSyncTargetsPanel(initialTargets: List<McpServerSyncTarge
         override fun toString(): String = label
     }
 
-    private data class RowValidation(
-        val fileError: String? = null,
-        val propertyError: String? = null,
-    ) {
-        val firstError: String?
-            get() = fileError ?: propertyError
-    }
-
     companion object {
-        private val COLUMNS = arrayOf("MCP sync file", "Format", "Property path")
+        private val COLUMNS =
+            arrayOf(
+                message("settings.mcp.file"),
+                message("settings.mcp.format"),
+                message("settings.mcp.property"),
+            )
         private const val FILE_COLUMN = 0
         private const val FORMAT_COLUMN = 1
         private const val PROPERTY_COLUMN = 2

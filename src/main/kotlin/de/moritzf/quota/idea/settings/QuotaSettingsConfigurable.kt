@@ -74,6 +74,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     private var serviceCardLayout: CardLayout? = null
     private var mcpSyncCheckBox: JBCheckBox? = null
     private var mcpServerStatusLabel: JBLabel? = null
+    private var copyMcpUrl: CopyButton? = null
     private var mcpServerStatusTimer: Timer? = null
     private var mcpSyncTargetsPanel: McpServerSyncTargetsPanel? = null
     private var proxySettingsPanel: SubscriptionProxySettingsPanel? = null
@@ -93,9 +94,13 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         providerPanelsByType.putAll(ProviderSettingsRegistry.createPanels(providerPanelContext))
 
         indicator = IndicatorSettingsPanel()
-        mcpSyncCheckBox = JBCheckBox("Sync IntelliJ MCP server URL to config and text files")
+        mcpSyncCheckBox = JBCheckBox(message("settings.mcp.sync.enable"))
         mcpSyncTargetsPanel = McpServerSyncTargetsPanel(emptyList())
         mcpServerStatusLabel = JBLabel()
+        copyMcpUrl =
+            CopyButton(message("settings.mcp.copy"), message("settings.login.copyUrl")) {
+                updateMcpServerStatus()
+            }
         proxySettingsPanel =
             SubscriptionProxySettingsPanel(testSettingsProvider = ::captureProxyTestSettings) {
                 panel ?: rootComponent
@@ -186,7 +191,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         accounts.selectedAccount()?.nameError(accounts.accounts())?.let {
             settingsError(it, accountHeader!!.nameField)
         }
-        mcpSyncTargetsPanel?.validationError()?.let { error -> throw ConfigurationException(error) }
+        mcpSyncTargetsPanel?.validateForApply(mcpSyncCheckBox?.isSelected == true)
         panel?.apply()
     }
 
@@ -227,6 +232,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         mcpServerStatusTimer?.stop()
         mcpServerStatusTimer = null
         mcpServerStatusLabel = null
+        copyMcpUrl = null
         mcpSyncTargetsPanel = null
         proxySettingsPanel = null
         boundDetailAccountId = null
@@ -236,24 +242,30 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         mcpServerStatusTimer?.stop()
         updateMcpServerStatus()
         mcpServerStatusTimer =
-            Timer(MCP_SERVER_STATUS_REFRESH_MILLIS) { updateMcpServerStatus() }
+            Timer(MCP_SERVER_STATUS_REFRESH_MILLIS) {
+                    if (mcpServerStatusLabel?.isShowing == true) updateMcpServerStatus()
+                }
                 .apply {
                     isRepeats = true
                     start()
                 }
     }
 
-    private fun updateMcpServerStatus() {
-        val label = mcpServerStatusLabel ?: return
+    private fun updateMcpServerStatus(): String? {
+        val label = mcpServerStatusLabel ?: return null
         val status = McpServerUrlResolver.currentStatus()
+        if (label.toolTipText == status.message) return status.url
+        copyMcpUrl?.resetFeedback()
+        copyMcpUrl?.isEnabled = status.url != null
         label.text =
             statusDotHtml(
                 status.message,
                 if (status.state == McpServerStatusState.RUNNING) AuthStatusKind.CONNECTED
-                else AuthStatusKind.DISCONNECTED,
+                else AuthStatusKind.PENDING,
             )
         label.foreground = UIManager.getColor("Label.foreground") ?: label.foreground
         label.toolTipText = status.message
+        return status.url
     }
 
     private fun rebuildServiceCards() {
@@ -353,18 +365,20 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     private fun buildSettingsPanel(): DialogPanel {
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)
         val indicatorTab = verticalScrollPane(indicator!!.component)
+        val mcpTab = verticalScrollPane(buildMcpSyncTab())
         val tabs =
             JTabbedPane().apply {
                 isOpaque = false
                 addTab(message("settings.accounts"), buildAccountsTab())
                 addTab(message("settings.indicator"), indicatorTab)
-                addTab(message("settings.mcp.tab"), verticalScrollPane(buildMcpSyncTab()))
+                addTab(message("settings.mcp.tab"), mcpTab)
                 addTab(message("settings.proxy.tab"), proxyTab)
                 addChangeListener {
                     if (selectedComponent === proxyTab)
                         proxySettingsPanel?.refreshDraftConnections()
                     if (selectedComponent === indicatorTab)
                         indicator?.updateAccounts(accountListPanel?.accounts().orEmpty())
+                    if (selectedComponent === mcpTab) updateMcpServerStatus()
                 }
             }
         providerPanelsByType.forEach { (type, panel) ->
@@ -392,8 +406,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             onApply {
                 val state = QuotaSettingsState.getInstance()
                 val draft = state.getState()
-                val normalizedMcpTargets =
-                    normalizeTargets(mcpSyncTargetsPanel?.targets().orEmpty())
+                val normalizedMcpTargets = mcpSyncTargetsPanel?.currentTargets().orEmpty()
                 val proxyPanel = proxySettingsPanel ?: return@onApply
                 val proxyApiKeyChanged = proxyPanel.isProxyApiKeyModified()
                 indicator?.applyTo(draft)
@@ -469,7 +482,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                     selectedAccountExtrasModified(state) ||
                     accountListPanel?.isModifiedVs(state) == true ||
                     mcpSyncCheckBox?.isSelected != state.syncIntellijMcpServerUrl ||
-                    normalizeTargets(mcpSyncTargetsPanel?.currentTargets().orEmpty()) !=
+                    mcpSyncTargetsPanel?.currentTargets() !=
                         normalizeTargets(state.mcpServerSyncTargets) ||
                     proxySettingsPanel?.proxyEnabledCheckBox?.isSelected !=
                         state.openAiProxyEnabled ||
@@ -506,18 +519,14 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
 
     private fun buildMcpSyncTab(): JComponent {
         return panel {
-            row { cell(mcpSyncCheckBox!!) }
-
-            row { comment(message("settings.mcp.sync.intro")) }
-
-            row { statusCell(mcpServerStatusLabel!!) }
-
             row {
-                comment(
-                    "Use dot paths like mcpServers.jetbrains.url for JSON/TOML/YAML, or JSON Pointer paths like /mcpServers/jetbrains/url. " +
-                        "Plain text targets receive only the current URL as their whole content.",
-                )
+                statusCell(mcpServerStatusLabel!!).gap(RightGap.SMALL)
+                cell(copyMcpUrl!!)
             }
+            separator()
+            row { cell(mcpSyncCheckBox!!) }
+            row { comment(message("settings.mcp.sync.intro"), MAX_LINE_LENGTH_WORD_WRAP) }
+            row { comment(message("settings.mcp.sync.paths"), MAX_LINE_LENGTH_WORD_WRAP) }
 
             row {
                 cell(mcpSyncTargetsPanel!!).resizableColumn().align(Align.FILL)

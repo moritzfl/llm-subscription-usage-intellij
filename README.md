@@ -126,7 +126,9 @@ For OCR figure export, choose **SVG** (default, with PNG fallback), **PNG**, or 
 
 ## MCP server URL sync
 
-Enable **Sync IntelliJ MCP server URL to config and text files** to keep clients pointed at IntelliJ’s Streamable HTTP endpoint when its port changes. Start by adding an IntelliJ MCP server to your client. Then select the config file and use the property picker or enter the path below. Sync updates the existing URL only; it preserves unrelated settings, comments, line endings, and byte order marks in JSON, JSONC, TOML, and YAML. Saved SSE targets get the HTTP URL on their next sync. If the client explicitly selects SSE, change its transport in the client config once.
+Open **MCP URL Sync** and use **Copy URL** to add IntelliJ’s running Streamable HTTP server to your client. To follow port changes, enable **Sync IntelliJ MCP server URL to config and text files**, click **+**, choose the client config file and select the URL property or enter its path.
+
+Sync updates the existing URL only; it preserves unrelated settings, comments, line endings, and byte order marks in JSON, JSONC, TOML, and YAML. Saved SSE targets get the HTTP URL on their next sync. If the client explicitly selects SSE, change its transport in the client config once.
 
 Use the name you gave the server in place of `intellij`. Numbered path segments are zero-based list indexes. The usual user or workspace locations are shown below; choose the file your client actually loads.
 

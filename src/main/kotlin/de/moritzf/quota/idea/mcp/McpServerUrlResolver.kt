@@ -17,7 +17,7 @@ internal object McpServerUrlResolver {
             if (!isRunning) {
                 return McpServerStatus(
                     McpServerStatusState.NOT_RUNNING,
-                    "MCP server installed, but not running",
+                    QuotaBundle.message("settings.mcp.status.stopped"),
                 )
             }
 
@@ -51,12 +51,12 @@ internal object McpServerUrlResolver {
         return if (error.isMissingMcpServer()) {
             McpServerStatus(
                 state = McpServerStatusState.NOT_INSTALLED_OR_DISABLED,
-                message = "MCP server plugin not installed or disabled",
+                message = QuotaBundle.message("settings.mcp.status.disabled"),
             )
         } else {
             McpServerStatus(
                 state = McpServerStatusState.UNAVAILABLE,
-                message = "MCP server status unavailable",
+                message = QuotaBundle.message("settings.mcp.status.unavailable"),
             )
         }
     }
