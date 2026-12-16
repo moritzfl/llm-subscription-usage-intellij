@@ -3,7 +3,6 @@ package de.moritzf.quota.idea.settings
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
@@ -15,6 +14,7 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.kimi.KimiAuthService
 import de.moritzf.quota.idea.kimi.KimiCredentialsStore
 import de.moritzf.quota.idea.mcp.VisionProvider
+import de.moritzf.quota.idea.ui.ComboTextRenderer
 import de.moritzf.quota.kimi.KimiDeviceHeaders
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.kimi.KimiRegion
@@ -43,18 +43,7 @@ internal class KimiSettingsPanel(
     private val deviceLoginPanel = DeviceLoginPanel()
     private val regionCombo =
         ComboBox(KimiRegion.entries.toTypedArray()).apply {
-            renderer =
-                object : SimpleListCellRenderer<KimiRegion>() {
-                    override fun customize(
-                        list: javax.swing.JList<out KimiRegion>,
-                        value: KimiRegion?,
-                        index: Int,
-                        selected: Boolean,
-                        hasFocus: Boolean,
-                    ) {
-                        text = value?.let { message("settings.kimi.region.${it.id}") }.orEmpty()
-                    }
-                }
+            renderer = ComboTextRenderer<KimiRegion> { message("settings.kimi.region.${it.id}") }
         }
     private var authStatusMessage: AuthStatusMessage? = null
 

@@ -20,6 +20,7 @@ import de.moritzf.quota.idea.settings.ExplainerWarningIcon
 import de.moritzf.quota.idea.settings.shrinkable
 import de.moritzf.quota.idea.settings.statusCell
 import de.moritzf.quota.idea.settings.wrappingHtml
+import de.moritzf.quota.idea.ui.ComboTextRenderer
 import de.moritzf.quota.shared.DocumentImageFormat
 import de.moritzf.quota.shared.DocumentImageOptions
 import de.moritzf.quota.shared.DocumentMarkdown
@@ -71,12 +72,11 @@ internal class PdfConversionForm(
     val formatCombo =
         ComboBox(DocumentImageFormat.entries.toTypedArray()).apply {
             renderer =
-                SimpleListCellRenderer.create<DocumentImageFormat>("") { format ->
+                ComboTextRenderer<DocumentImageFormat> { format ->
                     when (format) {
                         DocumentImageFormat.SVG -> message("pdf.format.svg")
                         DocumentImageFormat.PNG -> message("pdf.format.png")
                         DocumentImageFormat.PROVIDER -> message("pdf.format.provider")
-                        null -> ""
                     }
                 }
         }
@@ -94,7 +94,7 @@ internal class PdfConversionForm(
         }
     val altTextCombo =
         ComboBox(visionConnections.toTypedArray()).shrinkable().apply {
-            renderer = SimpleListCellRenderer.create<VisionConnection>("") { it.label }
+            renderer = ComboTextRenderer(VisionConnection::label)
             addActionListener { toolTipText = (selectedItem as? VisionConnection)?.label }
             toolTipText = (selectedItem as? VisionConnection)?.label
         }

@@ -3,11 +3,11 @@ package de.moritzf.quota.idea.settings
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.ListSeparator
 import com.intellij.ui.GroupedComboBoxRenderer
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.Panel
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.ui.ComboTextRenderer
 import de.moritzf.quota.shared.DocumentModels
 import java.awt.Component
 import javax.swing.JButton
@@ -46,7 +46,7 @@ internal fun ComboBox<String>.renderModels(
     addPropertyChangeListener("model") { updateTooltip() }
     updateTooltip()
 
-    val plain = SimpleListCellRenderer.create<String>("") { label(it) }
+    val plain = ComboTextRenderer(::label)
     if (group == null) {
         renderer = plain
         return
