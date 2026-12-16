@@ -69,7 +69,7 @@ Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking on
 2. Open `Settings` > `Tools` > `LLM Subscription Usage` > `Accounts`. Click **Add Account…** or **+** and choose a provider.
 3. Sign in or enter the requested credentials, then click **Apply**. Click the status bar indicator for details.
 
-MCP tools, server URL sync, and the local proxy are optional and configured on the same settings page.
+Use **Indicator** to change what you see in the IDE. **MCP URL Sync** keeps client configuration files up to date, and **Proxy** connects other apps to your providers. Both are optional.
 
 ## Quota tracking
 
@@ -81,7 +81,7 @@ Quotas refresh every five minutes, on login, and when opening the popup. Use **R
 
 Reorder accounts in **Accounts** to change their order in the popup. Use **Show in quota popup** to hide or restore a login. If you have only generic API connections, use **Show in API Connections** instead. Account changes take effect on **Apply**. Plugin-managed credentials are stored in IntelliJ Password Safe.
 
-![Settings](docs/quota-settings.png)
+If you add a second login for the same provider, give each account a unique name, such as **Work** or **Personal**. Under **MCP Tools and Local Proxy**, choose the **Default account**. Enable **Try other accounts when out of quota** to let requests without a specific account use another login. OpenAI-compatible and LiteLLM endpoints stay separate.
 
 ### CLI-backed accounts
 
@@ -117,7 +117,7 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 Right-click a local PDF in the Project view or editor and choose **Convert PDF to Markdown...**. Pick a provider and an output file. Relative paths start in the PDF’s folder. If the file exists, choose **Replace** or **Edit File Name** to keep your other choices. The resulting Markdown opens in the editor. AI clients can use `subscription_document_to_markdown` for conversion.
 
 - **Document/OCR models** are the preferred choice for text recognition and layout, through Mistral, Z.ai, or an Azure document service.
-- **General-purpose models must accept PDFs natively through the selected provider's API.** Being able to read images is not enough. Model lists can include unverified choices; use **Test document** to check support. These models can be less precise and consume more quota than OCR.
+- **General-purpose models must accept PDFs natively through the selected provider's API.** Being able to read images is not enough. Click **Test** beside **Document model** to check support. These models can be less precise and consume more quota than OCR.
 - **PDFBox** extracts embedded text locally, without a subscription. It does not OCR scans, rebuild tables, or export figures; reading order may be wrong.
 
 Set the **Document model** and **Vision model** independently in the account’s settings. Select **Off** to disable either feature for this account. PDFBox remains available. With multiple logins, the conversion and alt text pickers each list the accounts configured for that task. The dialog uses the account and model you select.
@@ -164,7 +164,7 @@ The client must be able to reach IntelliJ on the same host when the endpoint use
 
 The proxy serves your subscriptions and API-key connections as a local OpenAI- and LiteLLM-compatible API. Subscriptions do not offer such an API on their own, so this lets any client or app that takes a base URL and API key use them: JetBrains AI Chat and Junie (where it is tested), other tools, or an app you are developing against an AI API.
 
-1. Open the **Proxy** tab in the plugin settings, check **Enable local subscription proxy**, choose providers, and apply.
+1. Open **Proxy**, check **Enable local subscription proxy**, select providers, and click **Apply**. If a provider is missing, click **Manage accounts** to add it. **Available models** lists the model IDs to use in your client.
 2. Click **Copy** beside **Base URL** and **API key** to configure your client. The URL reflects the port you entered. Apply port changes before connecting and use the URL **without `/v1`**.
 3. For supported agents in JetBrains Air, click **Open Air Accounts** and choose **More Providers → OpenAI**. Paste the proxy URL and key, test the connection, then select that account in the agent session. For Junie CLI, use a LiteLLM provider.
 
@@ -211,8 +211,6 @@ On an IDE with legacy AI Assistant enabled:
 - **Copilot Auto:** use `gh-auto` on `/v1/chat/completions`. Named models remain available when your plan allows manual selection.
 - **OpenAI speech output:** experimental and not yet verified end-to-end; it requires voice-session access and may paraphrase text.
 - **Request logging:** enable **Log requests and responses to disk** for debugging. It records full bodies in a temporary folder and prunes old logs. Off by default.
-
-![Proxy settings](docs/proxy-settings.png)
 
 ## Troubleshooting
 
