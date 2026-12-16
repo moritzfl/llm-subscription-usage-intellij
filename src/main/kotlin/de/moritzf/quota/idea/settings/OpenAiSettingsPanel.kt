@@ -6,6 +6,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.RightGap
+import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.LoginResult
 import de.moritzf.quota.idea.auth.QuotaAuthService
@@ -34,8 +35,10 @@ internal class OpenAiSettingsPanel(
         CopyButton(message("settings.login.copyUrl")) { authUrl }.apply { isVisible = false }
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo()
-    private val accountIdField = JBTextField().apply { isEditable = false }
-    private val emailField = JBTextField().apply { isEditable = false }
+    private val accountIdField = JBTextField(1).apply { isEditable = false }
+    private val emailField = JBTextField(1).apply { isEditable = false }
+    private lateinit var accountIdRow: Row
+    private lateinit var emailRow: Row
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
     var onLoginResult: ((Boolean, String?) -> Unit)? = null
@@ -193,13 +196,16 @@ internal class OpenAiSettingsPanel(
             row { cell(deviceLoginButton) }
             row { cell(tokenLoginButton) }
             row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
-            separator()
-            row(message("settings.openai.accountId")) {
-                cell(accountIdField).resizableColumn().align(AlignX.FILL)
-            }
-            row(message("settings.openai.email")) {
-                cell(emailField).resizableColumn().align(AlignX.FILL)
-            }
+            accountIdRow =
+                row(message("settings.openai.accountId")) {
+                        cell(accountIdField).resizableColumn().align(AlignX.FILL)
+                    }
+                    .visible(false)
+            emailRow =
+                row(message("settings.openai.email")) {
+                        cell(emailField).resizableColumn().align(AlignX.FILL)
+                    }
+                    .visible(false)
             documentModelRow(
                 DocumentToMarkdownProvider.OPEN_AI,
                 documentModelCombo.combo,
@@ -289,13 +295,23 @@ internal class OpenAiSettingsPanel(
 
     fun updateAccountFields() {
         val authService = QuotaAuthService.getInstance()
-        accountIdField.text =
-            authService.getAccountId(accountKey(), QuotaProviderType.OPEN_AI).orEmpty()
-        emailField.text =
-            if (authService.isLoggedIn(accountKey(), QuotaProviderType.OPEN_AI))
-                (QuotaUsageService.getInstance().getLastQuota(accountKey()) as? OpenAiCodexQuota)
-                    ?.email
-            else null.orEmpty()
+        val id = accountKey()
+        val loggedIn = authService.isLoggedIn(id, QuotaProviderType.OPEN_AI)
+        val accountId =
+            if (loggedIn) authService.getAccountId(id, QuotaProviderType.OPEN_AI) else null
+        val email =
+            if (loggedIn)
+                (QuotaUsageService.getInstance().getLastQuota(id) as? OpenAiCodexQuota)?.email
+            else null
+        accountIdRow.showValue(accountIdField, accountId)
+        emailRow.showValue(emailField, email)
+    }
+
+    private fun Row.showValue(field: JBTextField, value: String?) {
+        if (field.text == value.orEmpty()) return
+        field.text = value.orEmpty()
+        field.caretPosition = 0
+        visible(!value.isNullOrBlank())
     }
 
     private var shownAccountId: String? = null

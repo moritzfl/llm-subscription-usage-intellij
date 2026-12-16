@@ -5,7 +5,9 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.RightGap
+import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.idea.auth.OAuthConnectionState
@@ -40,6 +42,7 @@ internal class ClaudeSettingsPanel(
             toolTipText = message("settings.claude.code.help")
         }
     private val submitCodeButton = JButton(message("settings.login.submitCode"))
+    private lateinit var authCodeRow: Row
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
@@ -172,11 +175,13 @@ internal class ClaudeSettingsPanel(
                 cell(copyUrlButton)
             }
             loginActions(loginButton, cancelLoginButton, logoutButton)
-            row { comment(message("settings.claude.code.help")) }
-            row(message("settings.claude.code")) {
-                cell(authCodeField).resizableColumn().align(AlignX.FILL).gap(RightGap.SMALL)
-                cell(submitCodeButton)
-            }
+            authCodeRow =
+                row(message("settings.claude.code")) {
+                        cell(authCodeField).resizableColumn().align(AlignX.FILL)
+                        cell(submitCodeButton)
+                    }
+                    .rowComment(message("settings.claude.code.help"), MAX_LINE_LENGTH_WORD_WRAP)
+                    .visible(false)
         }
 
         install(configPanel)
@@ -257,8 +262,7 @@ internal class ClaudeSettingsPanel(
             else message("settings.login.logInWith", "Claude")
         cancelLoginButton.isEnabled = uiState.cancelEnabled
         logoutButton.isEnabled = uiState.logoutEnabled
-        authCodeField.isEnabled = inProgress
-        submitCodeButton.isEnabled = inProgress
+        authCodeRow.visible(inProgress)
         val status = requireNotNull(uiState.visibleStatusMessage)
         statusLabel.text = statusDotHtml(status.text, status.kind)
         statusLabel.foreground = statusLabelDefaultForeground ?: statusLabel.foreground

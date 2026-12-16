@@ -8,7 +8,7 @@
 - Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
 - The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
 - Codex, Claude and SuperGrok show the selected account when confirming a limit reset.
-- Device logins now show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Credential check results wrap below the fields. You can correct an invalid Codex token format without reopening the dialog.
+- Device logins show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Claude shows the code field during sign-in. Codex hides empty account details and lets you correct an invalid token without reopening the dialog. Credential check results wrap below the fields.
 - Document, vision and completion model pickers show **Off** instead of a dash. Compact **Test** buttons leave more room for model names in narrow settings windows. Hover over a picker to see the full selection.
 - Copy the running MCP server URL directly from **MCP URL Sync**. Incomplete targets stay visible and Apply takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.
 - The **Proxy** tab shows and copies the URL for the port you entered, lists configured providers, and reveals completion options when you select a model. Invalid ports and completion limits are flagged instead of being silently replaced.
