@@ -5,11 +5,13 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.panels.NonOpaquePanel
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.components.BorderLayoutPanel
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.RenderingHints
+import javax.swing.Icon
 import javax.swing.SwingConstants
 import kotlin.math.roundToInt
 
@@ -25,6 +27,30 @@ internal object QuotaUsageColors {
             percent >= 70 -> YELLOW
             else -> GREEN
         }
+    }
+}
+
+/** The status bar and the settings preview use the same provider badge and usage tracks. */
+internal class QuotaPercentageBar : BorderLayoutPanel() {
+    private val source = JBLabel().apply { border = JBUI.Borders.emptyRight(3) }
+    private val indicator = QuotaPercentageIndicator()
+
+    init {
+        isOpaque = false
+        addToLeft(source)
+        addToCenter(indicator)
+    }
+
+    fun update(icon: Icon, text: String, percent: Int, periodElapsedFraction: Double?) {
+        val size = JBUI.scale(13)
+        source.icon = scaleIconDown(icon, source, size, size)
+        indicator.update(
+            text = text,
+            fraction = percent.coerceAtLeast(0) / 100.0,
+            fillColor =
+                if (percent < 0) QuotaUsageColors.GRAY else QuotaUsageColors.usageColor(percent),
+            periodElapsedFraction = periodElapsedFraction,
+        )
     }
 }
 

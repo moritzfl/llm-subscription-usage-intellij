@@ -2,8 +2,6 @@ package de.moritzf.quota.idea.ui.indicator
 
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.IconUtil
-import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.cursor.CursorQuota
 import de.moritzf.quota.github.GitHubQuota
@@ -89,14 +87,7 @@ internal class QuotaIndicatorComponent(
     onClick: (Component, QuotaIndicatorData) -> Unit,
 ) : CompactActionButton(horizontalPadding) {
     private val statusIconLabel = createStatusIconLabel()
-    private val sourceIconLabel = createSourceIconLabel()
-    private val percentageComponent = QuotaPercentageIndicator()
-    private val percentageContent =
-        BorderLayoutPanel().apply {
-            isOpaque = false
-            addToLeft(sourceIconLabel)
-            addToCenter(percentageComponent)
-        }
+    private val percentageBar = QuotaPercentageBar()
     private var data: QuotaIndicatorData =
         QuotaIndicatorData(QuotaProviderType.OPEN_AI, quota = null, error = null)
 
@@ -131,10 +122,14 @@ internal class QuotaIndicatorComponent(
             }
 
             QuotaDisplayMode.PERCENTAGE_BAR -> {
-                updatePercentageDisplay()
-                val icon = resolveSourceIcon()
-                sourceIconLabel.icon = scaledSourceIcon(icon, sourceIconLabel)
-                showContent(percentageContent)
+                val ui = ProviderUiRegistry.forType(data.type)
+                percentageBar.update(
+                    ui.icon,
+                    ui.barText(data.quota, data.error, data.accountId),
+                    ui.displayPercent(data.quota, data.error, data.accountId),
+                    indicatorPeriodElapsedFraction(data),
+                )
+                showContent(percentageBar)
             }
         }
 
@@ -152,27 +147,11 @@ internal class QuotaIndicatorComponent(
         add(component, BorderLayout.CENTER)
     }
 
-    private fun resolveSourceIcon(): Icon {
-        return ProviderUiRegistry.forType(data.type).icon
-    }
-
     private fun createStatusIconLabel(): JBLabel {
         return JBLabel().apply {
             horizontalAlignment = SwingConstants.CENTER
             verticalAlignment = SwingConstants.CENTER
         }
-    }
-
-    private fun createSourceIconLabel(): JBLabel {
-        return JBLabel().apply {
-            horizontalAlignment = SwingConstants.CENTER
-            verticalAlignment = SwingConstants.CENTER
-            border = JBUI.Borders.emptyRight(3)
-        }
-    }
-
-    private fun barDisplayText(): String {
-        return ProviderUiRegistry.forType(data.type).barText(data.quota, data.error, data.accountId)
     }
 
     private fun cakeIcon(): Icon {
@@ -220,48 +199,6 @@ internal class QuotaIndicatorComponent(
 
     private fun scaledCakeIcon(component: JComponent): Icon {
         return scaleIconToQuotaStatusSize(cakeIcon(), component)
-    }
-
-    private fun scaledSourceIcon(icon: Icon, component: JComponent): Icon {
-        val targetSize = JBUI.scale(13)
-        val iconWidth = icon.iconWidth
-        val iconHeight = icon.iconHeight
-        if (iconWidth <= 0 || iconHeight <= 0) {
-            return icon
-        }
-        if (iconWidth <= targetSize && iconHeight <= targetSize) {
-            return icon
-        }
-
-        val widthScale = targetSize / iconWidth.toFloat()
-        val heightScale = targetSize / iconHeight.toFloat()
-        return IconUtil.scale(icon, component, minOf(widthScale, heightScale))
-    }
-
-    private fun displayPercent(): Int {
-        return ProviderUiRegistry.forType(data.type)
-            .displayPercent(data.quota, data.error, data.accountId)
-    }
-
-    private fun updatePercentageDisplay() {
-        val percentage = displayPercent()
-        val text = barDisplayText()
-        val periodElapsedFraction = indicatorPeriodElapsedFraction(data)
-        if (percentage >= 0) {
-            percentageComponent.update(
-                text = text,
-                fraction = percentage / 100.0,
-                fillColor = QuotaUsageColors.usageColor(percentage),
-                periodElapsedFraction = periodElapsedFraction,
-            )
-        } else {
-            percentageComponent.update(
-                text = text,
-                fraction = 0.0,
-                fillColor = QuotaUsageColors.GRAY,
-                periodElapsedFraction = periodElapsedFraction,
-            )
-        }
     }
 }
 
@@ -795,8 +732,15 @@ internal fun limitingWindow(
 
 internal fun scaleIconToQuotaStatusSize(icon: Icon, component: JComponent): Icon {
     val statusIcon = QuotaIcons.STATUS
-    val targetWidth = statusIcon.iconWidth
-    val targetHeight = statusIcon.iconHeight
+    return scaleIconDown(icon, component, statusIcon.iconWidth, statusIcon.iconHeight)
+}
+
+internal fun scaleIconDown(
+    icon: Icon,
+    component: JComponent,
+    targetWidth: Int,
+    targetHeight: Int,
+): Icon {
     val iconWidth = icon.iconWidth
     val iconHeight = icon.iconHeight
     if (iconWidth <= 0 || iconHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
