@@ -23,7 +23,6 @@ import java.nio.file.Files
 import javax.imageio.ImageIO
 import javax.swing.Action
 import javax.swing.ImageIcon
-import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.ScrollPaneConstants
@@ -33,9 +32,8 @@ internal class VisionTestButton(
     private val combo: VisionModelCombo,
     private val modality: () -> JComponent?,
     private val prepare: (String) -> VisionTestExecution,
-) : JButton(message("modelTest.vision.title")) {
+) : ModelTestButton(message("modelTest.vision.title"), message("modelTest.vision.tooltip")) {
     init {
-        toolTipText = message("modelTest.vision.tooltip")
         combo.combo.addItemListener { updateEnabled() }
         combo.combo.addPropertyChangeListener("model") { updateEnabled() }
         updateEnabled()

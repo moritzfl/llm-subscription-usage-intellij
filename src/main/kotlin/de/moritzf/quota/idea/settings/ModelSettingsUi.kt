@@ -10,15 +10,41 @@ import com.intellij.ui.dsl.builder.Panel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.shared.DocumentModels
 import java.awt.Component
+import javax.swing.JButton
 import javax.swing.JList
+
+/** The adjacent row label identifies the test visually; keep the full action name for readers. */
+internal open class ModelTestButton(title: String, hint: String) :
+    JButton(message("modelTest.action.test")) {
+    init {
+        getAccessibleContext().accessibleName = title
+        toolTipText = hint
+    }
+}
 
 /** Present a readable choice without changing the model IDs used for tests and persistence. */
 internal fun ComboBox<String>.renderModels(
     group: ((String) -> ListSeparator?)? = null,
+    tooltip: ((String) -> String)? = null,
     name: (String) -> String = { it },
 ) {
     fun label(id: String) =
         if (id == DocumentModels.OFF) message("settings.model.off") else name(id)
+
+    // Narrow account panes elide long model IDs. Model discovery can replace the whole list.
+    fun updateTooltip() {
+        val id = selectedItem as? String
+        toolTipText =
+            when {
+                id == null -> null
+                tooltip != null -> tooltip(id)
+                id == DocumentModels.OFF -> null
+                else -> message("settings.model.selected", name(id))
+            }
+    }
+    addActionListener { updateTooltip() }
+    addPropertyChangeListener("model") { updateTooltip() }
+    updateTooltip()
 
     val plain = SimpleListCellRenderer.create<String>("") { label(it) }
     if (group == null) {

@@ -54,8 +54,7 @@ internal class CompatibleSettingsPanel(
             addActionListener { refreshModels() }
         }
     val testButton =
-        JButton(message("modelTest.chat.title")).apply {
-            toolTipText = message("modelTest.chat.tooltip")
+        ModelTestButton(message("modelTest.chat.title"), message("modelTest.chat.tooltip")).apply {
             addActionListener { testModel() }
         }
     val visionModel = VisionModelCombo(groupUnverified = true)
@@ -104,6 +103,7 @@ internal class CompatibleSettingsPanel(
 
     init {
         modelCombo.shrinkable()
+        modelCombo.renderModels()
         installForm(
             panel {
                 row("Base URL:") { cell(baseUrlField).align(AlignX.FILL).resizableColumn() }

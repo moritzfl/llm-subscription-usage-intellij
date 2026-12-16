@@ -50,14 +50,14 @@ class VisionModelComboTest {
             )
             assertEquals("working-but-undeclared", picker.selected())
             assertEquals(
-                message("settings.model.vision.unverified.tooltip"),
+                message("settings.model.vision.unverified.tooltip", "working-but-undeclared"),
                 picker.combo.toolTipText,
             )
             assertFalse(picker.combo.isSwingPopup)
 
             picker.show("working-but-undeclared", listOf("declared", "working-but-undeclared"))
             assertEquals(
-                message("settings.model.vision.selected.tooltip"),
+                message("settings.model.vision.selected.tooltip", "working-but-undeclared"),
                 picker.combo.toolTipText,
             )
             assertEquals("working-but-undeclared", picker.selected())

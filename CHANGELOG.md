@@ -9,7 +9,7 @@
 - The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
 - Codex, Claude and SuperGrok show the selected account when confirming a limit reset.
 - Device logins now show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Credential check results wrap below the fields. You can correct an invalid Codex token format without reopening the dialog.
-- Document, vision and completion model pickers show **Off** instead of a dash. Document and vision tests sit beside their model across providers, with help below the full row.
+- Document, vision and completion model pickers show **Off** instead of a dash. Compact **Test** buttons leave more room for model names in narrow settings windows. Hover over a picker to see the full selection.
 - Copy the running MCP server URL directly from **MCP URL Sync**. Incomplete targets stay visible and Apply takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.
 - The **Proxy** tab shows and copies the URL for the port you entered, lists configured providers, and reveals completion options when you select a model. Invalid ports and completion limits are flagged instead of being silently replaced.
 - **Convert PDF to Markdown** uses the selected account and model for conversion and alt text. Figure options adapt to the model and format. You can rename an existing output without losing your choices, and see warnings or the cause of a failure before expanding **Details**.

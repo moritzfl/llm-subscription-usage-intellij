@@ -248,7 +248,7 @@ class CompatibleSettingsPanelTest {
             panel.updateFields()
             panel.status.text =
                 "<html>Discovery unavailable. Enter model IDs below, then select a model to test.</html>"
-            panel.setSize(420, 650)
+            panel.setSize(390, 650)
             layoutHeadless(panel)
             // The outer vertical viewport contains the manual model IDs, unlike the model IDs
             // text area's own scroll.
@@ -307,6 +307,8 @@ class CompatibleSettingsPanelTest {
                     SwingUtilities.convertRectangle(combo.parent, combo.bounds, content)
                 val buttonBounds =
                     SwingUtilities.convertRectangle(button.parent, button.bounds, content)
+                assertTrue(combo.width >= 120, "Model picker too narrow: ${combo.size}")
+                assertTrue(button.accessibleContext.accessibleName.startsWith("Test "))
                 assertTrue(
                     buttonBounds.centerX > comboBounds.maxX,
                     "${button.text} must sit beside its model picker",
@@ -366,6 +368,7 @@ class CompatibleSettingsPanelTest {
                 panel.testButton.isEnabled,
                 "Manual model selection should immediately enable testing",
             )
+            assertTrue(panel.modelCombo.toolTipText.contains("custom-model"))
             assertTrue(panel.secretsModified(setOf("a", "b")))
             assertEquals(mapOf("a" to "saved-a", "b" to "saved-b"), saved)
             val writes = panel.pendingSecretWrites(setOf("a"))

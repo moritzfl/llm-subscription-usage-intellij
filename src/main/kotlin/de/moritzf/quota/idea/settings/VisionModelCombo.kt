@@ -4,7 +4,6 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.ListSeparator
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.shared.DocumentModels
-import java.awt.event.ItemEvent
 import javax.swing.DefaultComboBoxModel
 
 /**
@@ -18,11 +17,10 @@ internal class VisionModelCombo(groupUnverified: Boolean = false) {
     private var unverifiedModels: Set<String> = emptySet()
 
     init {
-        if (groupUnverified) combo.renderModels(group = { groupHeaders[it] })
-        else combo.renderModels()
-        combo.addItemListener { event ->
-            if (event.stateChange == ItemEvent.SELECTED) combo.toolTipText = tooltip()
-        }
+        combo.renderModels(
+            group = if (groupUnverified) ({ id -> groupHeaders[id] }) else null,
+            tooltip = ::tooltip,
+        )
     }
 
     fun selected(): String? = combo.selectedItem as? String
@@ -49,16 +47,17 @@ internal class VisionModelCombo(groupUnverified: Boolean = false) {
         }
         val selected = saved?.trim()?.takeIf { it in models } ?: DocumentModels.OFF
         if (combo.selectedItem != selected) combo.selectedItem = selected
-        combo.toolTipText = tooltip()
+        // Discovery may verify image support without changing the selected model.
+        combo.toolTipText = tooltip(selected)
     }
 
-    private fun tooltip(): String {
-        return if (selected() == DocumentModels.OFF) {
+    private fun tooltip(id: String): String {
+        return if (id == DocumentModels.OFF) {
             message("settings.model.vision.off.tooltip")
-        } else if (selected() in unverifiedModels) {
-            message("settings.model.vision.unverified.tooltip")
+        } else if (id in unverifiedModels) {
+            message("settings.model.vision.unverified.tooltip", id)
         } else {
-            message("settings.model.vision.selected.tooltip")
+            message("settings.model.vision.selected.tooltip", id)
         }
     }
 }

@@ -46,7 +46,8 @@ internal class AccountDetailsSplitter(accounts: JComponent, detail: JComponent) 
     }
 
     private companion object {
-        const val MIN_DETAIL_WIDTH = 360
+        // Leave room for the label, model picker, Test button and vertical scrollbar.
+        const val MIN_DETAIL_WIDTH = 420
         const val MIN_ACCOUNTS_WIDTH = 160
     }
 }

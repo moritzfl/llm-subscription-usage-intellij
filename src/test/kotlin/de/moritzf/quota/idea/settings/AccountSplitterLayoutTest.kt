@@ -42,10 +42,10 @@ class AccountSplitterLayoutTest {
             val detail = JPanel()
             val splitter = AccountDetailsSplitter(accounts, detail)
 
-            splitter.setSize(560, 800)
+            splitter.setSize(618, 800)
             splitter.doLayout()
-            assertEquals(360, detail.width, "Detail keeps its minimum on a narrow dialog")
-            assertEquals(560 - 360 - splitter.dividerWidth, accounts.width)
+            assertEquals(420, detail.width, "Detail keeps room for the model and its test button")
+            assertEquals(618 - 420 - splitter.dividerWidth, accounts.width)
 
             splitter.setSize(400, 800)
             splitter.doLayout()

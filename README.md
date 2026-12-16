@@ -124,7 +124,7 @@ Set the **Document model** and **Vision model** independently in the account’s
 
 Figure options follow the selected model. For OCR, choose **SVG** (default, with PNG fallback), **PNG**, or **provider images**. Crops from the PDF default to 2-point padding and 300 DPI for PNG. OpenAI/Codex and SuperGrok estimate figure regions, so crops can be less accurate. Figures are saved in a separate folder beside the Markdown; the result reports missing images and fallbacks.
 
-Enable **Generate alt text for saved figures** to send each distinct image to the selected vision model once. The same vision setting enables `subscription_vision`. Use **Test Vision** to check image input.
+Enable **Generate alt text for saved figures** to send each distinct image to the selected vision model once. The same vision setting enables `subscription_vision`. Click **Test** beside **Vision model** to check image input.
 
 ## MCP server URL sync
 

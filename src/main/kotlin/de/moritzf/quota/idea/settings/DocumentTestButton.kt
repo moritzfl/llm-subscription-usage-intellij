@@ -23,7 +23,6 @@ import java.awt.image.BufferedImage
 import java.nio.file.Files
 import javax.swing.Action
 import javax.swing.ImageIcon
-import javax.swing.JButton
 import javax.swing.JComboBox
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -35,9 +34,8 @@ internal class DocumentTestButton(
     private val modality: () -> JComponent?,
     watch: JComboBox<*>? = null,
     private val prepare: (String) -> DocumentTestExecution,
-) : JButton(message("modelTest.document.title")) {
+) : ModelTestButton(message("modelTest.document.title"), message("modelTest.document.tooltip")) {
     init {
-        toolTipText = message("modelTest.document.tooltip")
         watch?.addItemListener { updateEnabled() }
         // Replacing the model can change the selection without firing an item event.
         watch?.addPropertyChangeListener("model") { updateEnabled() }
