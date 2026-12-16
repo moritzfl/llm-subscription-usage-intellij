@@ -114,15 +114,17 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 
 ## PDF to Markdown
 
-Right-click a local PDF in the Project view or editor and choose **Convert PDF to Markdown...**. Select the provider, figure export, and output location; the resulting Markdown opens in the editor. With multiple logins, the conversion and alt text pickers each list the accounts configured for that task. The dialog uses the account and model you select. AI clients can use `subscription_document_to_markdown` for conversion.
+Right-click a local PDF in the Project view or editor and choose **Convert PDF to Markdown...**. Pick a provider and an output file. Relative paths start in the PDF’s folder. If the file exists, choose **Replace** or **Edit File Name** to keep your other choices. The resulting Markdown opens in the editor. AI clients can use `subscription_document_to_markdown` for conversion.
 
 - **Document/OCR models** are the preferred choice for text recognition and layout, through Mistral, Z.ai, or an Azure document service.
 - **General-purpose models must accept PDFs natively through the selected provider's API.** Being able to read images is not enough. Model lists can include unverified choices; use **Test document** to check support. These models can be less precise and consume more quota than OCR.
 - **PDFBox** extracts embedded text locally, without a subscription. It does not OCR scans, rebuild tables, or export figures; reading order may be wrong.
 
-Set the **Document model** in the account's settings. It is independent of **Vision model**, which only needs image input for `subscription_vision`; use **Test Vision** to check that separately. Select **Off** to disable either feature for this account. PDFBox remains available.
+Set the **Document model** and **Vision model** independently in the account’s settings. Select **Off** to disable either feature for this account. PDFBox remains available. With multiple logins, the conversion and alt text pickers each list the accounts configured for that task. The dialog uses the account and model you select.
 
-For OCR figure export, choose **SVG** (default, with PNG fallback), **PNG**, or **provider images**. PNG defaults to 300 DPI with 2-point padding. Figures are saved beside the Markdown in a separate folder; the result reports missing images and fallbacks. OpenAI/Codex and SuperGrok instead estimate figure regions, so crops can be less accurate.
+Figure options follow the selected model. For OCR, choose **SVG** (default, with PNG fallback), **PNG**, or **provider images**. Crops from the PDF default to 2-point padding and 300 DPI for PNG. OpenAI/Codex and SuperGrok estimate figure regions, so crops can be less accurate. Figures are saved in a separate folder beside the Markdown; the result reports missing images and fallbacks.
+
+Enable **Generate alt text for saved figures** to send each distinct image to the selected vision model once. The same vision setting enables `subscription_vision`. Use **Test Vision** to check image input.
 
 ## MCP server URL sync
 
