@@ -14,10 +14,12 @@ import de.moritzf.quota.shared.auth.OAuthCredentials
 import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.supergrok.SuperGrokQuotaClient
 import de.moritzf.quota.supergrok.SuperGrokResetToken
+import de.moritzf.quota.supergrok.SuperGrokUsageWindow
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.*
+import kotlin.time.Clock
 
 class QuotaUsageServiceTest {
     @Test
@@ -97,11 +99,13 @@ class QuotaUsageServiceTest {
     @Test
     fun transientRefreshErrorKeepsLastGoodQuota() {
         var fail = false
+        val settings = QuotaSettingsState()
+        val firstFetch = Clock.System.now()
         val openAiProvider =
             OpenAiQuotaProvider(
                 quotaFetcher = { _, _ ->
                     if (fail) throw OpenAiCodexQuotaException("blip", 500, """{"err":1}""")
-                    OpenAiCodexQuota(allowed = true).apply {
+                    OpenAiCodexQuota(allowed = true, fetchedAt = firstFetch).apply {
                         primary = UsageWindow(usedPercent = 42.0)
                         rawJson = """{"ok":true}"""
                     }
@@ -109,13 +113,17 @@ class QuotaUsageServiceTest {
                 accessTokenProvider = { "token" },
                 accountIdProvider = { "account-1" },
             )
-        val service = createService(openAiProvider = openAiProvider)
+        val service =
+            createService(openAiProvider = openAiProvider, settingsProvider = { settings })
 
         try {
             service.refreshNowBlocking()
             assertNotNull(service.getLastQuota(QuotaProviderType.OPEN_AI))
             assertNull(service.getLastError(QuotaProviderType.OPEN_AI))
 
+            // A failed attempt must not move this provider ahead of another in "Last used".
+            settings.lastProviderUpdates[openAiProvider.accountId] = 100L
+            settings.lastProviderUpdates[QuotaProviderType.CLAUDE.id] = 200L
             fail = true
             val result =
                 service
@@ -134,8 +142,71 @@ class QuotaUsageServiceTest {
             assertEquals("blip", service.getLastError(QuotaProviderType.OPEN_AI))
             assertEquals("""{"err":1}""", service.getLastResponseJson(QuotaProviderType.OPEN_AI))
             // Status bar and popup keep showing the reading; the settings page still sees "blip".
-            assertNull(service.currentSnapshot()[QuotaProviderType.OPEN_AI].error)
-            assertNotNull(service.currentSnapshot()[QuotaProviderType.OPEN_AI].quota)
+            val snapshot = service.currentSnapshot()[QuotaProviderType.OPEN_AI]
+            assertNull(snapshot.error)
+            assertNotNull(snapshot.quota)
+            assertEquals("blip", snapshot.refreshError)
+            assertEquals(firstFetch, snapshot.lastSuccess)
+            assertEquals(QuotaIndicatorSource.CLAUDE, settings.lastUsedSource())
+
+            fail = false
+            service.refreshBlocking(QuotaProviderType.OPEN_AI)
+            assertNull(service.currentSnapshot()[QuotaProviderType.OPEN_AI].refreshError)
+            assertEquals(QuotaIndicatorSource.OPEN_AI, settings.lastUsedSource())
+        } finally {
+            service.dispose()
+        }
+    }
+
+    @Test
+    fun retainedQuotaAndThrownRefreshFailureDoNotLookFresh() {
+        val reading =
+            SuperGrokQuota(
+                creditUsage = SuperGrokUsageWindow(usagePercent = 25.0),
+                fetchedAt = Clock.System.now(),
+            )
+        var response = reading
+        var fail = false
+        val provider =
+            SuperGrokQuotaProvider(
+                client =
+                    object : SuperGrokQuotaClient() {
+                        override fun fetchQuota(accessToken: String?) = response
+                    },
+                tokenProvider = {
+                    check(!fail)
+                    "token"
+                },
+            )
+        val published = mutableListOf<QuotaUsageSnapshot>()
+        val service =
+            QuotaUsageService(
+                providers = listOf(provider),
+                settingsProvider = { null },
+                updatePublisher = { published.add(it) },
+                scheduleOnInit = false,
+            )
+        try {
+            service.refreshBlocking(provider.type)
+            assertNull(published.last()[provider.type].refreshError)
+            response = SuperGrokQuota()
+            val result = service.refreshAsync(provider.accountId).get(5, TimeUnit.SECONDS)
+            assertSame(reading, published.last()[provider.type].quota)
+            assertEquals(
+                QuotaBundle.message("quota.refresh.noUpdate"),
+                published.last()[provider.type].refreshError,
+            )
+            assertEquals(published.last()[provider.type].refreshError, result?.error)
+            fail = true
+            assertFailsWith<IllegalStateException> { service.refreshBlocking(provider.type) }
+            assertEquals(
+                QuotaBundle.message("quota.refresh.failed"),
+                published.last()[provider.type].refreshError,
+            )
+            assertEquals(reading.fetchedAt, published.last()[provider.type].lastSuccess)
+            assertNull(service.refreshDuration(provider.accountId))
+            service.clearUsageData(provider.type)
+            assertNull(published.last()[provider.type].lastSuccess)
         } finally {
             service.dispose()
         }
@@ -444,15 +515,19 @@ class QuotaUsageServiceTest {
             val request = service.refreshAsync("personal", forceUpdate = true)
             assertTrue(started.await(5, TimeUnit.SECONDS))
             assertFalse(request.isDone)
+            assertNotNull(service.refreshDuration("personal"))
+            assertNull(service.refreshDuration(work.accountId))
 
             service.refreshBlocking(QuotaProviderType.OPEN_AI)
             assertEquals(1, updates.get())
             assertFalse(request.isDone, "A sibling account's update must not complete this request")
+            assertNotNull(service.refreshDuration("personal"))
 
             release.countDown()
             val result = request.get(5, TimeUnit.SECONDS)
             assertSame(personalQuota, result?.quota)
             assertNull(result?.error)
+            assertNull(service.refreshDuration("personal"))
             assertEquals(2, updates.get())
             assertNull(service.refreshAsync("missing-account").get(5, TimeUnit.SECONDS))
         } finally {

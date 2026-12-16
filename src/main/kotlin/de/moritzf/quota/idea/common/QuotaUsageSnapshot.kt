@@ -1,10 +1,14 @@
 package de.moritzf.quota.idea.common
 
 import de.moritzf.quota.shared.ProviderQuota
+import kotlin.time.Instant
 
 data class ProviderSnapshot(
     val quota: ProviderQuota?,
     val error: String?,
+    // A transient error can leave the last reading on screen. Keep the attempt's outcome separate.
+    val refreshError: String? = error,
+    val lastSuccess: Instant? = quota?.fetchedAt,
 )
 
 data class QuotaUsageSnapshot(

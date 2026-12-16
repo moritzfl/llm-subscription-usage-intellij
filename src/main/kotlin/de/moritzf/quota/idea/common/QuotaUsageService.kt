@@ -19,6 +19,11 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * Periodically fetches quota data from all registered providers and publishes updates to the IDE
@@ -50,6 +55,9 @@ class QuotaUsageService(
 ) : Disposable {
     private class ProviderState(val provider: QuotaProvider) {
         @Volatile var inFlight: CompletableFuture<ProviderSnapshot>? = null
+        @Volatile var refreshStart: TimeMark? = null
+        @Volatile var missingReadingError: String? = null
+        @Volatile var lastSuccess: Instant? = null
         var generation = 0L
         var worker: Thread? = null
         var clearError: String? = null
@@ -57,6 +65,9 @@ class QuotaUsageService(
         fun invalidate(error: String? = null) {
             generation++
             clearError = error
+            refreshStart = null
+            missingReadingError = null
+            lastSuccess = null
             worker?.interrupt()
             provider.clearData(error)
         }
@@ -93,6 +104,9 @@ class QuotaUsageService(
 
     fun providerForAccount(accountId: String): QuotaProvider? = states[accountId]?.provider
 
+    internal fun refreshDuration(accountId: String): Duration? =
+        states[accountId]?.refreshStart?.elapsedNow()
+
     fun getLastQuota(type: QuotaProviderType): ProviderQuota? = provider(type)?.getLastQuota()
 
     fun getLastQuota(accountId: String): ProviderQuota? =
@@ -113,12 +127,7 @@ class QuotaUsageService(
     fun getLastGoodResponseWhileRateLimited(accountId: String): String? =
         providerForAccount(accountId)?.getLastGoodRawJsonWhileRateLimited()
 
-    /**
-     * The error the status bar and popup should show. A temporary failure is hidden while a reading
-     * is available: the quota stays visible with its "Updated" time instead of being replaced by a
-     * message that the next refresh resolves. The settings page keeps using [getLastError], so the
-     * failure is still visible for diagnosis.
-     */
+    /** A temporary error goes in the refresh row rather than replacing a usable reading. */
     private fun displayError(provider: QuotaProvider): String? {
         val error = provider.getLastError() ?: return null
         if (provider.isLastErrorTransient() && provider.getLastQuota() != null) {
@@ -129,7 +138,15 @@ class QuotaUsageService(
 
     fun currentSnapshot(): QuotaUsageSnapshot {
         val accountEntries = states.mapValues { (_, state) ->
-            ProviderSnapshot(state.provider.getLastQuota(), displayError(state.provider))
+            val provider = state.provider
+            val quota = provider.getLastQuota()
+            val failure = state.missingReadingError
+            ProviderSnapshot(
+                quota,
+                displayError(provider) ?: failure?.takeIf { quota == null },
+                refreshError = failure ?: provider.getLastError(),
+                lastSuccess = quota?.fetchedAt ?: state.lastSuccess,
+            )
         }
         val accountTypes = states.mapValues { (_, state) -> state.provider.type }
         val settings = settingsProvider()
@@ -140,12 +157,7 @@ class QuotaUsageService(
                         settings?.defaultAccount(type)?.id
                             ?: settings?.accountsOf(type)?.firstOrNull()?.id
                             ?: type.id
-                    val state = states[preferredId] ?: return@mapNotNull null
-                    type to
-                        ProviderSnapshot(
-                            state.provider.getLastQuota(),
-                            displayError(state.provider),
-                        )
+                    accountEntries[preferredId]?.let { type to it }
                 }
                 .toMap()
         return QuotaUsageSnapshot(typeEntries, accountEntries, accountTypes)
@@ -361,6 +373,7 @@ class QuotaUsageService(
                 } else {
                     val created = CompletableFuture<ProviderSnapshot>()
                     state.inFlight = created
+                    state.refreshStart = TimeSource.Monotonic.markNow()
                     state.worker = Thread.currentThread()
                     ownedFuture = created
                     waitFuture = null
@@ -375,6 +388,8 @@ class QuotaUsageService(
 
             try {
                 val provider = state.provider
+                val previous = provider.getLastQuota()
+                val previousTime = previous?.fetchedAt
                 val settings = settingsProvider()
                 if (forceUpdate) {
                     when (provider) {
@@ -391,27 +406,56 @@ class QuotaUsageService(
                         future.complete(ProviderSnapshot(null, state.clearError))
                         return null
                     }
-                    noteActivity(accountId, provider, settings)
                     val quota = provider.getLastQuota()
-                    if (quota != null) {
+                    val error = provider.getLastError()?.takeIf(String::isNotBlank)
+                    // SuperGrok can retain its previous reading on an incomplete response. The
+                    // same percentage in a new reading is still a successful refresh.
+                    val retained =
+                        quota == null || (quota === previous && quota.fetchedAt == previousTime)
+                    state.missingReadingError =
+                        if (retained && error == null) QuotaBundle.message("quota.refresh.noUpdate")
+                        else null
+                    val refreshError = error ?: state.missingReadingError
+                    if (quota != null && refreshError == null) {
+                        noteActivity(accountId, provider, settings)
                         settings?.let(provider::persistToCache)
                         if (!AccountResolver.isHardStop(quota)) {
                             AccountResolver.clearRateLimited(accountId)
                         }
+                        state.lastSuccess = quota.fetchedAt ?: Clock.System.now()
+                    } else {
+                        // Some CLI providers drop the reading on failure, even after a success.
+                        state.lastSuccess = previousTime ?: state.lastSuccess
                     }
-                    // Keep the actual refresh error even when the popup retains a stale reading.
-                    val result = ProviderSnapshot(quota, provider.getLastError())
+                    // Manual refresh feedback needs the real error even for a cached reading.
+                    val result =
+                        ProviderSnapshot(quota, refreshError, lastSuccess = state.lastSuccess)
+                    state.refreshStart = null
                     publishUpdate()
                     future.complete(result)
                     return result
                 }
             } catch (exception: Exception) {
                 future.completeExceptionally(exception)
+                exception.rethrowIfCancellation()
+                synchronized(lifecycleLock) {
+                    if (
+                        state.refreshStart != null &&
+                            !disposed &&
+                            states[accountId] === state &&
+                            state.generation == generation
+                    ) {
+                        state.refreshStart = null
+                        state.missingReadingError = QuotaBundle.message("quota.refresh.failed")
+                        publishUpdate()
+                    }
+                }
                 throw exception
             } finally {
                 synchronized(lifecycleLock) {
                     if (state.inFlight === future) {
                         state.inFlight = null
+                        state.refreshStart = null
                         state.worker = null
                     }
                 }
