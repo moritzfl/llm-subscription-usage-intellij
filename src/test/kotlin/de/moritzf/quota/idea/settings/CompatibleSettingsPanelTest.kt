@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.settings
 
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.ui.writeUiSnapshot
 import java.util.concurrent.Executor
 import javax.swing.SwingUtilities
 import kotlin.test.Test
@@ -320,20 +321,8 @@ class CompatibleSettingsPanelTest {
                 )
             }
             scroll.viewport.viewPosition = java.awt.Point(0, 0)
-            val image =
-                java.awt.image.BufferedImage(
-                    panel.width,
-                    panel.height,
-                    java.awt.image.BufferedImage.TYPE_INT_RGB,
-                )
-            val graphics = image.createGraphics()
-            graphics.color = panel.background
-            graphics.fillRect(0, 0, panel.width, panel.height)
-            panel.printAll(graphics)
-            graphics.dispose()
-            val output = java.nio.file.Path.of("build/reports/ui/compatible-settings.png")
-            java.nio.file.Files.createDirectories(output.parent)
-            javax.imageio.ImageIO.write(image, "png", output.toFile())
+            panel.writeUiSnapshot("compatible-settings")
+            assertTrue(panel.status.height > panel.status.getFontMetrics(panel.status.font).height)
         } finally {
             panel.dispose()
         }

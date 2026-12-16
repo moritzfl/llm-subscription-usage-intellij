@@ -2,6 +2,7 @@ package de.moritzf.quota.idea.settings
 
 import de.moritzf.quota.idea.auth.DeviceLoginPrompt
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.ui.writeUiSnapshot
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import kotlin.test.Test
@@ -22,6 +23,7 @@ class DeviceLoginPanelTest {
         panel.show(DeviceLoginPrompt(url, "ABCD-EFGH", Long.MAX_VALUE))
         ui.setSize(340, 300)
         layoutHeadless(ui)
+        ui.writeUiSnapshot("device-login")
         assertTrue(ui.isVisible)
         assertEquals(listOf(url, "ABCD-EFGH"), fields.map { it.text })
         assertTrue(fields.all { !it.isEditable && it.caretPosition == 0 })

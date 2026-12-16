@@ -18,13 +18,11 @@ import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorComponent
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorData
+import de.moritzf.quota.idea.ui.writeUiSnapshot
 import de.moritzf.quota.litellm.LiteLlmQuota
 import java.awt.Component
 import java.awt.Container
 import java.awt.event.MouseEvent
-import java.awt.image.BufferedImage
-import java.io.File
-import javax.imageio.ImageIO
 import javax.swing.JComponent
 import javax.swing.JProgressBar
 import javax.swing.SwingUtilities
@@ -201,19 +199,7 @@ class ConnectionOnlyUiTest {
             component.components.filterIsInstance<Container>().forEach(::layout)
         }
         repeat(2) { layout(panel) }
-        val image = BufferedImage(panel.width, panel.height, BufferedImage.TYPE_INT_ARGB)
-        image.createGraphics().let { graphics ->
-            try {
-                graphics.color = javax.swing.UIManager.getColor("Panel.background")
-                graphics.fillRect(0, 0, image.width, image.height)
-                panel.paint(graphics)
-            } finally {
-                graphics.dispose()
-            }
-        }
-        val file = File("build/reports/ui/$name.png")
-        file.parentFile.mkdirs()
-        ImageIO.write(image, "png", file)
+        panel.writeUiSnapshot(name)
     }
 
     private fun onEdt(block: (QuotaSettingsState) -> Unit) {

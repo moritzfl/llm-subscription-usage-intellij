@@ -5,8 +5,10 @@ import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
 import de.moritzf.quota.idea.ui.settings.AccountHeader
+import de.moritzf.quota.idea.ui.writeUiSnapshot
 import javax.swing.JCheckBox
 import javax.swing.JComboBox
+import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
 import javax.swing.SwingUtilities
@@ -37,6 +39,15 @@ class AccountSettingsUiTest {
         assertEquals("Work", first.name)
         header.nameField.text = " work "
         assertNotNull(header.nameField.accessibleContext.accessibleDescription)
+        header.component.setSize(360, 185)
+        layoutHeadless(header.component)
+        header.component.writeUiSnapshot("account-name-error")
+        val error =
+            header.component.descendants().filterIsInstance<JLabel>().single {
+                it.text.orEmpty().contains("Choose a different name")
+            }
+        assertTrue(error.height > error.getFontMetrics(error.font).height)
+        assertTrue(error.y + error.height <= toggle.y)
         header.nameField.text = "Home"
         assertNull(header.nameField.accessibleContext.accessibleDescription)
         header.bind(api)
@@ -68,6 +79,9 @@ class AccountSettingsUiTest {
             state.setDisplayMode(QuotaDisplayMode.PERCENTAGE_BAR)
             val indicator = IndicatorSettingsPanel()
             indicator.reset(state)
+            indicator.component.setSize(430, 300)
+            layoutHeadless(indicator.component)
+            indicator.component.writeUiSnapshot("indicator-settings")
             val combos = indicator.component.descendants().filterIsInstance<JComboBox<*>>()
             val location = combos.single { it.selectedItem is QuotaIndicatorLocation }
             val source = combos.single { it.selectedItem is QuotaIndicatorSource }
