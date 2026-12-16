@@ -13,6 +13,10 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** Also accepts a view of the password field's char array, without copying it on each edit. */
+internal fun isCodexPersonalToken(token: CharSequence): Boolean =
+    token.startsWith("at-") && token.length > 3 && token.all { it in '!'..'~' }
+
 /** Validates modern Codex personal access tokens using the same endpoint as Codex CLI. */
 class OpenAiPersonalTokenClient(
     private val httpClient: HttpClient,
@@ -21,7 +25,7 @@ class OpenAiPersonalTokenClient(
 ) {
     suspend fun validate(input: String): OAuthCredentials {
         val token = input.trim()
-        require(token.startsWith("at-") && token.length > 3 && token.all { it in '!'..'~' }) {
+        require(isCodexPersonalToken(token)) {
             "Enter a Codex personal access token starting with at- from ChatGPT workspace settings. Platform API keys and legacy agent-identity tokens are not supported here."
         }
         val response =

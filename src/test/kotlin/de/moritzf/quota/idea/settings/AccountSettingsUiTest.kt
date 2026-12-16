@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.options.ConfigurationException
+import com.intellij.ui.components.JBPasswordField
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
@@ -19,9 +20,27 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class AccountSettingsUiTest {
+    @Test
+    fun codexTokenValidationAllowsEditingAndNeverQuotesTheSecret() = SwingUtilities.invokeAndWait {
+        val field = JBPasswordField()
+        field.text = "   "
+        assertEquals(message("settings.codex.token.required"), validateCodexToken(field)?.message)
+        for (invalid in listOf("sk-platform-key", "at-", "at-bad token", "at-ü")) {
+            field.text = invalid
+            val error = assertNotNull(validateCodexToken(field))
+            assertSame(field, error.component)
+            assertEquals(message("settings.codex.token.invalid"), error.message)
+            assertEquals(invalid, String(field.password))
+        }
+        field.text = "  at-ok  "
+        assertNull(validateCodexToken(field))
+        assertEquals("  at-ok  ", String(field.password))
+    }
+
     @Test
     fun switchingAccountsKeepsNameAndPopupChangesOnTheEditedDraft() = SwingUtilities.invokeAndWait {
         val state = QuotaSettingsState()
