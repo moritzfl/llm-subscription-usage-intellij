@@ -13,6 +13,7 @@ import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize
@@ -59,8 +60,8 @@ internal fun createOpenSettingsButton(onOpenSettings: () -> Unit): ActionLink {
         .apply {
             icon = AllIcons.General.Settings
             autoHideOnDisable = false
-            toolTipText = "Open settings"
-            accessibleContext.accessibleName = "Open settings"
+            toolTipText = message("quota.popup.settings")
+            accessibleContext.accessibleName = toolTipText
             margin = JBUI.emptyInsets()
             border = JBUI.Borders.empty()
             isBorderPainted = false
@@ -68,17 +69,6 @@ internal fun createOpenSettingsButton(onOpenSettings: () -> Unit): ActionLink {
             isOpaque = false
             cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
         }
-}
-
-internal fun createHeaderRow(
-    title: JBLabel = createPopupTitleLabel(),
-    onOpenSettings: () -> Unit,
-): JComponent {
-    return BorderLayoutPanel().apply {
-        isOpaque = false
-        addToLeft(title)
-        addToRight(createOpenSettingsButton(onOpenSettings))
-    }
 }
 
 internal fun createSeparatedBlock(): JComponent {
@@ -208,7 +198,7 @@ internal fun String.toDisplayLabel(): String {
 }
 
 internal fun createPopupTitleLabel(): JBLabel {
-    return JBLabel("Subscription Usage").apply {
+    return TruncatingPopupLabel(message("quota.popup.usage")).apply {
         font = font.deriveFont(font.style or Font.BOLD, font.size + 2f)
     }
 }
@@ -238,22 +228,6 @@ internal fun createWarningLabel(text: String): TruncatingPopupLabel {
 internal fun createMutedLabel(text: String): JBLabel {
     return TruncatingPopupLabel(text).apply { foreground = JBColor.GRAY }
 }
-
-internal data class UpdatedAtItem(
-    val icons: List<UpdatedAtIcon>,
-    val text: String,
-)
-
-internal fun groupUpdatedAtItems(items: List<UpdatedAtItem>): List<UpdatedAtItem> {
-    return items
-        .groupBy { it.text }
-        .map { (text, group) -> UpdatedAtItem(icons = group.flatMap { it.icons }, text = text) }
-}
-
-internal data class UpdatedAtIcon(
-    val label: String,
-    val icon: Icon,
-)
 
 internal fun createUsageProgressBar(percent: Int): JProgressBar {
     return JProgressBar(0, 100).apply {

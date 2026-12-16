@@ -37,6 +37,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 
 class ConnectionOnlyUiTest {
     @Test
@@ -151,7 +153,7 @@ class ConnectionOnlyUiTest {
         assertTrue(labels.any { it.contains("(Work)") })
         assertTrue(labels.any { it.contains("(Personal)") })
         assertEquals(2, labels.count { it == "API key configured" })
-        assertTrue(labels.any { it.contains("This API does not provide") })
+        assertEquals(1, labels.count { it == message("quota.popup.connections.noQuota") })
         assertTrue("Off" in labels)
         assertNoQuotaUi(panel)
         visibleComponents(panel).filterIsInstance<ActionLink>().single().doClick()
@@ -227,13 +229,89 @@ class ConnectionOnlyUiTest {
                 ),
             )
             assertTrue("Key budget unavailable" in texts(panel))
-            assertFalse(texts(panel).any { it.contains("This API does not provide") })
+            assertFalse(message("quota.popup.connections.noQuota") in texts(panel))
+            assertFalse(
+                texts(panel).any {
+                    it == "Updated:" || it.startsWith("loading", ignoreCase = true)
+                },
+            )
 
             settings.removeAccount(liteLlm.id)
             panel.update(QuotaUsageSnapshot(emptyMap()))
             assertTrue(panel.isConnectionOnly)
             assertNoQuotaUi(panel)
         }
+
+    @Test
+    fun emptyPopupExplainsTheNextStepAndFocusesItsOnlyAction() = onEdt { settings ->
+        settings.noStateLoaded()
+        var opened = 0
+        val panel = QuotaPopupContentPanel { opened++ }
+        fun checkState(key: String) {
+            panel.update(QuotaUsageSnapshot(emptyMap()))
+            assertTrue(message(key) in texts(panel))
+            val action = visibleComponents(panel).filterIsInstance<ActionLink>().single()
+            assertSame(action, panel.preferredFocus)
+            action.doClick(0)
+        }
+        checkState("quota.popup.empty")
+        val account = addConnection(settings, type = QuotaProviderType.LITELLM)
+        account.hiddenFromPopup = true
+        checkState("quota.popup.hidden")
+        render(panel, "hidden-quota-popup")
+        account.hiddenFromPopup = false
+        CompatibleApiKeyStore.forAccount(account.id).clear()
+        checkState("quota.popup.setup")
+        assertEquals(3, opened)
+    }
+
+    @Test
+    fun refreshTimesWrapAndIdentifySuccessfulVisibleAccounts() = onEdt { settings ->
+        val now = Clock.System.now()
+        val accounts =
+            listOf("Work", "Home", "Personal", "Testing", "Team", "Staging", "Other").map {
+                addConnection(settings, it, QuotaProviderType.LITELLM)
+            }
+        accounts.last().hiddenFromPopup = true
+        val state =
+            QuotaUsageSnapshot(
+                emptyMap(),
+                accounts
+                    .mapIndexed { index, account ->
+                        account.id to
+                            if (index == 4) ProviderSnapshot(null, "No key budget")
+                            else
+                                ProviderSnapshot(
+                                    LiteLlmQuota(5.0, 100.0, fetchedAt = now - (index + 1).minutes),
+                                    null,
+                                )
+                    }
+                    .toMap(),
+            )
+        val panel = QuotaPopupContentPanel {}
+        panel.update(state)
+        render(panel, "multi-account-popup")
+        val footer = visibleComponents(panel).filterIsInstance<UpdatedAtPanel>().single()
+        assertEquals(5, texts(footer).count { it.endsWith(" ago") })
+        assertTrue("LiteLLM (Team)" in texts(panel))
+        assertFalse("LiteLLM (Other)" in texts(panel))
+        assertTrue("Work" in texts(footer) && "Home" in texts(footer))
+        assertFalse("Team" in texts(footer) || "Other" in texts(footer))
+        assertTrue(footer.y + footer.height <= panel.height)
+        assertTrue(footer.components.map { it.y }.distinct().size > 1)
+        visibleComponents(footer).filterIsInstance<JBLabel>().forEach {
+            val bounds = SwingUtilities.convertRectangle(it.parent, it.bounds, footer)
+            assertTrue(
+                footer.contains(bounds.x, bounds.y) &&
+                    bounds.maxX <= footer.width &&
+                    bounds.maxY <= footer.height,
+                "${it.text} $bounds outside footer ${footer.size}",
+            )
+        }
+        panel.update(QuotaUsageSnapshot(emptyMap()))
+        assertFalse("Updated:" in texts(panel))
+        assertTrue(message("quota.popup.loading") in texts(panel))
+    }
 
     private fun assertNoQuotaUi(panel: JComponent) {
         assertFalse(visibleComponents(panel).any { it is JProgressBar })

@@ -13,6 +13,8 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.util.messages.MessageBusConnection
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
+import de.moritzf.quota.idea.common.ProviderCatalog
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageListener
@@ -20,6 +22,7 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.common.QuotaUsageSnapshot
 import de.moritzf.quota.idea.openai.OpenAiProxyService
 import de.moritzf.quota.idea.openai.OpenAiProxyStatus
+import de.moritzf.quota.idea.settings.CreateProviderAccounts
 import de.moritzf.quota.idea.settings.QuotaSettingsListener
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.QuotaUiUtil
@@ -30,7 +33,6 @@ import de.moritzf.quota.shared.ProviderQuota
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
-import java.awt.FlowLayout
 import java.awt.Point
 import java.awt.Rectangle
 import java.awt.Toolkit
@@ -38,6 +40,9 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.Scrollable
 import javax.swing.Timer
+
+internal const val POPUP_WIDTH = 280
+internal const val POPUP_SIDE_INSET = 8
 
 internal enum class QuotaPopupLocation {
     ABOVE,
@@ -72,7 +77,7 @@ internal object QuotaPopupSupport {
 
         popup =
             JBPopupFactory.getInstance()
-                .createComponentPopupBuilder(content, content)
+                .createComponentPopupBuilder(content, contentPanel.preferredFocus)
                 .setRequestFocus(true)
                 .setFocusable(true)
                 .setResizable(false)
@@ -147,7 +152,7 @@ internal object QuotaPopupSupport {
         content.refresh(state)
         val newHeight = content.preferredSize.height
         if (oldHeight != newHeight) {
-            currentPopup.size = Dimension(JBUI.scale(280), newHeight)
+            currentPopup.size = Dimension(JBUI.scale(POPUP_WIDTH), newHeight)
             val newPoint = popupPoint(component, content, location)
             val screenPoint = RelativePoint(component, newPoint).getScreenPoint()
             currentPopup.setLocation(screenPoint)
@@ -200,7 +205,10 @@ internal class QuotaPopupScrollPane(content: JComponent) :
 
     fun fitHeight(maxHeight: Int) {
         preferredSize =
-            Dimension(JBUI.scale(280), viewport.view.preferredSize.height.coerceAtMost(maxHeight))
+            Dimension(
+                JBUI.scale(POPUP_WIDTH),
+                viewport.view.preferredSize.height.coerceAtMost(maxHeight),
+            )
         revalidate()
     }
 }
@@ -257,57 +265,49 @@ internal class QuotaPopupContentPanel(
 ) : JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)) {
 
     private val title = createPopupTitleLabel()
-    private val header = createHeaderRow(title, onOpenSettings)
+    private val settingsButton = createOpenSettingsButton(onOpenSettings)
+    private val header =
+        BorderLayoutPanel().apply {
+            isOpaque = false
+            addToCenter(title)
+            addToRight(settingsButton)
+        }
     private val connectionPanel = ConnectionOnlyPopupPanel(credentialState)
     var isConnectionOnly = false
         private set
 
-    private val notLoggedInPanel =
+    private val emptyMessage = JBLabel()
+    private val emptyAction = ActionLink(message("quota.popup.settings")) { onOpenSettings() }
+    private val emptyState =
         JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)).apply {
             isOpaque = false
-            add(JBLabel("Not logged in.").apply { border = JBUI.Borders.emptyTop(1) })
-            add(
-                ActionLink("Open Settings") { onOpenSettings() }
-                    .apply { border = JBUI.Borders.emptyTop(3) },
-            )
+            add(createSeparatedBlock())
+            add(emptyMessage)
+            add(emptyAction.apply { border = JBUI.Borders.emptyTop(4) })
         }
 
-    private val allHiddenPanel =
-        JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)).apply {
-            isOpaque = false
-            add(
-                JBLabel("All quota sources are hidden from this popup.").apply {
-                    border = JBUI.Borders.emptyTop(1)
-                },
-            )
-            add(
-                ActionLink("Open Settings") { onOpenSettings() }
-                    .apply { border = JBUI.Borders.emptyTop(3) },
-            )
-        }
+    val preferredFocus: JComponent
+        get() = if (emptyState.isVisible) emptyAction else settingsButton
 
-    private val sections = linkedMapOf<String, ProviderPopupSection<*>>()
-    private val sectionTypes = linkedMapOf<String, QuotaProviderType>()
+    private data class Section(val type: QuotaProviderType, val panel: ProviderPopupSection<*>)
 
+    private val sections = linkedMapOf<String, Section>()
     private val updatedAtSeparator = createSeparatedBlock()
-    private val updatedAtRow =
-        JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(3), 0)).apply { isOpaque = false }
+    private val updatedAtRow = UpdatedAtPanel()
 
     init {
         isOpaque = false
-        border = JBUI.Borders.empty(6, 8, 5, 8)
+        border = JBUI.Borders.empty(6, POPUP_SIDE_INSET, 5, POPUP_SIDE_INSET)
         add(header)
         add(connectionPanel)
-        add(notLoggedInPanel)
-        add(allHiddenPanel)
+        add(emptyState)
         add(updatedAtSeparator)
         add(updatedAtRow)
-        rebuildSections(settingsProvider())
     }
 
     override fun getPreferredSize(): Dimension {
         val size = super.getPreferredSize()
-        return Dimension(JBUI.scale(280), size.height)
+        return Dimension(JBUI.scale(POPUP_WIDTH), size.height)
     }
 
     fun update(state: QuotaUsageSnapshot) {
@@ -315,159 +315,81 @@ internal class QuotaPopupContentPanel(
         rebuildSections(settings)
         isConnectionOnly = settings.connectionOnlyAccount() != null
         connectionPanel.isVisible = isConnectionOnly
-        title.text = if (isConnectionOnly) "API Connections" else "Subscription Usage"
+        title.text =
+            if (isConnectionOnly) message("quota.popup.connections")
+            else message("quota.popup.usage")
         if (isConnectionOnly) {
-            notLoggedInPanel.isVisible = false
-            allHiddenPanel.isVisible = false
-            sections.values.forEach { it.isVisible = false }
-            updatedAtSeparator.isVisible = false
-            updatedAtRow.isVisible = false
+            showEmptyState(null)
+            showUpdates(emptyList())
             connectionPanel.update(settings, proxyStatusProvider())
             return
         }
-        val visibleSections = sections.keys.associateWith { id -> isSectionVisible(settings, id) }
-
-        val notLoggedIn =
-            visibleSections.isEmpty() ||
-                visibleSections.values.none { it } &&
-                    sections.keys.all { id -> !isAccountAuthenticated(settings, id) }
-        val allHidden =
-            sections.isNotEmpty() &&
-                visibleSections.values.none { it } &&
-                sections.keys.any { id -> isAccountAuthenticated(settings, id) }
-
-        notLoggedInPanel.isVisible = notLoggedIn
-        allHiddenPanel.isVisible = !notLoggedIn && allHidden
-        sections.forEach { (id, section) ->
-            val type = sectionTypes[id]
+        var allHidden = sections.isNotEmpty()
+        val updates = sections.mapNotNull { (id, entry) ->
+            val (type, section) = entry
             val account = settings.account(id)
-            section.accountId = id
-            section.accountTitle = account?.let { acc ->
-                acc.providerType()?.let { type ->
-                    if (settings.accountTypeHasDuplicates(type)) acc.name else null
-                }
-            }
+            val hidden = account?.hiddenFromPopup ?: settings.isHiddenFromPopup(type)
+            if (!hidden) allHidden = false
+            val ui = ProviderUiRegistry.forType(type)
+            val visible = !hidden && ui.authState(id) != ProviderAuthState.UNAUTHENTICATED
+            section.accountTitle = account?.name?.takeIf { settings.accountTypeHasDuplicates(type) }
             val snapshot = state.forAccount(id, type)
-            section.update(snapshot.quota, snapshot.error, visibleSections[id] == true)
-        }
-
-        val showAnySection = visibleSections.values.any { it }
-        val updatedAtItems =
-            if (showAnySection) buildUpdatedAtItems(state, visibleSections, settings)
-            else emptyList()
-
-        updatedAtSeparator.isVisible = updatedAtItems.isNotEmpty()
-        updatedAtRow.isVisible = updatedAtItems.isNotEmpty()
-        if (updatedAtItems.isNotEmpty()) {
-            updatedAtRow.removeAll()
-            updatedAtRow.add(
-                JBLabel("Updated:").apply { foreground = com.intellij.ui.JBColor.GRAY },
+            section.update(snapshot.quota, snapshot.error, visible)
+            if (!visible || !snapshot.error.isNullOrBlank()) return@mapNotNull null
+            val time =
+                QuotaUiUtil.formatInstant(snapshot.quota?.fetchedAt) ?: return@mapNotNull null
+            UpdatedAtItem(
+                listOf(UpdatedAtIcon(ui.updatedAtLabel, ui.icon, section.accountTitle)),
+                time,
             )
-            updatedAtItems.forEachIndexed { index, item ->
-                item.icons.forEach { providerIcon ->
-                    updatedAtRow.add(
-                        JBLabel().apply {
-                            icon =
-                                de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize(
-                                    providerIcon.icon,
-                                    this,
-                                )
-                            toolTipText = providerIcon.label
-                        },
-                    )
-                }
-                updatedAtRow.add(
-                    JBLabel(item.text).apply { foreground = com.intellij.ui.JBColor.GRAY },
-                )
-                if (index < updatedAtItems.lastIndex) {
-                    updatedAtRow.add(
-                        JBLabel(";").apply { foreground = com.intellij.ui.JBColor.GRAY },
-                    )
-                }
-            }
         }
+        showEmptyState(
+            when {
+                sections.values.any { it.panel.isVisible } -> null
+                sections.isEmpty() -> message("quota.popup.empty")
+                allHidden -> message("quota.popup.hidden")
+                else -> message("quota.popup.setup")
+            },
+        )
+        showUpdates(groupUpdatedAtItems(updates))
+    }
+
+    private fun showEmptyState(text: String?) {
+        emptyMessage.text = text
+        emptyState.isVisible = text != null
+        settingsButton.isVisible = text == null
+    }
+
+    private fun showUpdates(items: List<UpdatedAtItem>) {
+        updatedAtSeparator.isVisible = items.isNotEmpty()
+        updatedAtRow.updateItems(items)
     }
 
     private fun rebuildSections(settings: QuotaSettingsState) {
         val desired =
-            if (settings.accounts.isNotEmpty()) {
+            if (
+                settings.accounts.isEmpty() &&
+                    settings.settingsVersion < CreateProviderAccounts.version
+            ) {
+                QuotaProviderRegistry.defaultProviderOrder()
+                    .filter { ProviderCatalog.get(it).capabilities.quota }
+                    .map { it.id to it }
+            } else {
                 settings.accounts.mapNotNull { account ->
                     val type = account.providerType() ?: return@mapNotNull null
-                    if (!de.moritzf.quota.idea.common.ProviderCatalog.get(type).capabilities.quota)
-                        return@mapNotNull null
+                    if (!ProviderCatalog.get(type).capabilities.quota) return@mapNotNull null
                     account.id to type
                 }
-            } else {
-                QuotaProviderRegistry.defaultProviderOrder().map { it.id to it }
             }
-        if (desired.map { it.first } == sections.keys.toList()) {
-            return
-        }
-        sections.values.forEach(::remove)
+        if (desired == sections.map { (id, entry) -> id to entry.type }) return
+        sections.values.forEach { remove(it.panel) }
         sections.clear()
-        sectionTypes.clear()
-        val insertAt = getComponentZOrder(updatedAtSeparator).takeIf { it >= 0 } ?: componentCount
-        desired.forEachIndexed { index, (id, type) ->
-            val section =
-                ProviderUiRegistry.forType(type).createPopupSection() ?: return@forEachIndexed
-            sections[id] = section
-            sectionTypes[id] = type
-            add(section, insertAt + index)
+        desired.forEach { (id, type) ->
+            val section = ProviderUiRegistry.forType(type).createPopupSection() ?: return@forEach
+            section.accountId = id
+            sections[id] = Section(type, section)
+            add(section, getComponentZOrder(updatedAtSeparator))
         }
         revalidate()
     }
-
-    private fun isSectionVisible(settings: QuotaSettingsState, id: String): Boolean {
-        val account = settings.account(id)
-        if (account?.hiddenFromPopup == true) return false
-        val type = sectionTypes[id] ?: account?.providerType() ?: QuotaProviderType.fromId(id)
-        if (type != null && account == null && settings.isHiddenFromPopup(type)) return false
-        return isAccountAuthenticated(settings, id)
-    }
-
-    private fun isAccountAuthenticated(settings: QuotaSettingsState, id: String): Boolean {
-        val type =
-            sectionTypes[id]
-                ?: settings.account(id)?.providerType()
-                ?: QuotaProviderType.fromId(id)
-                ?: return false
-        return ProviderUiRegistry.forType(type).authState(id) != ProviderAuthState.UNAUTHENTICATED
-    }
-
-    private fun buildUpdatedAtItems(
-        state: QuotaUsageSnapshot,
-        visibleSections: Map<String, Boolean>,
-        settings: QuotaSettingsState,
-    ): List<UpdatedAtItem> {
-        val order =
-            if (settings.accounts.isNotEmpty()) {
-                settings.accounts.map { it.id }
-            } else {
-                QuotaProviderRegistry.defaultProviderOrder().map { it.id }
-            }
-        val rawItems = order.mapNotNull { id ->
-            if (visibleSections[id] != true) return@mapNotNull null
-            val type = sectionTypes[id] ?: return@mapNotNull null
-            val ui = ProviderUiRegistry.forType(type)
-            val fetchedAt = state.forAccount(id, type).quota?.fetchedAt
-            UpdatedAtRawItem(UpdatedAtIcon(ui.updatedAtLabel, ui.icon), fetchedAt)
-        }
-        if (rawItems.isEmpty()) {
-            return emptyList()
-        }
-
-        return groupUpdatedAtItems(
-            rawItems.map { item ->
-                UpdatedAtItem(
-                    icons = listOf(item.icon),
-                    text = QuotaUiUtil.formatInstant(item.fetchedAt) ?: "loading...",
-                )
-            },
-        )
-    }
 }
-
-private data class UpdatedAtRawItem(
-    val icon: UpdatedAtIcon,
-    val fetchedAt: kotlin.time.Instant?,
-)

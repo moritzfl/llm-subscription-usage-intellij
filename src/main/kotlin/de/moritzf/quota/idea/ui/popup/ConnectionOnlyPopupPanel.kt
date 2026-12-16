@@ -2,6 +2,7 @@ package de.moritzf.quota.idea.ui.popup
 
 import com.intellij.openapi.ui.VerticalFlowLayout
 import com.intellij.ui.components.JBLabel
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.compatible.compatibleEndpoint
 import de.moritzf.quota.idea.openai.OpenAiProxyStatus
 import de.moritzf.quota.idea.settings.QuotaSettingsState
@@ -20,10 +21,12 @@ internal class ConnectionOnlyPopupPanel(
     fun update(settings: QuotaSettingsState, proxy: OpenAiProxyStatus) {
         removeAll()
         val visibleAccounts = settings.accounts.filterNot { it.hiddenFromPopup }
-        if (visibleAccounts.isEmpty()) {
-            add(createSeparatedBlock())
-            add(JBLabel("<html>All connections are hidden<br>from this popup.</html>"))
-        }
+        add(
+            JBLabel(
+                if (visibleAccounts.isEmpty()) message("quota.popup.connections.hidden")
+                else message("quota.popup.connections.noQuota"),
+            ),
+        )
         visibleAccounts.forEach { account ->
             val type = account.providerType() ?: return@forEach
             val endpoint = compatibleEndpoint(account)
@@ -34,25 +37,28 @@ internal class ConnectionOnlyPopupPanel(
                     ProviderUiRegistry.forType(type).icon,
                 ),
             )
-            add(TruncatingPopupLabel(endpoint?.baseUri?.toString() ?: "API URL needs setup"))
+            add(
+                TruncatingPopupLabel(
+                    endpoint?.baseUri?.toString() ?: message("quota.popup.connections.noUrl"),
+                ),
+            )
             val credentials =
                 when (credentialState(account.id)) {
-                    ProviderAuthState.AUTHENTICATED -> "API key configured"
-                    ProviderAuthState.UNAUTHENTICATED -> "Connection needs setup"
-                    ProviderAuthState.UNKNOWN -> "Loading saved credentials…"
+                    ProviderAuthState.AUTHENTICATED -> message("quota.popup.connections.configured")
+                    ProviderAuthState.UNAUTHENTICATED -> message("quota.popup.connections.setup")
+                    ProviderAuthState.UNKNOWN -> message("quota.popup.connections.loading")
                 }
             add(createMutedLabel(credentials))
-            add(JBLabel("<html>This API does not provide<br>quota information.</html>"))
         }
         add(createSeparatedBlock())
-        add(createWindowTitleLabel("Local proxy"))
+        add(createWindowTitleLabel(message("quota.popup.proxy")))
         add(
             JBLabel(
                 when {
-                    proxy.running -> "Running"
-                    !proxy.enabled -> "Off"
-                    proxy.error != null -> "Failed to start"
-                    else -> "Starting…"
+                    proxy.running -> message("quota.popup.proxy.running")
+                    !proxy.enabled -> message("quota.popup.proxy.off")
+                    proxy.error != null -> message("quota.popup.proxy.failed")
+                    else -> message("quota.popup.proxy.starting")
                 },
             ),
         )
