@@ -73,7 +73,7 @@ MCP tools, server URL sync, and the local proxy are optional and configured on t
 
 ## Quota tracking
 
-Hover over the status bar widget for a summary, or click for usage windows, reset times, and refresh timestamps. Use the **Indicator** tab to preview the display, choose a quota source, or move it to the main toolbar.
+Hover over the status bar widget for a summary. Click it or press **Enter** or **Space** when focused to see usage windows, reset times, and refresh timestamps. Use the **Indicator** tab to preview the display, choose a quota source, or move it to the main toolbar.
 
 ![Status bar icon](docs/quota-statusbar-icon.png) ![Status bar with percentage](docs/quota-statusbar-percentage.png) ![Status bar with cake diagram](docs/quota-statusbar-cake.png)
 

@@ -8,6 +8,7 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import de.moritzf.quota.idea.common.ProviderSnapshot
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageSnapshot
 import de.moritzf.quota.idea.compatible.CompatibleApiKeyStore
@@ -22,9 +23,13 @@ import de.moritzf.quota.idea.ui.writeUiSnapshot
 import de.moritzf.quota.litellm.LiteLlmQuota
 import java.awt.Component
 import java.awt.Container
+import java.awt.event.ActionEvent
+import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
+import javax.accessibility.AccessibleRole
 import javax.swing.JComponent
 import javax.swing.JProgressBar
+import javax.swing.KeyStroke
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -48,10 +53,29 @@ class ConnectionOnlyUiTest {
             indicator.updateUsage(data, mode)
             val icon = assertIs<JBLabel>(indicator.components.single())
             assertSame(QuotaIcons.STATUS, icon.icon)
-            assertEquals("API connection configured · Quota tracking unsupported", icon.toolTipText)
-            assertEquals(icon.toolTipText, indicator.getToolTipText(null))
-            val click = MouseEvent(icon, MouseEvent.MOUSE_CLICKED, 0, 0, 1, 1, 1, false)
-            icon.mouseListeners.forEach { it.mouseClicked(click) }
+            assertEquals(
+                "API connection configured · Quota tracking unsupported",
+                indicator.toolTipText,
+            )
+            assertEquals(indicator.toolTipText, indicator.getToolTipText(null))
+            indicator.setSize(32, 24)
+            for (button in listOf(MouseEvent.BUTTON1, MouseEvent.BUTTON3)) {
+                for (id in listOf(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+                    indicator.dispatchEvent(
+                        MouseEvent(
+                            indicator,
+                            id,
+                            System.currentTimeMillis(),
+                            0,
+                            1,
+                            1,
+                            1,
+                            false,
+                            button,
+                        ),
+                    )
+                }
+            }
         }
         assertEquals(QuotaDisplayMode.entries.size, clicks)
 
@@ -66,6 +90,51 @@ class ConnectionOnlyUiTest {
         )
         assertFalse(indicator.components.single() is JBLabel)
         assertTrue(indicator.toolTipText.contains("key budget used"))
+    }
+
+    @Test
+    fun keyboardAndAssistiveTechnologyActivateTheCurrentIndicatorAccount() = onEdt { settings ->
+        val first = addConnection(settings)
+        val second = addConnection(settings, type = QuotaProviderType.LITELLM)
+        val activations = mutableListOf<String>()
+        val indicator = QuotaIndicatorComponent(4) { _, data -> activations.add(data.accountId) }
+        fun press(key: Int) {
+            for (release in listOf(false, true)) {
+                val stroke = KeyStroke.getKeyStroke(key, 0, release)
+                indicator
+                    .getActionForKeyStroke(stroke)
+                    ?.actionPerformed(
+                        ActionEvent(indicator, ActionEvent.ACTION_PERFORMED, null),
+                    )
+            }
+        }
+        indicator.updateUsage(
+            QuotaIndicatorData(QuotaProviderType.OPENAI_COMPATIBLE, null, null, first.id),
+            QuotaDisplayMode.ICON_ONLY,
+        )
+        val context = indicator.accessibleContext
+        assertTrue(indicator.isFocusable)
+        assertEquals(AccessibleRole.PUSH_BUTTON, context.accessibleRole)
+        assertEquals(message("quota.indicator.connections"), context.accessibleName)
+        press(KeyEvent.VK_ENTER)
+        indicator.updateUsage(
+            QuotaIndicatorData(
+                QuotaProviderType.LITELLM,
+                LiteLlmQuota(25.0, 100.0),
+                null,
+                second.id,
+            ),
+            QuotaDisplayMode.PERCENTAGE_BAR,
+        )
+        assertEquals(message("quota.indicator.usage"), context.accessibleName)
+        assertEquals(indicator.toolTipText, context.accessibleDescription)
+        assertTrue(
+            indicator.preferredSize.width >= indicator.components.single().preferredSize.width,
+        )
+        press(KeyEvent.VK_SPACE)
+        indicator.isEnabled = false
+        press(KeyEvent.VK_ENTER)
+        assertEquals(listOf(first.id, second.id), activations)
     }
 
     @Test

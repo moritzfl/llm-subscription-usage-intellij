@@ -7,16 +7,14 @@ import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.text.HtmlChunk
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
+import de.moritzf.quota.idea.ui.CompactActionButton
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import java.awt.BorderLayout
-import java.awt.Cursor
-import java.awt.event.MouseAdapter
-import java.awt.event.MouseEvent
 import javax.swing.JComponent
 import javax.swing.JPanel
 
-/** Warning mark beside a control. Hover or click shows a plain formatted explainer. */
-internal class ExplainerWarningIcon : JBLabel(AllIcons.General.Warning) {
+/** Hover for a hint or activate the button for a persistent explanation. */
+internal class ExplainerWarningIcon : CompactActionButton(3, 3) {
     private val tooltip =
         HelpTooltip().setNeverHideOnTimeout(true).setLocation(HelpTooltip.Alignment.HELP_BUTTON)
     private var clickPopup: JBPopup? = null
@@ -24,21 +22,17 @@ internal class ExplainerWarningIcon : JBLabel(AllIcons.General.Warning) {
     private var body = ""
 
     init {
+        icon = AllIcons.General.Warning
         isVisible = false
-        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        addMouseListener(
-            object : MouseAdapter() {
-                override fun mousePressed(event: MouseEvent) {
-                    if (!isVisible || event.button != MouseEvent.BUTTON1) return
-                    showNow()
-                }
-            },
-        )
+        addActionListener { showNow() }
     }
 
     fun setExplainer(title: String, text: String?) {
+        val nextBody = text?.trim().orEmpty()
+        if (this.title == title && body == nextBody) return
+        clickPopup?.cancel()
         this.title = title
-        body = text?.trim().orEmpty()
+        body = nextBody
         isVisible = body.isNotEmpty()
         parent?.revalidate()
         parent?.repaint()
@@ -46,8 +40,7 @@ internal class ExplainerWarningIcon : JBLabel(AllIcons.General.Warning) {
         getAccessibleContext().accessibleName = title
         getAccessibleContext().accessibleDescription = body
         if (body.isEmpty()) {
-            HelpTooltip.hide(this)
-            clickPopup?.cancel()
+            HelpTooltip.dispose(this)
             return
         }
         tooltip.setPlainTextTitle(title)
@@ -72,7 +65,7 @@ internal class ExplainerWarningIcon : JBLabel(AllIcons.General.Warning) {
     }
 
     private fun showNow() {
-        if (body.isEmpty()) return
+        if (body.isEmpty() || !isShowing) return
         HelpTooltip.hide(this)
         clickPopup?.cancel()
         val panel = explainerPanel(title, body)

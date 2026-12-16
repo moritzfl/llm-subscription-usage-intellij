@@ -12,6 +12,7 @@ import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.settings.QuotaDisplayMode
+import de.moritzf.quota.idea.ui.CompactActionButton
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.minimax.MiniMaxQuota
@@ -24,9 +25,9 @@ import de.moritzf.quota.opencode.OpenCodeQuota
 import de.moritzf.quota.opencode.OpenCodeUsageWindow
 import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.zai.ZaiQuota
+import java.awt.BorderLayout
 import java.awt.Component
-import java.awt.Cursor
-import java.awt.event.MouseAdapter
+import java.awt.Dimension
 import java.awt.event.MouseEvent
 import java.util.Locale
 import javax.swing.Icon
@@ -85,46 +86,39 @@ internal data class ClaudeIndicatorState(
 
 internal class QuotaIndicatorComponent(
     horizontalPadding: Int,
-    private val onClick: (Component, QuotaIndicatorData) -> Unit,
-) : BorderLayoutPanel() {
+    onClick: (Component, QuotaIndicatorData) -> Unit,
+) : CompactActionButton(horizontalPadding) {
     private val statusIconLabel = createStatusIconLabel()
     private val sourceIconLabel = createSourceIconLabel()
     private val percentageComponent = QuotaPercentageIndicator()
+    private val percentageContent =
+        BorderLayoutPanel().apply {
+            isOpaque = false
+            addToLeft(sourceIconLabel)
+            addToCenter(percentageComponent)
+        }
     private var data: QuotaIndicatorData =
         QuotaIndicatorData(QuotaProviderType.OPEN_AI, quota = null, error = null)
-    private val clickListener =
-        object : MouseAdapter() {
-            override fun mouseClicked(event: MouseEvent) {
-                onClick(this@QuotaIndicatorComponent, data)
-            }
-        }
 
     init {
-        isOpaque = false
-        border = JBUI.Borders.empty(0, horizontalPadding)
-        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-        toolTipText = " "
-        addMouseListener(clickListener)
-        statusIconLabel.addMouseListener(clickListener)
-        sourceIconLabel.addMouseListener(clickListener)
-        percentageComponent.addMouseListener(clickListener)
-        statusIconLabel.cursor = cursor
-        sourceIconLabel.cursor = cursor
-        percentageComponent.cursor = cursor
+        layout = BorderLayout()
+        addActionListener { onClick(this, data) }
     }
+
+    override fun getPreferredSize(): Dimension = layout.preferredLayoutSize(this)
+
+    override fun getMinimumSize(): Dimension = layout.minimumLayoutSize(this)
 
     fun updateUsage(data: QuotaIndicatorData, displayMode: QuotaDisplayMode) {
         this.data = data
-        val tooltip =
-            ProviderUiRegistry.forType(data.type).tooltip(data.quota, data.error, data.accountId)
-        toolTipText = tooltip
-        statusIconLabel.toolTipText = tooltip
-        sourceIconLabel.toolTipText = tooltip
-        percentageComponent.toolTipText = tooltip
-
-        val effectiveMode =
-            if (ProviderCatalog.get(data.type).capabilities.quota) displayMode
-            else QuotaDisplayMode.ICON_ONLY
+        // Register the tooltip on the button only. Its children must not intercept mouse events.
+        toolTipText = getToolTipText(null)
+        val hasQuota = ProviderCatalog.get(data.type).capabilities.quota
+        getAccessibleContext().accessibleName =
+            if (hasQuota) QuotaBundle.message("quota.indicator.usage")
+            else QuotaBundle.message("quota.indicator.connections")
+        getAccessibleContext().accessibleDescription = toolTipText
+        val effectiveMode = if (hasQuota) displayMode else QuotaDisplayMode.ICON_ONLY
         when (effectiveMode) {
             QuotaDisplayMode.ICON_ONLY -> {
                 statusIconLabel.icon = QuotaIcons.STATUS
@@ -140,7 +134,7 @@ internal class QuotaIndicatorComponent(
                 updatePercentageDisplay()
                 val icon = resolveSourceIcon()
                 sourceIconLabel.icon = scaledSourceIcon(icon, sourceIconLabel)
-                showPercentageContent(sourceIconLabel, percentageComponent)
+                showContent(percentageContent)
             }
         }
 
@@ -153,19 +147,9 @@ internal class QuotaIndicatorComponent(
     }
 
     private fun showContent(component: JComponent) {
+        if (component.parent === this) return
         removeAll()
-        addToCenter(component)
-    }
-
-    private fun showPercentageContent(
-        iconLabel: JComponent,
-        percentageComponent: QuotaPercentageIndicator,
-    ) {
-        removeAll()
-        val wrapper = BorderLayoutPanel().apply { isOpaque = false }
-        wrapper.addToLeft(iconLabel)
-        wrapper.addToCenter(percentageComponent)
-        addToCenter(wrapper)
+        add(component, BorderLayout.CENTER)
     }
 
     private fun resolveSourceIcon(): Icon {
