@@ -1,9 +1,6 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.mock.MockApplication
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
-import com.intellij.openapi.util.Disposer
-import com.intellij.ui.ExperimentalUI
 import com.intellij.ui.components.ActionLink
 import de.moritzf.quota.idea.auth.OAuthCredentialCoordinator
 import de.moritzf.quota.idea.auth.OAuthCredentialStore
@@ -11,6 +8,7 @@ import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.shared.auth.OAuthCredentials
 import java.awt.Component
 import javax.swing.AbstractButton
@@ -26,7 +24,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 
 class JetBrainsSettingsPanelTest {
     @Test
@@ -140,33 +137,9 @@ class JetBrainsSettingsPanelTest {
         }
 
     private fun withServices(block: () -> Unit) {
-        SwingUtilities.invokeAndWait {
-            val disposable = Disposer.newDisposable()
-            val app = MockApplication.setUp(disposable)
+        onFormEdt {
             val settings = QuotaSettingsState()
             val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-            val uiScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            app.registerService(
-                com.intellij.openapi.client.ClientSessionsManager::class.java,
-                com.intellij.openapi.client.ClientSessionsManager<
-                    com.intellij.openapi.client.ClientAppSession,
-                >(
-                    uiScope,
-                ),
-            )
-            app.registerService(CoroutineScope::class.java, uiScope)
-            app.registerService(
-                com.intellij.openapi.actionSystem.ActionManager::class.java,
-                CompatibleSettingsPanelTest.FormActionManager(),
-            )
-            app.registerService(
-                ExperimentalUI::class.java,
-                object : ExperimentalUI() {
-                    override fun saveCurrentValueAndReapplyDefaultLaf() = Unit
-
-                    override fun earlyInitValue() = true
-                },
-            )
             val store =
                 object : OAuthCredentialStore {
                     override val coordinator = OAuthCredentialCoordinator()
@@ -186,16 +159,14 @@ class JetBrainsSettingsPanelTest {
                     updatePublisher = {},
                     scheduleOnInit = false,
                 )
-            app.registerService(QuotaSettingsState::class.java, settings)
-            app.registerService(QuotaAuthService::class.java, auth)
-            app.registerService(QuotaUsageService::class.java, usage)
+            registerService(QuotaSettingsState::class.java, settings)
+            registerService(QuotaAuthService::class.java, auth)
+            registerService(QuotaUsageService::class.java, usage)
             try {
                 block()
             } finally {
                 usage.dispose()
                 auth.dispose()
-                uiScope.cancel()
-                Disposer.dispose(disposable)
             }
         }
     }
