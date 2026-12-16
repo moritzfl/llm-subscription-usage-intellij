@@ -77,9 +77,14 @@ Hover over the indicator for a summary. Click it or press **Enter** or **Space**
 
 The **Refresh** row follows the account order in the popup. A yellow dot under an icon means a refresh is in progress. A red line means the refresh failed. Successful refreshes leave the icon unmarked. Hover over an icon or **+N** to see account names, the last successful update and any errors.
 
-In **Indicator**, click a preview to choose a style. Drag **Sample usage** to see how the percentage bar and cake diagram change. The percentage bar is available in the status bar only. Choose **Last used** to follow the most recently active account, or select a provider to show its default account.
+In **Indicator**, click a preview to choose a style. The percentage bar and cake diagram cycle through 0–100% using sample data while the tab is visible. The percentage bar is available in the status bar only.
 
-<img src="docs/indicator-settings.png" alt="Indicator settings with three clickable previews, sample usage and quota source choices" width="760" />
+Use **Quota source** to choose which account the indicator shows:
+
+- **Last used** follows the account where a quota refresh most recently detected increased usage. Each limit is checked separately. For example, if weekly usage rises from 40% to 40.2% to 40.6%, the third reading crosses the **0.5 percentage point** threshold. Until the first detected increase, the indicator shows the default account of the last provider to refresh successfully. The preview picks a random provider icon each time you open settings.
+- **A specific provider** shows its default account and uses that provider’s icon in the preview.
+
+<img src="docs/indicator-settings.png" alt="Indicator settings with three clickable previews and the Quota source dropdown set to Last used" width="760" />
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 

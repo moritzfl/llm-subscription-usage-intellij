@@ -126,8 +126,8 @@ internal class QuotaIndicatorComponent(
 
             QuotaDisplayMode.PERCENTAGE_BAR -> {
                 val ui = ProviderUiRegistry.forType(data.type)
-                percentageBar.update(
-                    ui.icon,
+                percentageBar.setProviderIcon(ui.icon)
+                percentageBar.updateUsage(
                     ui.barText(data.quota, data.error, data.accountId),
                     ui.displayPercent(data.quota, data.error, data.accountId),
                     indicatorPeriodElapsedFraction(data),

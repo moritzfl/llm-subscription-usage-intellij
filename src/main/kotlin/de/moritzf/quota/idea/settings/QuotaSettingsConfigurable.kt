@@ -211,6 +211,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         connection = null
         rootComponent = null
         panel = null
+        indicator?.dispose()
         indicator = null
         accountListPanel = null
         accountHeader = null

@@ -399,7 +399,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     }
 
     fun lastUsedSource(): QuotaIndicatorSource {
-        // Actual usage takes precedence over refresh timestamps in both the widget and its preview.
+        // Detected usage takes precedence over refresh timestamps.
         lastActiveProvider()
             ?.takeIf { ProviderCatalog.get(it).capabilities.quota }
             ?.let {

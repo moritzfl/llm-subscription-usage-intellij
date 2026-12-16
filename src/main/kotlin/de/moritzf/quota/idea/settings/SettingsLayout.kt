@@ -118,7 +118,7 @@ private fun Container.invalidateSubtree() {
     components.forEach { if (it is Container) it.invalidateSubtree() else it.invalidate() }
 }
 
-/** Wrap checkboxes or radio buttons without fixing the form's minimum to its current width. */
+/** Wrap a row of controls without fixing the form's minimum to its current width. */
 internal class WrappingChoices :
     JPanel(WrapLayout(FlowLayout.LEADING, JBUI.scale(12), JBUI.scale(4))) {
     init {

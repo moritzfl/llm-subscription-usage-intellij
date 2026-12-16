@@ -41,9 +41,12 @@ internal class QuotaPercentageBar : BorderLayoutPanel() {
         addToCenter(indicator)
     }
 
-    fun update(icon: Icon, text: String, percent: Int, periodElapsedFraction: Double?) {
+    fun setProviderIcon(icon: Icon) {
         val size = JBUI.scale(13)
         source.icon = scaleIconDown(icon, source, size, size)
+    }
+
+    fun updateUsage(text: String, percent: Int, periodElapsedFraction: Double?) {
         indicator.update(
             text = text,
             fraction = percent.coerceAtLeast(0) / 100.0,

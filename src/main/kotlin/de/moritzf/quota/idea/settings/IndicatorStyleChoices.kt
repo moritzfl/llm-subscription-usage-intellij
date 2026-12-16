@@ -6,7 +6,9 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.accessibility.ScreenReader
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
@@ -18,6 +20,7 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.GridBagLayout
 import java.awt.GridLayout
+import java.awt.event.HierarchyListener
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import javax.swing.BorderFactory
@@ -26,12 +29,20 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.SwingConstants
 import javax.swing.SwingUtilities
+import javax.swing.Timer
 
 /** Real widget sizes, with sample data so comparing styles never requires a login. */
-internal class IndicatorStyleChoices(select: (QuotaDisplayMode) -> Unit) : JPanel() {
+internal class IndicatorStyleChoices(
+    private val animation: Timer = Timer(150, null),
+    select: (QuotaDisplayMode) -> Unit,
+) : JPanel() {
     private val grid = GridLayout(1, 1, JBUI.scale(10), JBUI.scale(8))
     private val bar = QuotaPercentageBar()
     private val cake = JBLabel()
+    // Pick once per settings dialog. A change of tab, style or usage must not shuffle the badge.
+    private val sampleProvider = QuotaProviderRegistry.defaultProviderOrder().random()
+    private var percent = 40
+    private val visibility = HierarchyListener { updateAnimation() }
     private val group = ButtonGroup()
     private val cards =
         QuotaDisplayMode.entries.associateWith { mode ->
@@ -51,12 +62,33 @@ internal class IndicatorStyleChoices(select: (QuotaDisplayMode) -> Unit) : JPane
         isOpaque = false
         layout = grid
         cards.values.forEach(::add)
+        updatePreview()
+        animation.initialDelay = 1000
+        animation.addActionListener {
+            percent = if (percent == 100) 0 else percent + 1
+            updatePreview()
+            // Hold the full and empty states long enough to compare the two previews.
+            if (percent == 100 || percent == 0) animation.restart()
+        }
+        addHierarchyListener(visibility)
     }
 
-    fun preview(type: QuotaProviderType?, percent: Int) {
-        val icon = type?.let { ProviderUiRegistry.forType(it).icon } ?: QuotaIcons.STATUS
-        bar.update(
-            icon,
+    fun dispose() {
+        removeHierarchyListener(visibility)
+        animation.stop()
+    }
+
+    fun showSource(type: QuotaProviderType?) {
+        bar.setProviderIcon(ProviderUiRegistry.forType(type ?: sampleProvider).icon)
+    }
+
+    private fun updateAnimation() {
+        if (isShowing && isEnabled && !ScreenReader.isActive()) animation.start()
+        else animation.stop()
+    }
+
+    private fun updatePreview() {
+        bar.updateUsage(
             message("settings.indicator.bar.sample", percent),
             percent,
             periodElapsedFraction = 0.55,
@@ -65,6 +97,8 @@ internal class IndicatorStyleChoices(select: (QuotaDisplayMode) -> Unit) : JPane
     }
 
     fun showSelection(location: QuotaIndicatorLocation, mode: QuotaDisplayMode, apiOnly: Boolean) {
+        isEnabled = !apiOnly
+        updateAnimation()
         val supported = QuotaDisplayMode.supportedFor(location)
         cards.forEach { (style, card) ->
             val description =

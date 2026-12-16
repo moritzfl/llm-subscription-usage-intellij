@@ -527,7 +527,7 @@ class QuotaUsageService(
 
     companion object {
         private val LOG = Logger.getInstance(QuotaUsageService::class.java)
-        private const val MIN_USAGE_INCREASE = 0.005
+        internal const val MIN_USAGE_INCREASE = 0.005
         private const val SUPERGROK_RESET_PROPAGATION_MS = 2_000L
 
         @JvmStatic
