@@ -6,6 +6,7 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.popup.ListSeparator
+import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
@@ -95,10 +96,14 @@ internal class SubscriptionProxySettingsPanel(
     private val copyProxyApiKeyButton =
         CopyButton(message("settings.proxy.key.copy"), message("settings.copy")) { proxyApiKey() }
     private val generateProxyApiKeyButton =
-        JButton(message("settings.proxy.key.generate")).apply {
-            toolTipText = message("settings.proxy.key.generate.help")
-            accessibleContext.accessibleName = toolTipText
-        }
+        JButton(
+                message("settings.proxy.key.generate"),
+                IconLoader.getIcon("/icons/dice.svg", SubscriptionProxySettingsPanel::class.java),
+            )
+            .apply {
+                toolTipText = message("settings.proxy.key.generate.help")
+                accessibleContext.accessibleName = toolTipText
+            }
     private val showLogsButton = JButton(message("settings.proxy.logs.show"))
     private val proxyStatusLabel = JBLabel().apply { isVisible = false }
     private val proxyApiKeyHintLabel = JBLabel().apply { isVisible = false }
