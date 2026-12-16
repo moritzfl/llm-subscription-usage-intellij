@@ -1,10 +1,7 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.AlignY
@@ -26,7 +23,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
-import javax.swing.JButton
 import javax.swing.JComponent
 
 /** SuperGrok settings tab backed by plugin-managed xAI OAuth credentials. */
@@ -44,22 +40,12 @@ internal class SuperGrokSettingsPanel(
     private val cancelLoginButton = createActionLink(message("settings.login.cancel"))
     private val logoutButton = createActionLink(message("settings.login.logOut"))
     private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy login URL to clipboard"
-        }
+        CopyButton(message("settings.login.copyUrl")) { authUrl }.apply { isVisible = false }
     private val jsonViewer = createResponseViewer()
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
     init {
-        copyUrlButton.addActionListener {
-            val url = authUrl
-            if (!url.isNullOrBlank()) {
-                CopyPasteManager.copyTextToClipboard(url)
-            }
-        }
-
         loginButton.addActionListener {
             val authService = QuotaAuthService.getInstance()
             val accountId = accountId()
@@ -179,11 +165,7 @@ internal class SuperGrokSettingsPanel(
                 statusCell(statusLabel).gap(RightGap.SMALL)
                 cell(copyUrlButton)
             }
-            row {
-                cell(loginButton).gap(RightGap.SMALL)
-                cell(cancelLoginButton).gap(RightGap.SMALL)
-                cell(logoutButton)
-            }
+            loginActions(loginButton, cancelLoginButton, logoutButton)
             row { cell(deviceLoginButton) }
             row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
             row {
@@ -310,10 +292,8 @@ internal class SuperGrokSettingsPanel(
         statusLabel.text = statusDotHtml(status.text, status.kind)
         statusLabel.foreground = statusLabelDefaultForeground ?: statusLabel.foreground
         statusLabel.isVisible = true
-        if (!inProgress) {
-            copyUrlButton.isVisible = false
-            authUrl = null
-        }
+        if (!inProgress) authUrl = null
+        copyUrlButton.isVisible = !authUrl.isNullOrBlank() && prompt == null
     }
 
     private fun finishLogin(accountId: String, result: LoginResult) {
@@ -370,10 +350,6 @@ internal class SuperGrokSettingsPanel(
             authStatusMessage = null
             authUrl = null
         }
-    }
-
-    private fun createActionLink(text: String): ActionLink {
-        return ActionLink(text).apply { autoHideOnDisable = false }
     }
 }
 

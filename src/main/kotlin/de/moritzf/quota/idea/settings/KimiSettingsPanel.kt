@@ -1,16 +1,12 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.SimpleListCellRenderer
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
-import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.AuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -27,7 +23,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
-import javax.swing.JButton
 import javax.swing.JComponent
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -44,12 +39,7 @@ internal class KimiSettingsPanel(
     private val loginButton = createActionLink(message("settings.login.logIn"))
     private val cancelLoginButton = createActionLink(message("settings.login.cancel"))
     private val logoutButton = createActionLink(message("settings.login.logOut"))
-    private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy Kimi verification URL to clipboard"
-        }
-    private val userCodeLabel = JBLabel().apply { isVisible = false }
+    private val deviceLoginPanel = DeviceLoginPanel()
     private val regionCombo =
         ComboBox(KimiRegion.entries.toTypedArray()).apply {
             renderer =
@@ -66,17 +56,9 @@ internal class KimiSettingsPanel(
                 }
         }
     private val responseViewer = createResponseViewer()
-    private var verificationUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
     init {
-        copyUrlButton.addActionListener {
-            val url = verificationUrl
-            if (!url.isNullOrBlank()) {
-                CopyPasteManager.copyTextToClipboard(url)
-            }
-        }
-
         loginButton.addActionListener {
             val accountId = accountKey(QuotaProviderType.KIMI)
             val isCurrent = accountUiGuard()
@@ -129,11 +111,7 @@ internal class KimiSettingsPanel(
                         .invokeLater(
                             {
                                 if (!isCurrent()) return@invokeLater
-                                verificationUrl = url
-                                copyUrlButton.isVisible = true
-                                userCodeLabel.text =
-                                    if (userCode.isBlank()) "" else "Kimi code: $userCode"
-                                userCodeLabel.isVisible = userCode.isNotBlank()
+                                deviceLoginPanel.show(url, userCode)
                                 authStatusMessage =
                                     AuthStatusMessage(
                                         message("settings.status.waiting"),
@@ -190,20 +168,13 @@ internal class KimiSettingsPanel(
 
         install(
             panel {
-                row {
-                    statusCell(statusLabel).gap(RightGap.SMALL)
-                    cell(copyUrlButton)
-                }
-                row { cell(userCodeLabel) }
+                row { statusCell(statusLabel) }
                 row(message("settings.kimi.region.label")) {
                     cell(regionCombo)
                         .comment(message("settings.kimi.region.help"), MAX_LINE_LENGTH_WORD_WRAP)
                 }
-                row {
-                    cell(loginButton).gap(RightGap.SMALL)
-                    cell(cancelLoginButton).gap(RightGap.SMALL)
-                    cell(logoutButton)
-                }
+                loginActions(loginButton, cancelLoginButton, logoutButton)
+                row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
                 row(message("settings.model.vision.label")) {
                     cell(visionModelCombo.combo)
                         .align(AlignX.FILL)
@@ -324,12 +295,7 @@ internal class KimiSettingsPanel(
         regionCombo.isEnabled = !inProgress && credentials?.isUsable() != true
         cancelLoginButton.isEnabled = inProgress
         logoutButton.isEnabled = !inProgress && credentials?.isUsable() == true
-        if (!inProgress) {
-            verificationUrl = null
-            copyUrlButton.isVisible = false
-            userCodeLabel.isVisible = false
-            userCodeLabel.text = ""
-        }
+        if (!inProgress) deviceLoginPanel.show(null)
     }
 
     override fun updateResponseArea() {
@@ -353,6 +319,7 @@ internal class KimiSettingsPanel(
         if (shownAccountId != id) {
             shownAccountId = id
             authStatusMessage = null
+            deviceLoginPanel.show(null)
         }
     }
 
@@ -367,10 +334,6 @@ internal class KimiSettingsPanel(
         authStatusMessage = AuthStatusMessage(text, false, AuthStatusKind.PENDING)
         statusLabel.text = statusDotHtml(text, AuthStatusKind.PENDING)
         statusLabel.isVisible = true
-    }
-
-    private fun createActionLink(text: String): ActionLink {
-        return ActionLink(text).apply { autoHideOnDisable = false }
     }
 }
 

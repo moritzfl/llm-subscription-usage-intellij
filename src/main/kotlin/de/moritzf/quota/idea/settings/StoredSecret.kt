@@ -4,6 +4,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.dsl.builder.Panel
 import com.intellij.util.concurrency.AppExecutorUtil
 import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.UIUtil
@@ -23,6 +24,12 @@ internal class SecretWrite(
     val write: () -> Unit,
     val onSaved: () -> Unit = {},
 )
+
+/** Leave the full row available for long provider errors, even in a narrow split pane. */
+internal fun Panel.secretFeedback(secret: StoredSecret) {
+    row { statusCell(secret.hint) }
+    row { statusCell(secret.checkStatus) }
+}
 
 /**
  * A secret the settings dialog edits, such as an API key or a session cookie, kept like every other
@@ -70,6 +77,7 @@ internal class StoredSecret(
     /** The result of the last Check, cleared when the value or the account changes. */
     val checkStatus = JBLabel().apply { font = JBFont.small() }
     private var checkGeneration = 0
+    private var checkButton: JButton? = null
 
     /**
      * A button that asks the provider whether it accepts the value in the fields, without saving
@@ -78,6 +86,7 @@ internal class StoredSecret(
      */
     fun checkButton(check: (accountId: String, value: String) -> () -> Unit): JButton =
         JButton(message("settings.secret.check")).apply {
+            checkButton = this
             toolTipText = message("settings.secret.check.tooltip")
             addActionListener { runCheck(check) }
         }
@@ -96,9 +105,10 @@ internal class StoredSecret(
             showCheck(message("settings.secret.checkEmpty"), false)
             return
         }
+        val request = check(id, value)
+        checkButton?.isEnabled = false
         checkStatus.text =
             statusDotHtml(message("settings.secret.checking"), AuthStatusKind.PENDING)
-        val request = check(id, value)
         executor {
             val result = runCatching { request() }
             dispatch {
@@ -120,6 +130,7 @@ internal class StoredSecret(
     }
 
     private fun showCheck(text: String, accepted: Boolean) {
+        checkButton?.isEnabled = true
         checkStatus.text =
             statusDotHtml(
                 text,
@@ -129,10 +140,17 @@ internal class StoredSecret(
 
     private fun clearCheck() {
         checkGeneration++
+        checkButton?.isEnabled = true
         checkStatus.text = ""
     }
 
     init {
+        listOf(hint, checkStatus).forEach { label ->
+            label.isVisible = false
+            label.addPropertyChangeListener("text") {
+                label.isVisible = !label.text.isNullOrBlank()
+            }
+        }
         val listener =
             object : DocumentAdapter() {
                 override fun textChanged(event: DocumentEvent) {

@@ -4,6 +4,7 @@
 
 - Set up accounts on the **Accounts** tab. Use **Show in quota popup** to control visibility with the keyboard or mouse. The **Indicator** tab previews the display and explains which account supplies the quota.
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
+- Device logins now show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Credential check results have room to wrap below the fields.
 
 ## [1.31.1] - 2026-12-15
 

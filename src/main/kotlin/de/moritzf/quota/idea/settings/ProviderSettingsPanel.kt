@@ -1,7 +1,5 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
@@ -13,13 +11,10 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.shared.JsonSupport
-import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.Font
-import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.ScrollPaneConstants
-import javax.swing.Timer
 
 /** Common surface the settings dialog uses to drive a provider's panel. */
 internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
@@ -27,7 +22,10 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
     private val secrets = mutableListOf<StoredSecret>()
     var boundAccountId: String = ""
         set(value) {
-            if (field != value) accountUiGeneration++
+            if (field != value) {
+                accountUiGeneration++
+                responseCopy?.resetFeedback()
+            }
             field = value
             refreshButton?.accountId = value
         }
@@ -78,6 +76,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
     }
 
     private var refreshButton: QuotaRefreshButton? = null
+    private var responseCopy: CopyButton? = null
 
     /** Says when the quota below does not reflect this dialog yet. */
     private val applyNote =
@@ -93,16 +92,20 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
      */
     fun refreshApplyNote() {
         val id = boundAccountId
+        val saved =
+            id.isNotBlank() &&
+                runCatching { QuotaUsageService.getInstance().providerForAccount(id) }
+                    .getOrNull() != null
         val text =
             when {
                 id.isBlank() -> null
-                runCatching { QuotaUsageService.getInstance().providerForAccount(id) }
-                    .getOrNull() == null -> message("settings.response.unapplied")
+                !saved -> message("settings.response.unapplied")
                 secretsModified(setOf(id)) -> message("settings.response.unsavedSecret")
                 else -> null
             }
-        applyNote.text = text.orEmpty()
+        applyNote.text = text?.let(::wrappingHtml).orEmpty()
         applyNote.isVisible = text != null
+        refreshButton?.accountId = if (saved) id else ""
     }
 
     private val routingHost =
@@ -279,7 +282,9 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
     private fun connectionGroup(config: JComponent): JComponent = panel { connectionGroup(config) }
 
     private fun Panel.connectionGroup(config: JComponent) {
-        group("Connection") { row { cell(config).align(AlignX.FILL).resizableColumn() } }
+        group(message("settings.connection")) {
+            row { cell(config).align(AlignX.FILL).resizableColumn() }
+        }
     }
 
     override fun getPreferredSize(): Dimension {
@@ -341,7 +346,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
 
     protected fun createResponseSection(
         viewer: JBTextArea,
-        title: String = "Last quota response",
+        title: String = message("settings.response.title"),
     ): JComponent {
         val refreshButton =
             QuotaRefreshButton(
@@ -364,28 +369,9 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
                     it.accountId = boundAccountId
                     this.refreshButton = it
                 }
-        val copyButton =
-            JButton(AllIcons.Actions.Copy).apply {
-                isOpaque = false
-                isBorderPainted = false
-                isContentAreaFilled = false
-                cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                toolTipText = "Copy last quota response"
-                accessibleContext.accessibleName = "Copy last quota response"
-                addActionListener {
-                    CopyPasteManager.copyTextToClipboard(viewer.text)
-                    icon = AllIcons.Actions.Checked
-                    toolTipText = "Copied"
-                    Timer(1_500) {
-                            icon = AllIcons.Actions.Copy
-                            toolTipText = "Copy last quota response"
-                        }
-                        .apply {
-                            isRepeats = false
-                            start()
-                        }
-                }
-            }
+        viewer.accessibleContext.accessibleName = title
+        val copyButton = CopyButton(message("settings.response.copy"), label = null) { viewer.text }
+        responseCopy = copyButton
         val headerRow =
             BorderLayoutPanel().apply {
                 isOpaque = false

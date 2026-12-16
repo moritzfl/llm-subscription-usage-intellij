@@ -54,10 +54,7 @@ internal class ZaiSettingsPanel(
                 cell(apiKeyField).resizableColumn().align(AlignX.FILL)
                 cell(apiKey.checkButton { _, key -> { ZaiQuotaClient().fetchQuota(key) } })
             }
-            row("") {
-                cell(apiKey.hint)
-                cell(apiKey.checkStatus)
-            }
+            secretFeedback(apiKey)
             row(message("settings.model.document.label")) {
                 cell(documentModelCombo.combo)
                     .align(AlignX.FILL)

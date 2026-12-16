@@ -1,10 +1,7 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
@@ -19,8 +16,6 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.shared.JsonSupport
 import java.awt.Color
-import java.awt.event.KeyAdapter
-import java.awt.event.KeyEvent
 import javax.swing.JButton
 import javax.swing.JComponent
 
@@ -39,15 +34,11 @@ internal class ClaudeSettingsPanel(
     private val cancelLoginButton = createActionLink(message("settings.login.cancel"))
     private val logoutButton = createActionLink(message("settings.login.logOut"))
     private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy login URL to clipboard"
-        }
+        CopyButton(message("settings.login.copyUrl")) { authUrl }.apply { isVisible = false }
     private val authCodeField =
         JBPasswordField().apply {
             columns = 40
-            toolTipText =
-                "Paste the Claude callback URL, code#state, or code=...&state=... after browser login"
+            toolTipText = message("settings.claude.code.help")
         }
     private val submitCodeButton = JButton(message("settings.login.submitCode"))
     private val jsonViewer = createResponseViewer()
@@ -55,23 +46,12 @@ internal class ClaudeSettingsPanel(
     private var authStatusMessage: AuthStatusMessage? = null
 
     init {
-        copyUrlButton.addActionListener {
-            authUrl?.takeIf { it.isNotBlank() }?.let(CopyPasteManager::copyTextToClipboard)
-        }
-
         submitCodeButton.addActionListener { submitAuthCode() }
-        authCodeField.addKeyListener(
-            object : KeyAdapter() {
-                override fun keyPressed(event: KeyEvent) {
-                    if (event.keyCode == KeyEvent.VK_ENTER) {
-                        submitAuthCode()
-                    }
-                }
-            },
-        )
+        authCodeField.addActionListener { if (submitCodeButton.isEnabled) submitAuthCode() }
 
         loginButton.addActionListener {
             val authService = QuotaAuthService.getInstance()
+            val id = accountId()
             loginButton.isEnabled = false
             authCodeField.text = ""
             authStatusMessage =
@@ -82,12 +62,14 @@ internal class ClaudeSettingsPanel(
                 )
             updateAuthUi()
             authService.startLoginFlow(
-                accountId = accountId(),
+                accountId = id,
                 type = QuotaProviderType.CLAUDE,
                 callback = { result ->
                     ApplicationManager.getApplication()
                         .invokeLater(
                             {
+                                if (result.success) QuotaUsageService.getInstance().refreshAsync(id)
+                                if (boundAccountId != id) return@invokeLater
                                 authStatusMessage =
                                     if (result.success) {
                                         authCodeField.text = ""
@@ -106,9 +88,6 @@ internal class ClaudeSettingsPanel(
                                     }
                                 loginButton.isEnabled = true
                                 updateAuthUi()
-                                if (result.success) {
-                                    QuotaUsageService.getInstance().refreshAsync(accountId())
-                                }
                             },
                             ModalityState.stateForComponent(
                                 modalityComponentProvider() ?: this@ClaudeSettingsPanel,
@@ -119,10 +98,14 @@ internal class ClaudeSettingsPanel(
                     ApplicationManager.getApplication()
                         .invokeLater(
                             {
+                                if (
+                                    boundAccountId != id ||
+                                        !authService.isLoginInProgress(id, QuotaProviderType.CLAUDE)
+                                )
+                                    return@invokeLater
                                 authUrl = url
-                                copyUrlButton.isVisible = true
-                                authCodeField.requestFocusInWindow()
                                 updateAuthUi()
+                                authCodeField.requestFocusInWindow()
                             },
                             ModalityState.stateForComponent(
                                 modalityComponentProvider() ?: this@ClaudeSettingsPanel,
@@ -190,17 +173,9 @@ internal class ClaudeSettingsPanel(
                 statusCell(statusLabel).gap(RightGap.SMALL)
                 cell(copyUrlButton)
             }
-            row {
-                cell(loginButton).gap(RightGap.SMALL)
-                cell(cancelLoginButton).gap(RightGap.SMALL)
-                cell(logoutButton)
-            }
-            row {
-                text(
-                    "Claude has no device-code login. Click Log In, finish the browser flow, then paste the authorization code from the Claude page (full URL or code#state).",
-                )
-            }
-            row("Authorization code:") {
+            loginActions(loginButton, cancelLoginButton, logoutButton)
+            row { comment(message("settings.claude.code.help")) }
+            row(message("settings.claude.code")) {
                 cell(authCodeField).resizableColumn().align(AlignX.FILL).gap(RightGap.SMALL)
                 cell(submitCodeButton)
             }
@@ -279,11 +254,12 @@ internal class ClaudeSettingsPanel(
             )
         loginButton.isEnabled = uiState.loginEnabled
         loginButton.text =
-            if (connection == OAuthConnectionState.RECONNECT_REQUIRED) "Reconnect with Claude"
-            else "Log In with Claude"
+            if (connection == OAuthConnectionState.RECONNECT_REQUIRED)
+                message("settings.login.reconnectWith", "Claude")
+            else message("settings.login.logInWith", "Claude")
         cancelLoginButton.isEnabled = uiState.cancelEnabled
         logoutButton.isEnabled = uiState.logoutEnabled
-        authCodeField.isEnabled = inProgress || uiState.loginEnabled
+        authCodeField.isEnabled = inProgress
         submitCodeButton.isEnabled = inProgress
         val status = requireNotNull(uiState.visibleStatusMessage)
         statusLabel.text = statusDotHtml(status.text, status.kind)
@@ -341,13 +317,10 @@ internal class ClaudeSettingsPanel(
         val id = accountId()
         if (shownAccountId != id) {
             shownAccountId = id
+            authCodeField.text = ""
             authStatusMessage = null
             authUrl = null
         }
-    }
-
-    private fun createActionLink(text: String): ActionLink {
-        return ActionLink(text).apply { autoHideOnDisable = false }
     }
 }
 

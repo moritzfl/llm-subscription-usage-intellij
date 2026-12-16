@@ -172,13 +172,17 @@ class StoredSecretTest {
         field.text = "good"
         button.doClick()
         assertTrue(secret.checkStatus.text.contains("Checking"))
+        assertFalse(button.isEnabled)
+        assertTrue(secret.checkStatus.isVisible)
         finishReads()
         assertEquals(listOf("a:good"), checked)
         assertTrue(secret.checkStatus.text.contains("Accepted by the provider."))
+        assertTrue(button.isEnabled)
         assertTrue(store.isEmpty(), "checking never saves")
 
         field.text = "bad"
         assertEquals("", secret.checkStatus.text, "an edit clears the old result")
+        assertFalse(secret.checkStatus.isVisible)
         button.doClick()
         finishReads()
         assertTrue(secret.checkStatus.text.contains("Not accepted: HTTP 401"))

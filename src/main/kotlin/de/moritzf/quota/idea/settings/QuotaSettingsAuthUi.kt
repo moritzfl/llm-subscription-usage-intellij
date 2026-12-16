@@ -1,7 +1,20 @@
 package de.moritzf.quota.idea.settings
 
+import com.intellij.ui.components.ActionLink
+import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.RightGap
+import com.intellij.ui.dsl.builder.Row
 import de.moritzf.quota.idea.auth.OAuthConnectionState
 import de.moritzf.quota.idea.common.QuotaBundle.message
+
+internal fun createActionLink(text: String) = ActionLink(text).apply { autoHideOnDisable = true }
+
+internal fun Panel.loginActions(login: ActionLink, cancel: ActionLink, logout: ActionLink): Row =
+    row {
+        cell(login).gap(RightGap.SMALL)
+        cell(cancel).gap(RightGap.SMALL)
+        cell(logout)
+    }
 
 internal data class AuthStatusMessage(
     val text: String,
@@ -77,7 +90,7 @@ internal data class QuotaSettingsAuthUiState(
                 visibleStatusMessage = visibleStatusMessage,
                 loginEnabled = !inProgress && (!loggedIn || reconnect),
                 cancelEnabled = inProgress,
-                logoutEnabled = loggedIn,
+                logoutEnabled = loggedIn && !inProgress,
             )
         }
     }

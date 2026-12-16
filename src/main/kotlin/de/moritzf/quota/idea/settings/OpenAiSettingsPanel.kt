@@ -1,10 +1,7 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
@@ -20,7 +17,6 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.proxy.OpenAiProxyServer
 import de.moritzf.quota.shared.DocumentModels
-import javax.swing.JButton
 import javax.swing.JComponent
 
 /** OpenAI Codex settings tab. */
@@ -35,10 +31,7 @@ internal class OpenAiSettingsPanel(
     private val cancelLoginButton = createActionLink(message("settings.login.cancel"))
     private val logoutButton = createActionLink(message("settings.login.logOut"))
     private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy login URL to clipboard"
-        }
+        CopyButton(message("settings.login.copyUrl")) { authUrl }.apply { isVisible = false }
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo()
     private val accountIdField = JBTextField().apply { isEditable = false }
@@ -52,13 +45,6 @@ internal class OpenAiSettingsPanel(
     var onLogout: (() -> Unit)? = null
 
     init {
-        copyUrlButton.addActionListener {
-            val url = authUrl
-            if (!url.isNullOrBlank()) {
-                CopyPasteManager.copyTextToClipboard(url)
-            }
-        }
-
         loginButton.addActionListener {
             val authService = QuotaAuthService.getInstance()
             val accountId = accountKey()
@@ -204,15 +190,9 @@ internal class OpenAiSettingsPanel(
                 statusCell(statusLabel).gap(RightGap.SMALL)
                 cell(copyUrlButton)
             }
-            row {
-                cell(loginButton).gap(RightGap.SMALL)
-                cell(cancelLoginButton).gap(RightGap.SMALL)
-                cell(logoutButton)
-            }
-            row {
-                cell(deviceLoginButton).gap(RightGap.SMALL)
-                cell(tokenLoginButton)
-            }
+            loginActions(loginButton, cancelLoginButton, logoutButton)
+            row { cell(deviceLoginButton) }
+            row { cell(tokenLoginButton) }
             row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
             separator()
             row("Account ID:") { cell(accountIdField).resizableColumn().align(AlignX.FILL) }
@@ -296,10 +276,8 @@ internal class OpenAiSettingsPanel(
         statusLabel.text =
             uiState.visibleStatusMessage?.let { statusDotHtml(it.text, it.kind) }.orEmpty()
         statusLabel.isVisible = !uiState.visibleStatusMessage?.text.isNullOrBlank()
-        if (!inProgress) {
-            copyUrlButton.isVisible = false
-            authUrl = null
-        }
+        if (!inProgress) authUrl = null
+        copyUrlButton.isVisible = !authUrl.isNullOrBlank() && prompt == null
     }
 
     private fun finishLogin(accountId: String, result: LoginResult) {
@@ -344,10 +322,6 @@ internal class OpenAiSettingsPanel(
         val json = QuotaUsageService.getInstance().getLastResponseJson(accountKey())
         codexResponseViewer.text = if (json.isNullOrBlank()) "No quota response yet." else json
         codexResponseViewer.setCaretPosition(0)
-    }
-
-    private fun createActionLink(text: String): ActionLink {
-        return ActionLink(text).apply { autoHideOnDisable = false }
     }
 
     private var shownAccountId: String? = null

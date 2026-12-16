@@ -75,10 +75,7 @@ internal class OllamaSettingsPanel(
                 cell(apiKeyField).resizableColumn().align(AlignX.FILL)
                 cell(apiKey.checkButton { _, key -> { OllamaQuotaClient().fetchQuota(key) } })
             }
-            row("") {
-                cell(apiKey.hint)
-                cell(apiKey.checkStatus)
-            }
+            secretFeedback(apiKey)
             row("Monthly reset:") {
                 cell(monthlyResetField)
                     .resizableColumn()

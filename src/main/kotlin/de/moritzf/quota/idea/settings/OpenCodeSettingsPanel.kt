@@ -1,15 +1,11 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
-import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -18,7 +14,6 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
 import de.moritzf.quota.idea.opencode.OpenCodeAuthService
 import de.moritzf.quota.idea.opencode.OpenCodeWorkspaces
-import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.opencode.OpenCodeQuota
 import de.moritzf.quota.opencode.OpenCodeWorkspace
 import de.moritzf.quota.opencode.proxy.OpenCodeConsoleModel
@@ -29,7 +24,6 @@ import de.moritzf.quota.shared.auth.OAuthCredentials
 import java.awt.Color
 import java.net.http.HttpClient
 import java.nio.file.Path
-import javax.swing.JButton
 import javax.swing.JComponent
 
 internal class OpenCodeSettingsPanel(
@@ -37,17 +31,10 @@ internal class OpenCodeSettingsPanel(
     private val statusLabelDefaultForeground: Color? = null,
 ) : ProviderSettingsPanel() {
     private val statusLabel = JBLabel()
-    private val loginButton =
-        ActionLink(message("settings.login.logIn")).apply { autoHideOnDisable = false }
-    private val cancelButton =
-        ActionLink(message("settings.login.cancel")).apply { autoHideOnDisable = false }
-    private val logoutButton =
-        ActionLink(message("settings.login.logOut")).apply { autoHideOnDisable = false }
-    private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-        }
-    private val userCodeLabel = JBLabel().apply { isVisible = false }
+    private val loginButton = createActionLink(message("settings.login.logIn"))
+    private val cancelButton = createActionLink(message("settings.login.cancel"))
+    private val logoutButton = createActionLink(message("settings.login.logOut"))
+    private val deviceLoginPanel = DeviceLoginPanel()
     private val workspaceComboBox = ComboBox<OpenCodeWorkspace>().shrinkable()
     private val workspaceStatus = JBLabel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
@@ -75,7 +62,6 @@ internal class OpenCodeSettingsPanel(
         )
 
     private var modelRefreshGeneration = 0
-    private var verificationUrl: String? = null
     private var authMessage: AuthStatusMessage? = null
     private var shownAccountId: String? = null
     private var workspaceCredentials: OAuthCredentials? = null
@@ -89,9 +75,6 @@ internal class OpenCodeSettingsPanel(
     private fun auth() = OpenCodeAuthService.getInstance()
 
     init {
-        copyUrlButton.addActionListener {
-            verificationUrl?.let { CopyPasteManager.copyTextToClipboard(it) }
-        }
         loginButton.addActionListener {
             val id = accountId()
             val generation = ++uiGeneration
@@ -123,10 +106,7 @@ internal class OpenCodeSettingsPanel(
                     onVerificationUrl = { url, code ->
                         onUi(id) {
                             if (uiGeneration != generation) return@onUi
-                            verificationUrl = url
-                            copyUrlButton.isVisible = true
-                            userCodeLabel.text = "OpenCode code: ${QuotaUiUtil.escapeHtml(code)}"
-                            userCodeLabel.isVisible = code.isNotBlank()
+                            deviceLoginPanel.show(url, code)
                             authMessage =
                                 AuthStatusMessage(
                                     message("settings.status.waiting"),
@@ -186,16 +166,9 @@ internal class OpenCodeSettingsPanel(
         }
         install(
             panel {
-                row {
-                    statusCell(statusLabel).gap(RightGap.SMALL)
-                    cell(copyUrlButton)
-                }
-                row { cell(userCodeLabel) }
-                row {
-                    cell(loginButton).gap(RightGap.SMALL)
-                    cell(cancelButton).gap(RightGap.SMALL)
-                    cell(logoutButton)
-                }
+                row { statusCell(statusLabel) }
+                loginActions(loginButton, cancelButton, logoutButton)
+                row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
                 row {
                     text(
                         "Log in through OpenCode Console for Go quotas, Zen balance, and the local Zen proxy. Select the organization in your browser.",
@@ -244,7 +217,7 @@ internal class OpenCodeSettingsPanel(
             workspaceRequest++
             workspaceCredentials = null
             authMessage = null
-            verificationUrl = null
+            deviceLoginPanel.show(null)
             loggingOut = false
             replaceWorkspaces(emptyList(), null)
         }
@@ -376,11 +349,7 @@ internal class OpenCodeSettingsPanel(
         loginButton.isEnabled = !inProgress && !loggingOut
         cancelButton.isEnabled = inProgress && !loggingOut
         logoutButton.isEnabled = credentials != null && !inProgress && !loggingOut
-        if (!inProgress) {
-            verificationUrl = null
-            copyUrlButton.isVisible = false
-            userCodeLabel.isVisible = false
-        }
+        if (!inProgress) deviceLoginPanel.show(null)
     }
 
     private fun loadWorkspaces(id: String) {

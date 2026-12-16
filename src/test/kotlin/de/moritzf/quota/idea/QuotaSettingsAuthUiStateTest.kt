@@ -84,6 +84,7 @@ class QuotaSettingsAuthUiStateTest {
         assertEquals(AuthStatusKind.PENDING, uiState.visibleStatusMessage?.kind)
         assertFalse(uiState.loginEnabled)
         assertTrue(uiState.cancelEnabled)
+        assertFalse(uiState.logoutEnabled)
     }
 
     @Test

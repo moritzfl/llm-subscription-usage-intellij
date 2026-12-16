@@ -158,12 +158,15 @@ class ProviderCredentialLifecycleTest {
         ) { _ ->
             onEdt {
                 val panel = panel(QuotaProviderType.ZAI)
+                val refresh = descendants(panel).filterIsInstance<QuotaRefreshButton>().single()
                 bind(panel, added)
                 panel.refreshApplyNote()
+                assertFalse(refresh.isEnabled)
                 assertTrue("New account: apply settings to load its quota." in labels(panel))
 
                 bind(panel, applied)
                 panel.refreshApplyNote()
+                assertTrue(refresh.isEnabled)
                 assertTrue(
                     labels(panel).none {
                         it.startsWith("New account") || it.startsWith("Quota still")
@@ -182,7 +185,7 @@ class ProviderCredentialLifecycleTest {
         descendants(panel)
             .filterIsInstance<javax.swing.JLabel>()
             .filter { it.isVisible }
-            .mapNotNull { it.text }
+            .mapNotNull { it.accessibleContext.accessibleName }
 
     @Test
     fun invalidCookiesFailApplyWithoutWriting() = withFixture { _ ->

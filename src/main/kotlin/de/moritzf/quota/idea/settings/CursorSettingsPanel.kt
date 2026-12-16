@@ -58,14 +58,11 @@ internal class CursorSettingsPanel(
                     "Paste the WorkosCursorSessionToken cookie from cursor.com (DevTools → Application → Cookies).",
                 )
             }
-            row("Session cookie (${CursorSessionTokenParser.COOKIE_NAME}):") {
+            row(message("settings.cursor.cookie")) {
                 cell(sessionCookieField).resizableColumn().align(AlignX.FILL)
                 cell(sessionCookie.checkButton { _, cookie -> { checkCookie(cookie) } })
             }
-            row("") {
-                cell(sessionCookie.hint)
-                cell(sessionCookie.checkStatus)
-            }
+            secretFeedback(sessionCookie)
         }
 
         install(cursorConfigPanel, createResponseSection(cursorJsonViewer))

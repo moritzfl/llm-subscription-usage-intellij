@@ -5,7 +5,6 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Row
@@ -21,9 +20,6 @@ import javax.swing.JComponent
 internal class JetBrainsSettingsPanel(
     private val modalityComponentProvider: () -> JComponent?,
 ) : ProviderSettingsPanel() {
-    private fun createActionLink(text: String) =
-        ActionLink(text).apply { autoHideOnDisable = false }
-
     private data class Choice(val key: String?, val label: String) {
         override fun toString() = label
     }
@@ -156,11 +152,7 @@ internal class JetBrainsSettingsPanel(
                     )
                 }
                 loginRows += row { comment(message("settings.jetbrains.loginHelp")) }
-                loginRows += row {
-                    cell(login)
-                    cell(cancel)
-                    cell(logout)
-                }
+                loginRows += loginActions(login, cancel, logout)
                 loginRows +=
                     row(message("settings.jetbrains.source")) {
                         cell(sources).align(AlignX.FILL).resizableColumn()

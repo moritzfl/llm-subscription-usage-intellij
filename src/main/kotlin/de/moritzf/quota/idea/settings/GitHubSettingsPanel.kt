@@ -1,15 +1,11 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
-import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.github.GitHubQuotaClient
@@ -26,7 +22,6 @@ import de.moritzf.quota.idea.github.GitHubCredentialsStore
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
 import de.moritzf.quota.shared.DocumentModels
 import java.awt.Color
-import javax.swing.JButton
 import javax.swing.JComponent
 
 internal class GitHubSettingsPanel(
@@ -42,19 +37,7 @@ internal class GitHubSettingsPanel(
     private val loginButton = createActionLink(message("settings.login.logIn"))
     private val cancelLoginButton = createActionLink(message("settings.login.cancel"))
     private val logoutButton = createActionLink(message("settings.login.logOut"))
-    private val copyUrlButton =
-        JButton(message("settings.login.copyUrl"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy GitHub verification URL to clipboard"
-        }
-    // The device flow requires the user to type this code at the verification URL,
-    // so it gets its own copy button rather than just a label.
-    private val copyCodeButton =
-        JButton(message("settings.login.copyCode"), AllIcons.Actions.Copy).apply {
-            isVisible = false
-            toolTipText = "Copy the GitHub device code to clipboard"
-        }
-    private val userCodeLabel = JBLabel().apply { isVisible = false }
+    private val deviceLoginPanel = DeviceLoginPanel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo()
     private val testDocumentButton =
@@ -80,18 +63,9 @@ internal class GitHubSettingsPanel(
         )
 
     private var modelRefreshGeneration = 0
-    private var verificationUrl: String? = null
-    private var userCode: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
     init {
-        copyUrlButton.addActionListener {
-            verificationUrl?.takeIf { it.isNotBlank() }?.let(CopyPasteManager::copyTextToClipboard)
-        }
-        copyCodeButton.addActionListener {
-            userCode?.takeIf { it.isNotBlank() }?.let(CopyPasteManager::copyTextToClipboard)
-        }
-
         loginButton.addActionListener {
             val accountId = accountKey(QuotaProviderType.GITHUB)
             val isCurrent = accountUiGuard()
@@ -147,13 +121,7 @@ internal class GitHubSettingsPanel(
                         .invokeLater(
                             {
                                 if (!isCurrent()) return@invokeLater
-                                verificationUrl = url
-                                userCode = code
-                                copyUrlButton.isVisible = true
-                                copyCodeButton.isVisible = code.isNotBlank()
-                                userCodeLabel.text =
-                                    if (code.isBlank()) "" else "Enter code at $url: $code"
-                                userCodeLabel.isVisible = code.isNotBlank()
+                                deviceLoginPanel.show(url, code)
                                 authStatusMessage =
                                     AuthStatusMessage(
                                         message("settings.status.waiting"),
@@ -211,20 +179,12 @@ internal class GitHubSettingsPanel(
 
         install(
             panel {
-                row("Enterprise host:") {
+                row { statusCell(statusLabel) }
+                row(message("settings.github.host")) {
                     cell(enterpriseHostField).resizableColumn().align(AlignX.FILL)
                 }
-                row {
-                    statusCell(statusLabel).gap(RightGap.SMALL)
-                    cell(copyUrlButton).gap(RightGap.SMALL)
-                    cell(copyCodeButton)
-                }
-                row { cell(userCodeLabel) }
-                row {
-                    cell(loginButton).gap(RightGap.SMALL)
-                    cell(cancelLoginButton).gap(RightGap.SMALL)
-                    cell(logoutButton)
-                }
+                loginActions(loginButton, cancelLoginButton, logoutButton)
+                row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
                 row(message("settings.model.document.label")) {
                     cell(documentModelCombo.combo)
                         .align(AlignX.FILL)
@@ -360,14 +320,7 @@ internal class GitHubSettingsPanel(
         loginButton.isEnabled = !inProgress && credentials?.isUsable() != true
         cancelLoginButton.isEnabled = inProgress
         logoutButton.isEnabled = !inProgress && credentials?.isUsable() == true
-        if (!inProgress) {
-            verificationUrl = null
-            userCode = null
-            copyUrlButton.isVisible = false
-            copyCodeButton.isVisible = false
-            userCodeLabel.isVisible = false
-            userCodeLabel.text = ""
-        }
+        if (!inProgress) deviceLoginPanel.show(null)
     }
 
     override fun updateResponseArea() {
@@ -393,6 +346,7 @@ internal class GitHubSettingsPanel(
         if (shownAccountId != id) {
             shownAccountId = id
             authStatusMessage = null
+            deviceLoginPanel.show(null)
         }
     }
 
@@ -428,9 +382,5 @@ internal class GitHubSettingsPanel(
         authStatusMessage = AuthStatusMessage(text, false, AuthStatusKind.PENDING)
         statusLabel.text = statusDotHtml(text, AuthStatusKind.PENDING)
         statusLabel.isVisible = true
-    }
-
-    private fun createActionLink(text: String): ActionLink {
-        return ActionLink(text).apply { autoHideOnDisable = false }
     }
 }

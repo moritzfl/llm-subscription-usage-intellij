@@ -4,12 +4,10 @@ import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
-import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.MiniMaxCodeDeviceLogin
 import de.moritzf.quota.idea.auth.OAuthConnectionState
@@ -45,12 +43,9 @@ internal class MiniMaxSettingsPanel(
         )
     private val statusLabel = JBLabel().apply { isVisible = false }
     private val codeStatusLabel = JBLabel()
-    private val codeLoginButton =
-        ActionLink(message("settings.minimax.code.login")).apply { autoHideOnDisable = false }
-    private val codeCancelButton =
-        ActionLink(message("settings.login.cancel")).apply { autoHideOnDisable = false }
-    private val codeLogoutButton =
-        ActionLink(message("settings.login.logOut")).apply { autoHideOnDisable = false }
+    private val codeLoginButton = createActionLink(message("settings.minimax.code.login"))
+    private val codeCancelButton = createActionLink(message("settings.login.cancel"))
+    private val codeLogoutButton = createActionLink(message("settings.login.logOut"))
     private val codeDevicePanel = DeviceLoginPanel()
     private var codeAuthMessage: AuthStatusMessage? = null
     private var codeGeneration = 0L
@@ -84,10 +79,7 @@ internal class MiniMaxSettingsPanel(
                     cell(apiKeyField).resizableColumn().align(AlignX.FILL)
                     cell(apiKey.checkButton { _, key -> checkKey(key) })
                 }
-                row("") {
-                    cell(apiKey.hint)
-                    cell(apiKey.checkStatus)
-                }
+                secretFeedback(apiKey)
                 row(message("settings.model.vision.label")) {
                     cell(visionModelCombo.combo)
                         .align(AlignX.FILL)
@@ -103,11 +95,7 @@ internal class MiniMaxSettingsPanel(
                 }
                 separator()
                 row("MiniMax Code:") { statusCell(codeStatusLabel) }
-                row {
-                    cell(codeLoginButton).gap(RightGap.SMALL)
-                    cell(codeCancelButton).gap(RightGap.SMALL)
-                    cell(codeLogoutButton)
-                }
+                loginActions(codeLoginButton, codeCancelButton, codeLogoutButton)
                 row { cell(codeDevicePanel.component).align(AlignX.FILL).resizableColumn() }
                 row { comment(message("settings.minimax.code.help"), MAX_LINE_LENGTH_WORD_WRAP) }
             },

@@ -105,18 +105,12 @@ internal class MistralSettingsPanel(
                     cell(csrfField).resizableColumn().align(AlignX.FILL)
                     cell(session.checkButton { _, cookie -> { checkSession(cookie) } })
                 }
-                row("") {
-                    cell(session.hint)
-                    cell(session.checkStatus)
-                }
+                secretFeedback(session)
                 row("API key:") {
                     cell(apiKeyField).resizableColumn().align(AlignX.FILL)
                     cell(apiKey.checkButton { _, key -> { checkApiKey(key) } })
                 }
-                row("") {
-                    cell(apiKey.hint)
-                    cell(apiKey.checkStatus)
-                }
+                secretFeedback(apiKey)
                 row(message("settings.model.document.label")) {
                     cell(documentModelCombo.combo)
                         .align(AlignX.FILL)
