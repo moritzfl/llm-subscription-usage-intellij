@@ -2,20 +2,21 @@
 
 ## [Unreleased]
 
-- Set up accounts and choose which ones appear in the popup on the **Accounts** tab, including in API-only setups.
-- In **Indicator**, choose a location and click one of three previews to select a style. The percentage bar and cake diagram animate with sample data. The **Quota source** dropdown explains how **Last used** detects activity and which account a fixed provider uses.
-- Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
-- **Last quota response** shows errors alongside the provider’s reply and labels previous responses after failed requests. Refreshes keep your text selection when the response hasn’t changed.
-- LiteLLM shows budget checks beside the API key. Model discovery and budget checks can run independently. Editing the URL or key pauses saved quota refresh in the form until you apply or revert the change.
-- Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
-- The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Its **Refresh** row shows a yellow dot for an ongoing refresh and a red line for a failure. Hover over an account icon for the last successful update and error details.
-- Codex, Claude and SuperGrok show the selected account when confirming a limit reset.
-- Device logins show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Claude shows the code field during sign-in. Codex hides empty account details and lets you correct an invalid token without reopening the dialog. Credential check results wrap below the fields.
-- Document, vision and completion model pickers show **Off** instead of a dash. Compact **Test** buttons leave more room for model names in narrow settings windows. Hover over a picker to see the full selection.
-- Copy the running MCP server URL directly from **MCP URL Sync**. Incomplete targets stay visible and Apply takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.
-- The **Proxy** tab shows and copies the URL for the port you entered, lists configured providers, and reveals completion options when you select a model. Invalid ports and completion limits are flagged instead of being silently replaced.
-- **Convert PDF to Markdown** uses the selected account and model for conversion and alt text. Figure options adapt to the model and format. You can rename an existing output without losing your choices, and see warnings or the cause of a failure before expanding **Details**.
-- Mistral vision now checks the API key used for image requests, so an account with only a quota session is not offered for alt text.
+## [1.32.0] - 2026-12-16
+
+- Use **Accounts** to set up logins and choose which ones appear in the popup, even in API-only setups. Settings flag blank or duplicate names as you type and open the affected account if validation fails.
+- In **Indicator**, choose a location and click one of three style previews. The percentage bar and cake diagram animate with sample data. The **Quota source** dropdown lets you follow the last active account or pin a provider and explains how **Last used** detects activity.
+- The popup’s **Refresh** row shows a yellow dot while an account refreshes, a red line on failure and no marker on success. Hover over an icon for the last successful update and any error. A failed refresh no longer makes a cached reading look fresh.
+- The popup keeps account names visible on errors, distinguishes loading from missing data and explains how to restore hidden accounts. Codex, Claude and SuperGrok name the account before you confirm a limit reset.
+- Press Enter or Space to open the usage popup or a warning explanation. Right-clicking the indicator no longer opens the popup.
+- **Last quota response** shows errors alongside the provider’s reply and labels previous responses after failed requests. Refreshes preserve your text selection when the response hasn’t changed.
+- Copy the verification URL and code separately during device login, including for Kimi and OpenCode. Claude shows the code field during sign-in. Codex lets you correct an invalid token without reopening the dialog.
+- Check a LiteLLM key’s budget beside the API key, independently of model discovery. Editing the URL or key pauses quota refreshes in the form until you apply or revert the changes.
+- Document, vision and completion model pickers show **Off** instead of a dash. Compact **Test** buttons leave more room for model names. Hover over a picker to see the full selection.
+- Copy the running MCP server URL from **MCP URL Sync**. Incomplete targets stay visible and **Apply** takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.
+- The **Proxy** tab shows and copies the URL for the port you entered, lists configured providers and reveals completion options when you select a model. It flags invalid ports and completion limits instead of silently replacing them.
+- **Convert PDF to Markdown** uses the accounts and models you select for conversion and alt text. Figure options adapt to the model and format. If the output file exists, you can change the name without losing your choices. Warnings and failure reasons appear above **Details**.
+- Mistral vision checks the API key used for image requests, so accounts with only a quota session no longer appear as options for alt text.
 
 ## [1.31.1] - 2026-12-15
 
@@ -871,7 +872,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.1...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.32.0...HEAD
+[1.32.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.1...1.32.0
 [1.31.1]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.0...1.31.1
 [1.31.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.30.0...1.31.0
 [1.30.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.29.0...1.30.0
