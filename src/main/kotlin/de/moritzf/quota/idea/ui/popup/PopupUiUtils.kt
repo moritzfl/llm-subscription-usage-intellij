@@ -12,6 +12,7 @@ import com.intellij.ui.SeparatorComponent
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.WrapLayout
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
@@ -23,6 +24,7 @@ import de.moritzf.quota.openai.creditsLimitWarning
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Dimension
+import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
@@ -32,26 +34,16 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JProgressBar
 import javax.swing.SwingUtilities
-import kotlin.time.Instant
 import org.intellij.lang.annotations.Language
 
-internal fun resetTokenTooltip(
-    action: String,
-    expirations: List<Instant?>,
-    availableCount: Int = expirations.size,
-): String {
-    return buildString {
-        append("<html>")
-        append(QuotaUiUtil.escapeHtml(action))
-        repeat(maxOf(availableCount, expirations.size)) { index ->
-            append("<br>Reset ${index + 1}: ")
-            append(
-                QuotaUiUtil.escapeHtml(
-                    QuotaUiUtil.formatExpiry(expirations.getOrNull(index)) ?: "Expiration unknown",
-                ),
-            )
-        }
-        append("</html>")
+/** The popup asks for its height before the first layout pass. Give wrapped rows a width. */
+internal open class PopupFlowPanel(hgap: Int, vgap: Int = 0) :
+    JPanel(WrapLayout(FlowLayout.LEADING, JBUI.scale(hgap), JBUI.scale(vgap))) {
+    protected val availableWidth = JBUI.scale(POPUP_WIDTH) - 2 * JBUI.scale(POPUP_SIDE_INSET)
+
+    init {
+        isOpaque = false
+        setSize(availableWidth, 0)
     }
 }
 
@@ -225,7 +217,7 @@ internal fun createWarningLabel(text: String): TruncatingPopupLabel {
     }
 }
 
-internal fun createMutedLabel(text: String): JBLabel {
+internal fun createMutedLabel(text: String): TruncatingPopupLabel {
     return TruncatingPopupLabel(text).apply { foreground = JBColor.GRAY }
 }
 

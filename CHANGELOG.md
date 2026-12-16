@@ -6,6 +6,7 @@
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
 - Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
 - The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
+- Codex, Claude and SuperGrok show the selected account when confirming a limit reset.
 - Device logins now show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Credential check results have room to wrap below the fields.
 - Document, vision and completion model pickers show **Off** instead of a dash. Document and vision tests sit beside their model across providers, with help below the full row.
 - Copy the running MCP server URL directly from **MCP URL Sync**. Incomplete targets stay visible and Apply takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.

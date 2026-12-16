@@ -1,10 +1,5 @@
 package de.moritzf.quota.idea.ui.popup
 
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.ui.MessageDialogBuilder
-import com.intellij.openapi.ui.Messages
-import com.intellij.ui.components.ActionLink
 import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaUsageService
@@ -12,14 +7,7 @@ import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.clampPercent
 import de.moritzf.quota.supergrok.SuperGrokQuota
-import de.moritzf.quota.supergrok.SuperGrokResetToken
 import de.moritzf.quota.supergrok.SuperGrokUsageWindow
-import java.awt.Component
-import java.awt.Cursor
-import java.awt.FlowLayout
-import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
 import kotlin.math.roundToInt
 
 internal class SuperGrokPopupSection :
@@ -31,11 +19,7 @@ internal class SuperGrokPopupSection :
     private val creditsBlock = WindowBlockPanel(3)
     private val extraBlock = WindowBlockPanel(5)
     private val balanceLabel = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }
-    private val resetTokensPanel =
-        JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(3), 0)).apply {
-            isOpaque = false
-            border = JBUI.Borders.emptyTop(5)
-        }
+    private val resetTokensPanel = ResetActionPanel(this)
 
     init {
         add(creditsBlock)
@@ -78,73 +62,13 @@ internal class SuperGrokPopupSection :
             )
         balanceLabel.isVisible = balance.isNotEmpty()
         balanceLabel.text = balance.joinToString(" • ")
-        updateResetTokens(quota.resetTokens)
-    }
-
-    private fun updateResetTokens(resetTokens: List<SuperGrokResetToken>) {
-        resetTokensPanel.removeAll()
-        if (resetTokens.isEmpty()) {
-            resetTokensPanel.isVisible = false
-            return
-        }
-        resetTokensPanel.add(JLabel("Resets available: ${resetTokens.size}"))
-        resetTokensPanel.add(
-            ActionLink("Use reset…") { event ->
-                    runOutsidePopup(event.source as JComponent) { parent ->
-                        confirmAndReset(parent, resetTokens.first().tokenId)
-                    }
-                }
-                .apply {
-                    icon = AllIcons.Actions.Restart
-                    toolTipText =
-                        resetTokenTooltip(
-                            "Use one SuperGrok weekly reset",
-                            resetTokens.map { it.expiresAt },
-                        )
-                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                },
-        )
-        resetTokensPanel.isVisible = true
-    }
-
-    private fun confirmAndReset(parent: Component, tokenId: String) {
-        val confirmed =
-            MessageDialogBuilder.yesNo(
-                    "Reset SuperGrok Limits",
-                    "Use one available SuperGrok weekly reset now?",
-                )
-                .yesText(message("quota.reset.title"))
-                .noText("Cancel")
-                .icon(AllIcons.Actions.Restart)
-                .ask(parent)
-        if (!confirmed) {
-            return
-        }
-        resetTokensPanel.components.filterIsInstance<ActionLink>().forEach { it.isEnabled = false }
-        ApplicationManager.getApplication().executeOnPooledThread {
-            runCatching {
-                val resolvedAccountId =
-                    accountId
-                        ?: runCatching {
-                            de.moritzf.quota.idea.settings.QuotaSettingsState.getInstance()
-                                .defaultAccount(
-                                    de.moritzf.quota.idea.common.QuotaProviderType.SUPERGROK,
-                                )
-                                ?.id
-                        }
-                            .getOrNull()
-                        ?: return@runCatching
-                QuotaUsageService.getInstance().consumeSuperGrokReset(tokenId, resolvedAccountId)
-            }
-                .onFailure { exception ->
-                    ApplicationManager.getApplication().invokeLater {
-                        Messages.showErrorDialog(
-                            parent,
-                            exception.message ?: "Reset request failed",
-                            "Reset SuperGrok Limits",
-                        )
-                    }
-                }
+        val tokenId = quota.resetTokens.firstOrNull()?.tokenId
+        resetTokensPanel.showTokens(
+            quota.resetTokens.size,
+            message("quota.reset.supergrok"),
+            quota.resetTokens.map { it.expiresAt },
+        ) { id ->
+            QuotaUsageService.getInstance().consumeSuperGrokReset(tokenId, id)
         }
     }
 

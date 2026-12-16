@@ -1,11 +1,5 @@
 package de.moritzf.quota.idea.ui.popup
 
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.ui.MessageDialogBuilder
-import com.intellij.openapi.ui.Messages
-import com.intellij.ui.components.ActionLink
-import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.QuotaUiUtil
@@ -14,19 +8,12 @@ import de.moritzf.quota.idea.ui.indicator.clampPercent
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.OpenAiCredits
 import de.moritzf.quota.openai.OpenAiSpendControl
-import de.moritzf.quota.openai.RateLimitResetCredit
 import de.moritzf.quota.openai.UsageWindow
 import de.moritzf.quota.openai.formatApproxMessages
 import de.moritzf.quota.openai.hasDetail
 import de.moritzf.quota.openai.hasSpendControlDetail
 import de.moritzf.quota.openai.isAssignedCreditsQuota
-import java.awt.Component
-import java.awt.Cursor
-import java.awt.FlowLayout
 import java.util.Locale
-import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
 import kotlin.math.roundToInt
 
 internal class OpenAiPopupSection :
@@ -38,11 +25,7 @@ internal class OpenAiPopupSection :
     private val primaryBlock = WindowBlockPanel(3)
     private val secondaryBlock = WindowBlockPanel(5)
     private val creditsBlock = WindowBlockPanel(5)
-    private val resetCreditsPanel =
-        JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(3), 0)).apply {
-            isOpaque = false
-            border = JBUI.Borders.emptyTop(5)
-        }
+    private val resetCreditsPanel = ResetActionPanel(this)
     private val extraLimitBlocks = mutableListOf<WindowBlockPanel>()
     private val reviewSeparator = createSeparatedBlock()
     private val reviewTitle =
@@ -97,7 +80,14 @@ internal class OpenAiPopupSection :
         } else {
             creditsBlock.clear()
         }
-        updateResetCredits(quota.resetCreditsAvailableCount, quota.resetCredits)
+        val creditId = quota.resetCredits.firstOrNull()?.creditId
+        resetCreditsPanel.showTokens(
+            quota.resetCreditsAvailableCount,
+            message("quota.reset.codex"),
+            quota.resetCredits.map { it.expiresAt },
+        ) { id ->
+            QuotaUsageService.getInstance().consumeOpenAiResetCredit(creditId, id)
+        }
         ensureExtraLimitBlockCount(quota.extraRateLimits.size)
         extraLimitBlocks.forEachIndexed { index, block ->
             quota.extraRateLimits.getOrNull(index)?.let { extra ->
@@ -160,77 +150,6 @@ internal class OpenAiPopupSection :
     private fun WindowBlockPanel.updateSpendControlOnly(spendControl: OpenAiSpendControl) {
         val (info, percent) = describeSpendControl(spendControl)
         update("Credit limit", info, percent)
-    }
-
-    private fun updateResetCredits(availableCount: Int, resetCredits: List<RateLimitResetCredit>) {
-        resetCreditsPanel.removeAll()
-        if (availableCount <= 0) {
-            resetCreditsPanel.isVisible = false
-            return
-        }
-
-        resetCreditsPanel.add(JLabel("Resets available: $availableCount"))
-        resetCreditsPanel.add(
-            ActionLink("Use reset…") { event ->
-                    runOutsidePopup(event.source as JComponent) { parent ->
-                        confirmAndReset(parent, resetCredits.firstOrNull()?.creditId)
-                    }
-                }
-                .apply {
-                    icon = AllIcons.Actions.Restart
-                    toolTipText =
-                        resetTokenTooltip(
-                            "Use one Codex usage limit reset",
-                            resetCredits.map { it.expiresAt },
-                            availableCount,
-                        )
-                    cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                },
-        )
-        resetCreditsPanel.isVisible = true
-    }
-
-    private fun confirmAndReset(parent: Component, creditId: String?) {
-        val confirmed =
-            MessageDialogBuilder.yesNo(
-                    "Reset Codex Limits",
-                    "Use one available Codex usage limit reset now?",
-                )
-                .yesText(message("quota.reset.title"))
-                .noText("Cancel")
-                .icon(AllIcons.Actions.Restart)
-                .ask(parent)
-        if (!confirmed) {
-            return
-        }
-
-        resetCreditsPanel.components.filterIsInstance<ActionLink>().forEach { it.isEnabled = false }
-        ApplicationManager.getApplication().executeOnPooledThread {
-            runCatching {
-                val resolvedAccountId =
-                    accountId
-                        ?: runCatching {
-                            de.moritzf.quota.idea.settings.QuotaSettingsState.getInstance()
-                                .defaultAccount(
-                                    de.moritzf.quota.idea.common.QuotaProviderType.OPEN_AI,
-                                )
-                                ?.id
-                        }
-                            .getOrNull()
-                        ?: return@runCatching
-                QuotaUsageService.getInstance()
-                    .consumeOpenAiResetCredit(creditId, resolvedAccountId)
-            }
-                .onFailure { exception ->
-                    ApplicationManager.getApplication().invokeLater {
-                        Messages.showErrorDialog(
-                            parent,
-                            exception.message ?: "Reset request failed",
-                            "Reset Codex Limits",
-                        )
-                    }
-                }
-        }
     }
 
     private fun describeAssignedCredits(

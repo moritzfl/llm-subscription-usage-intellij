@@ -86,7 +86,7 @@ private fun kindName(choice: ClaudeResetChoice.Grant): String =
     )
 
 private fun expiry(grants: List<ClaudeResetGrant>): String {
-    val unknown = message("quota.claude.reset.summary.expiryUnknown")
+    val unknown = message("quota.reset.expiryUnknown")
     if (grants.size == 1) return QuotaUiUtil.formatExpiry(grants.single().endsAt) ?: unknown
     val earliest = grants.mapNotNull { it.endsAt }.minOrNull() ?: return unknown
     val remaining =
@@ -221,14 +221,14 @@ internal class ClaudeResetSelectionPanel(
     }
 }
 
-internal class ClaudeResetDialog(parent: Component, resets: ClaudeResets) :
+internal class ClaudeResetDialog(parent: Component, resets: ClaudeResets, dialogTitle: String) :
     DialogWrapper(parent, true) {
     private val selection = ClaudeResetSelectionPanel(resets) { isOKActionEnabled = true }
     val selectedChoice: ClaudeResetChoice?
         get() = selection.selectedChoice
 
     init {
-        title = message("quota.claude.reset.dialog.title")
+        title = dialogTitle
         setOKButtonText(message("quota.reset.title"))
         init()
         isOKActionEnabled = false

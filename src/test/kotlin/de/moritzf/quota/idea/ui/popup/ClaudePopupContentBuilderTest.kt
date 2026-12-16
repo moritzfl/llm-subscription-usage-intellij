@@ -358,7 +358,7 @@ class ClaudePopupContentBuilderTest {
         visible(root).filterIsInstance<ActionLink>()
 
     private fun labels(root: Container): List<String> =
-        visible(root).filter { it is JLabel && it !is ActionLink }.map { (it as JLabel).text }
+        visible(root).filterIsInstance<JLabel>().map { it.text }
 
     private fun visible(root: Container): List<java.awt.Component> =
         root.components

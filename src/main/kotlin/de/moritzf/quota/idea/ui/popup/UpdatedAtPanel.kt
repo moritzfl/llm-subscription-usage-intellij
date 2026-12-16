@@ -1,7 +1,6 @@
 package de.moritzf.quota.idea.ui.popup
 
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.WrapLayout
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize
 import java.awt.Dimension
@@ -22,16 +21,8 @@ internal fun groupUpdatedAtItems(items: List<UpdatedAtItem>): List<UpdatedAtItem
         }
 
 /** Wrap whole timestamp groups. Repeat the time when one group alone would exceed the popup. */
-internal class UpdatedAtPanel :
-    JPanel(WrapLayout(FlowLayout.LEADING, JBUI.scale(4), JBUI.scale(1))) {
+internal class UpdatedAtPanel : PopupFlowPanel(4, 1) {
     private val gap = JBUI.scale(3)
-    private val availableWidth = JBUI.scale(POPUP_WIDTH - 2 * POPUP_SIDE_INSET)
-
-    init {
-        isOpaque = false
-        // The popup asks for its height before the first layout pass.
-        setSize(availableWidth, 0)
-    }
 
     fun updateItems(items: List<UpdatedAtItem>) {
         removeAll()

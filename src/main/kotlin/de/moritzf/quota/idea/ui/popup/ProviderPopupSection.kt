@@ -15,6 +15,9 @@ internal abstract class ProviderPopupSection<Q : ProviderQuota>(
 ) : JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)) {
     var accountId: String? = null
     var accountTitle: String? = null
+    val accountLabel: String
+        get() = sectionTitle(providerName)
+
     private val title = createSectionTitleLabel(providerName, icon)
     private val warning = createWarningLabel("").apply { border = JBUI.Borders.emptyTop(2) }
     private val placeholder = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }

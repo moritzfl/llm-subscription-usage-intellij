@@ -75,7 +75,7 @@ class OpenAiPopupContentBuilderTest {
 
         val components = section.components.toList()
         val lastExtraIndex = components.indexOfLast { it.containsLabel("Extra Model 5 Hourly") }
-        val resetIndex = components.indexOfFirst { it.containsLabel("Resets available: 1") }
+        val resetIndex = components.indexOfFirst { it.containsLabel("Resets: 1") }
         assertTrue(lastExtraIndex >= 0)
         assertTrue(resetIndex > lastExtraIndex)
     }

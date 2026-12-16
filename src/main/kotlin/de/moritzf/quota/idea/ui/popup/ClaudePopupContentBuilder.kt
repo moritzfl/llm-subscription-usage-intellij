@@ -1,29 +1,17 @@
 package de.moritzf.quota.idea.ui.popup
 
-import com.intellij.icons.AllIcons
-import com.intellij.openapi.application.ApplicationManager
-import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.VerticalFlowLayout
-import com.intellij.ui.components.ActionLink
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.UIUtil
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.claude.ClaudeResetChoice
 import de.moritzf.quota.claude.ClaudeResetOutcome
 import de.moritzf.quota.claude.ClaudeResets
 import de.moritzf.quota.claude.ClaudeUsageWindow
 import de.moritzf.quota.idea.common.QuotaBundle.message
-import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
-import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.clampPercent
-import java.awt.Component
-import java.awt.Cursor
-import java.awt.FlowLayout
-import javax.swing.JComponent
-import javax.swing.JLabel
 import javax.swing.JPanel
 import kotlin.math.roundToInt
 
@@ -44,11 +32,7 @@ internal class ClaudePopupSection :
     private val extraBlock = WindowBlockPanel(5)
     private val extraOffLabel = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }
     private val balanceLabel = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }
-    private val resetsPanel =
-        JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(3), 0)).apply {
-            isOpaque = false
-            border = JBUI.Borders.emptyTop(5)
-        }
+    private val resetsPanel = ResetActionPanel(this)
 
     init {
         add(fiveHourBlock)
@@ -132,87 +116,27 @@ internal class ClaudePopupSection :
     }
 
     private fun updateResets(resets: ClaudeResets?) {
-        resetsPanel.removeAll()
         val count = resets?.availableCount() ?: 0
-        if (resets == null || count <= 0) {
-            resetsPanel.isVisible = false
-            return
-        }
-        val tooltip = claudeResetsTooltip(resets)
-        val choices = resets.choices()
-        val usable = choices.sumOf { choice ->
-            when (choice) {
-                is ClaudeResetChoice.Session -> 1
-                is ClaudeResetChoice.Grant -> choice.resetsLeft
-            }
-        }
-        val label =
-            if (usable in 1 until count)
-                message("quota.claude.reset.availablePartial", count, usable)
-            else message("quota.claude.reset.available", count)
-        resetsPanel.add(JLabel(label).apply { toolTipText = tooltip })
-        if (choices.isEmpty()) {
-            resetsPanel.add(
-                JLabel(message("quota.claude.reset.atLimitOnly")).apply {
-                    foreground = UIUtil.getContextHelpForeground()
-                    toolTipText = tooltip
-                },
-            )
-        } else {
-            resetsPanel.add(
-                ActionLink(message("quota.claude.reset.use")) { event ->
-                        runOutsidePopup(event.source as JComponent) { parent ->
-                            chooseAndReset(parent, resets)
-                        }
-                    }
-                    .apply {
-                        icon = AllIcons.Actions.Restart
-                        toolTipText = tooltip
-                        cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                    },
-            )
-        }
-        resetsPanel.isVisible = true
-    }
-
-    private fun chooseAndReset(parent: Component, resets: ClaudeResets) {
-        val title = message("quota.claude.reset.dialog.title")
-        val dialog = ClaudeResetDialog(parent, resets)
-        if (!dialog.showAndGet()) return
-        val choice = dialog.selectedChoice ?: return
-
-        val links = resetsPanel.components.filterIsInstance<ActionLink>()
-        links.forEach { it.isEnabled = false }
-        ApplicationManager.getApplication().executeOnPooledThread {
-            runCatching {
-                val resolvedAccountId =
-                    accountId
-                        ?: runCatching {
-                            QuotaSettingsState.getInstance()
-                                .defaultAccount(QuotaProviderType.CLAUDE)
-                                ?.id
-                        }
-                            .getOrNull()
-                        ?: return@runCatching null
-                QuotaUsageService.getInstance().redeemClaudeReset(choice, resolvedAccountId)
-            }
-                .onSuccess { outcome ->
-                    if (outcome == null || outcome.succeeded) return@onSuccess
-                    ApplicationManager.getApplication().invokeLater {
-                        links.forEach { it.isEnabled = true }
-                        Messages.showInfoMessage(parent, resultMessage(outcome.result), title)
-                    }
+        if (resets == null || count <= 0) return resetsPanel.clear()
+        val usable =
+            resets.choices().sumOf { choice ->
+                when (choice) {
+                    is ClaudeResetChoice.Session -> 1
+                    is ClaudeResetChoice.Grant -> choice.resetsLeft
                 }
-                .onFailure { exception ->
-                    ApplicationManager.getApplication().invokeLater {
-                        links.forEach { it.isEnabled = true }
-                        Messages.showErrorDialog(
-                            parent,
-                            exception.message ?: message("quota.claude.reset.failed"),
-                            title,
-                        )
-                    }
+            }
+        resetsPanel.showResets(count, usable, claudeResetsTooltip(resets)) { parent, title, id ->
+            val dialog = ClaudeResetDialog(parent, resets, title)
+            if (!dialog.showAndGet()) return@showResets
+            val choice = dialog.selectedChoice ?: return@showResets
+            requestReset(parent, title) {
+                val outcome = QuotaUsageService.getInstance().redeemClaudeReset(choice, id)
+                when {
+                    outcome == null -> message("quota.reset.unavailable")
+                    outcome.succeeded -> null
+                    else -> resultMessage(outcome.result)
                 }
+            }
         }
     }
 
