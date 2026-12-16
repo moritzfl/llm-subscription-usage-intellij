@@ -30,7 +30,6 @@ import de.moritzf.quota.idea.common.rethrowIfCancellation
 import de.moritzf.quota.idea.mcp.McpServerStatusState
 import de.moritzf.quota.idea.mcp.McpServerSyncTarget
 import de.moritzf.quota.idea.mcp.McpServerUrlResolver
-import de.moritzf.quota.idea.openai.OpenAiProxyService
 import de.moritzf.quota.idea.ui.settings.AccountDetailsSplitter
 import de.moritzf.quota.idea.ui.settings.AccountHeader
 import de.moritzf.quota.idea.ui.settings.AccountListPanel
@@ -100,10 +99,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         copyMcpUrl =
             CopyButton(message("settings.mcp.copy"), message("settings.login.copyUrl")) {
                 updateMcpServerStatus()
-            }
-        proxySettingsPanel =
-            SubscriptionProxySettingsPanel(testSettingsProvider = ::captureProxyTestSettings) {
-                panel ?: rootComponent
             }
 
         serviceCardLayout = CardLayout()
@@ -363,24 +358,29 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     }
 
     private fun buildSettingsPanel(): DialogPanel {
+        val tabs = JTabbedPane().apply { isOpaque = false }
+        val accountsTab = buildAccountsTab()
+        proxySettingsPanel =
+            SubscriptionProxySettingsPanel(
+                testSettingsProvider = ::captureProxyTestSettings,
+                openAccounts = { tabs.selectedComponent = accountsTab },
+                modalityComponentProvider = { panel ?: rootComponent },
+            )
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)
         val indicatorTab = verticalScrollPane(indicator!!.component)
         val mcpTab = verticalScrollPane(buildMcpSyncTab())
-        val tabs =
-            JTabbedPane().apply {
-                isOpaque = false
-                addTab(message("settings.accounts"), buildAccountsTab())
-                addTab(message("settings.indicator"), indicatorTab)
-                addTab(message("settings.mcp.tab"), mcpTab)
-                addTab(message("settings.proxy.tab"), proxyTab)
-                addChangeListener {
-                    if (selectedComponent === proxyTab)
-                        proxySettingsPanel?.refreshDraftConnections()
-                    if (selectedComponent === indicatorTab)
-                        indicator?.updateAccounts(accountListPanel?.accounts().orEmpty())
-                    if (selectedComponent === mcpTab) updateMcpServerStatus()
-                }
+        tabs.apply {
+            addTab(message("settings.accounts"), accountsTab)
+            addTab(message("settings.indicator"), indicatorTab)
+            addTab(message("settings.mcp.tab"), mcpTab)
+            addTab(message("settings.proxy.tab"), proxyTab)
+            addChangeListener {
+                if (selectedComponent === proxyTab) proxySettingsPanel?.refreshDraftConnections()
+                if (selectedComponent === indicatorTab)
+                    indicator?.updateAccounts(accountListPanel?.accounts().orEmpty())
+                if (selectedComponent === mcpTab) updateMcpServerStatus()
             }
+        }
         providerPanelsByType.forEach { (type, panel) ->
             if (ProviderCatalog.get(type).capabilities.subscriptionProxy) {
                 panel.showProxySettingsLink { tabs.selectedComponent = proxyTab }
@@ -416,11 +416,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 val keptIds = draft.accounts.map { it.id }.toSet()
                 draft.syncIntellijMcpServerUrl = mcpSyncCheckBox?.isSelected == true
                 draft.mcpServerSyncTargets = normalizedMcpTargets.toMutableList()
-                draft.openAiProxyEnabled = proxyPanel.proxyEnabledCheckBox.isSelected
-                draft.openAiProxyPort = OpenAiProxyService.sanitizePort(proxyPanel.proxyPort())
-                draft.openAiProxyLogRequests = proxyPanel.proxyLogRequestsCheckBox.isSelected
-                proxyPanel.applyProviderSelections(draft)
-                proxyPanel.applyCompletionsSettings(draft)
+                proxyPanel.applyTo(draft)
                 val settingsDraft = QuotaSettingsDraft.from(draft)
                 try {
                     // Check everything before the first Password Safe write.
@@ -484,13 +480,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                     mcpSyncCheckBox?.isSelected != state.syncIntellijMcpServerUrl ||
                     mcpSyncTargetsPanel?.currentTargets() !=
                         normalizeTargets(state.mcpServerSyncTargets) ||
-                    proxySettingsPanel?.proxyEnabledCheckBox?.isSelected !=
-                        state.openAiProxyEnabled ||
-                    proxySettingsPanel?.isProxyPortModified() == true ||
-                    proxySettingsPanel?.isProxyApiKeyModified() == true ||
-                    proxySettingsPanel?.isProxyLogRequestsModified() == true ||
-                    proxySettingsPanel?.isProviderSelectionModified() == true ||
-                    proxySettingsPanel?.isCompletionsModified() == true
+                    proxySettingsPanel?.isModified(state) == true
             }
         }
             .apply {

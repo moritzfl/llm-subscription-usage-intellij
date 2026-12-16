@@ -6,6 +6,7 @@
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
 - Device logins now show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Credential check results have room to wrap below the fields.
 - Copy the running MCP server URL directly from **MCP URL Sync**. Incomplete targets stay visible and Apply takes you to the field that needs fixing. Plain text targets indicate that sync replaces the whole file.
+- The **Proxy** tab shows and copies the URL for the port you entered, lists configured providers, and reveals completion options when you select a model. Invalid ports and completion limits are flagged instead of being silently replaced.
 
 ## [1.31.1] - 2026-12-15
 

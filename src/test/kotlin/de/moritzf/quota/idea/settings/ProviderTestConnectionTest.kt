@@ -1,38 +1,101 @@
 package de.moritzf.quota.idea.settings
 
 import com.intellij.mock.MockApplication
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.ExperimentalUI
 import com.intellij.ui.components.JBPasswordField
 import de.moritzf.quota.idea.common.AzureQuotaProvider
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.VisionProvider
+import de.moritzf.quota.idea.openai.OpenAiProxyApiKeyStore
+import de.moritzf.quota.idea.openai.OpenAiProxyService
+import de.moritzf.quota.idea.ui.writeUiSnapshot
 import java.awt.Container
 import java.nio.file.Path
+import javax.swing.JButton
+import javax.swing.JCheckBox
+import javax.swing.JComboBox
+import javax.swing.JPanel
+import javax.swing.JTabbedPane
+import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 class ProviderTestConnectionTest {
-    @Test
-    fun completionDraftSelectionSurvivesModelRefreshAndWorksWhileProxyIsOff() = onEdt {
+    private fun registerProxy(): OpenAiProxyService {
         val app =
             com.intellij.openapi.application.ApplicationManager.getApplication() as MockApplication
-        val settings = QuotaSettingsState.getInstance()
-        val keyStore = de.moritzf.quota.idea.openai.OpenAiProxyApiKeyStore()
+        val keyStore = OpenAiProxyApiKeyStore()
         val proxy =
-            de.moritzf.quota.idea.openai.OpenAiProxyService(
+            OpenAiProxyService(
                 apiKeyStore = keyStore,
                 executor = java.util.concurrent.Executor { error("Must not start proxy") },
             )
-        app.registerService(de.moritzf.quota.idea.openai.OpenAiProxyService::class.java, proxy)
+        app.registerService(OpenAiProxyService::class.java, proxy)
+        return proxy
+    }
+
+    @Test
+    fun portPreviewAndApplyUseTheDraftEvenBeforeTheServerRestarts() = onEdt {
+        val proxy = registerProxy()
+        val settings = QuotaSettingsState.getInstance()
+        settings.openAiProxyEnabled = true
+        val panel = SubscriptionProxySettingsPanel()
+        val tabs =
+            JTabbedPane().apply {
+                addTab("Accounts", JPanel())
+                addTab("Proxy", verticalScrollPane(panel))
+            }
+        panel.proxyEnabledCheckBox.isSelected = true
+        val port =
+            panel.descendants().filterIsInstance<ProxyNumberField>().single {
+                it.label == message("settings.proxy.port")
+            }
+        val copy =
+            panel.descendants().filterIsInstance<CopyButton>().single {
+                it.accessibleContext.accessibleName == message("settings.proxy.url.copy")
+            }
+        val url =
+            panel.descendants().filterIsInstance<JTextField>().single {
+                it.text == OpenAiProxyService.localBaseUrl(settings.openAiProxyPort)
+            }
+        for (invalid in listOf("", "0", "65536", "1.5")) {
+            port.text = invalid
+            assertNull(panel.draftBaseUrl())
+            assertTrue(url.text.isBlank())
+            assertFalse(copy.isEnabled)
+            assertTrue(panel.isModified(settings))
+            assertFailsWith<ConfigurationException> { panel.applyTo(settings.state) }
+            assertEquals(1, tabs.selectedIndex)
+        }
+        port.text = "45678"
+        assertTrue(copy.isEnabled)
+        assertEquals("http://127.0.0.1:45678", panel.draftBaseUrl())
+        assertEquals(panel.draftBaseUrl(), url.text)
+        val draft = settings.state
+        panel.applyTo(draft)
+        assertEquals(45678, draft.openAiProxyPort)
+        assertEquals(OpenAiProxyService.DEFAULT_PORT, settings.openAiProxyPort)
+        proxy.dispose()
+    }
+
+    @Test
+    fun completionDraftSelectionSurvivesModelRefreshAndWorksWhileProxyIsOff() = onEdt {
+        val proxy = registerProxy()
+        val settings = QuotaSettingsState.getInstance()
+        settings.addAccount(QuotaProviderType.OPENAI_COMPATIBLE)
+        settings.addAccount(QuotaProviderType.GITHUB)
         val panel =
             SubscriptionProxySettingsPanel(
                 testSettingsProvider = { ProxyTestSettings(settings.state) },
@@ -48,28 +111,66 @@ class ProviderTestConnectionTest {
                     setOf(de.moritzf.proxy.subscription.SubscriptionProxyRoute.CHAT_COMPLETIONS),
                 ),
             )
-        val combo = descendants(panel).filterIsInstance<javax.swing.JComboBox<*>>().single()
-        panel.refreshCompletionsModelCombo(models)
-        combo.selectedItem = "draft-model"
-        assertTrue(
-            descendants(panel)
-                .filterIsInstance<javax.swing.JButton>()
-                .single { it.text == "Test AI Completion" }
-                .isEnabled,
+        val combo = panel.descendants().filterIsInstance<JComboBox<*>>().single()
+        panel.refreshAfterApply()
+        val providers =
+            QuotaSettingsState.SUBSCRIPTION_PROXY_SUPPORTED_PROVIDERS.map { it.displayName }
+        val offered =
+            panel.descendants().filterIsInstance<JCheckBox>().filter {
+                it.isVisible && it.text in providers
+            }
+        assertEquals(
+            setOf(
+                QuotaProviderType.GITHUB.displayName,
+                QuotaProviderType.OPENAI_COMPATIBLE.displayName,
+            ),
+            offered.map { it.text }.toSet(),
         )
+        panel.refreshCompletionsModelCombo(models)
+        assertFalse(panel.isModified(settings), "No model selected in a fresh installation")
+        combo.selectedItem = "draft-model"
+        val testButton =
+            panel.descendants().filterIsInstance<JButton>().single {
+                it.text == message("modelTest.completion.title")
+            }
+        assertTrue(testButton.isEnabled)
+        val timeout =
+            panel.descendants().filterIsInstance<ProxyNumberField>().single {
+                it.label == message("settings.proxy.fim.timeout")
+            }
+        timeout.text = "29"
+        assertFalse(testButton.isEnabled)
+        val scroll = verticalScrollPane(panel)
+        scroll.setSize(520, 2000)
+        layoutHeadless(scroll)
+        assertFalse(scroll.horizontalScrollBar.isVisible)
+        assertTrue(timeout.isVisible && timeout.height > 0)
+        val keyButtons = panel.descendants().filterIsInstance<JButton>()
+        val copyKey = keyButtons.single {
+            it.accessibleContext.accessibleName == message("settings.proxy.key.copy")
+        }
+        val generateKey = keyButtons.single { it.text == message("settings.proxy.key.generate") }
+        assertTrue(
+            copyKey.x + copyKey.width <= generateKey.x,
+            "Copy and Generate overlap: ${copyKey.bounds}, ${generateKey.bounds}",
+        )
+        panel.setSize(520, panel.preferredSize.height)
+        layoutHeadless(panel)
+        panel.writeUiSnapshot("proxy-settings")
+        assertFailsWith<ConfigurationException> { panel.applyTo(settings.state) }
+        timeout.text = "15"
+        assertTrue(testButton.isEnabled)
+        assertEquals(15, panel.captureTestSettings().settings.proxyCompletionsTimeoutSeconds)
         assertFalse(panel.proxyEnabledCheckBox.isSelected)
         assertEquals("draft-model", panel.captureTestSettings().settings.proxyCompletionsModelId)
+        timeout.text = ""
         combo.selectedItem = "-"
         panel.refreshCompletionsModelCombo(models)
         assertEquals("-", combo.selectedItem)
         assertFalse(panel.captureTestSettings().settings.proxyCompletionsEnabled)
+        assertFalse(panel.isModified(settings))
         proxy.dispose()
     }
-
-    private fun descendants(component: Container): List<java.awt.Component> =
-        component.components.flatMap {
-            listOf(it) + if (it is Container) descendants(it) else emptyList()
-        }
 
     @Test
     fun providerMediaTestsCaptureUnsavedKeysAndNeverFallBackWhenDraftKeyIsCleared() = onEdt {

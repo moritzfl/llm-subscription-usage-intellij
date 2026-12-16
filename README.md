@@ -163,7 +163,7 @@ The client must be able to reach IntelliJ on the same host when the endpoint use
 The proxy serves your subscriptions and API-key connections as a local OpenAI- and LiteLLM-compatible API. Subscriptions do not offer such an API on their own, so this lets any client or app that takes a base URL and API key use them: JetBrains AI Chat and Junie (where it is tested), other tools, or an app you are developing against an AI API.
 
 1. Open the **Proxy** tab in the plugin settings, check **Enable local subscription proxy**, choose providers, and apply.
-2. Use **Copy Base URL** and **Copy API Key** to configure your client. Use the URL **without `/v1`**.
+2. Click **Copy** beside **Base URL** and **API key** to configure your client. The URL reflects the port you entered. Apply port changes before connecting and use the URL **without `/v1`**.
 3. For supported agents in JetBrains Air, click **Open Air Accounts** and choose **More Providers → OpenAI**. Paste the proxy URL and key, test the connection, then select that account in the agent session. For Junie CLI, use a LiteLLM provider.
 
 The proxy serves `/v1/chat/completions`, `/v1/responses` where supported, `/v1/completions` for FIM, `/v1/models`, and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
