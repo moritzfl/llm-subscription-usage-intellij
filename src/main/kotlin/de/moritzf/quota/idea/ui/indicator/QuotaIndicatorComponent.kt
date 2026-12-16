@@ -117,7 +117,10 @@ internal class QuotaIndicatorComponent(
             }
 
             QuotaDisplayMode.CAKE_DIAGRAM -> {
-                statusIconLabel.icon = scaledCakeIcon(statusIconLabel)
+                val percent =
+                    ProviderUiRegistry.forType(data.type)
+                        .cakePercent(data.quota, data.error, data.accountId)
+                statusIconLabel.icon = scaledCakeIcon(percent, statusIconLabel)
                 showContent(statusIconLabel)
             }
 
@@ -152,53 +155,6 @@ internal class QuotaIndicatorComponent(
             horizontalAlignment = SwingConstants.CENTER
             verticalAlignment = SwingConstants.CENTER
         }
-    }
-
-    private fun cakeIcon(): Icon {
-        val percent =
-            ProviderUiRegistry.forType(data.type)
-                .cakePercent(data.quota, data.error, data.accountId)
-        if (percent < 0) {
-            return QuotaIcons.CAKE_UNKNOWN
-        }
-        return cakeIconForPercent(percent)
-    }
-
-    private fun cakeIconForPercent(percent: Int): Icon {
-        if (percent >= 100) {
-            return QuotaIcons.CAKE_100
-        }
-        if (percent <= 0) {
-            return QuotaIcons.CAKE_0
-        }
-
-        val bucket = minOf(95, ((percent + 4) / 5) * 5)
-        return when (bucket) {
-            5 -> QuotaIcons.CAKE_5
-            10 -> QuotaIcons.CAKE_10
-            15 -> QuotaIcons.CAKE_15
-            20 -> QuotaIcons.CAKE_20
-            25 -> QuotaIcons.CAKE_25
-            30 -> QuotaIcons.CAKE_30
-            35 -> QuotaIcons.CAKE_35
-            40 -> QuotaIcons.CAKE_40
-            45 -> QuotaIcons.CAKE_45
-            50 -> QuotaIcons.CAKE_50
-            55 -> QuotaIcons.CAKE_55
-            60 -> QuotaIcons.CAKE_60
-            65 -> QuotaIcons.CAKE_65
-            70 -> QuotaIcons.CAKE_70
-            75 -> QuotaIcons.CAKE_75
-            80 -> QuotaIcons.CAKE_80
-            85 -> QuotaIcons.CAKE_85
-            90 -> QuotaIcons.CAKE_90
-            95 -> QuotaIcons.CAKE_95
-            else -> QuotaIcons.CAKE_UNKNOWN
-        }
-    }
-
-    private fun scaledCakeIcon(component: JComponent): Icon {
-        return scaleIconToQuotaStatusSize(cakeIcon(), component)
     }
 }
 
@@ -729,6 +685,9 @@ internal fun limitingWindow(
         .maxByOrNull { it.resetsAt?.toEpochMilliseconds() ?: Long.MIN_VALUE }
         ?: windows.maxByOrNull { it.resetsAt?.toEpochMilliseconds() ?: Long.MIN_VALUE }
 }
+
+internal fun scaledCakeIcon(percent: Int, component: JComponent): Icon =
+    scaleIconToQuotaStatusSize(QuotaIcons.cake(percent), component)
 
 internal fun scaleIconToQuotaStatusSize(icon: Icon, component: JComponent): Icon {
     val statusIcon = QuotaIcons.STATUS

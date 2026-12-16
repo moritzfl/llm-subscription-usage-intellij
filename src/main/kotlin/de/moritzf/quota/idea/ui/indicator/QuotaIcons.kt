@@ -57,6 +57,34 @@ object QuotaIcons {
     @JvmField
     val CAKE_UNKNOWN: Icon =
         IconLoader.getIcon("/icons/clock_loader_unknown.svg", QuotaIcons::class.java)
+
+    /** Round up to the next five percent, reserving the full circle for an exhausted quota. */
+    internal fun cake(percent: Int): Icon =
+        when {
+            percent < 0 -> CAKE_UNKNOWN
+            percent == 0 -> CAKE_0
+            percent <= 5 -> CAKE_5
+            percent <= 10 -> CAKE_10
+            percent <= 15 -> CAKE_15
+            percent <= 20 -> CAKE_20
+            percent <= 25 -> CAKE_25
+            percent <= 30 -> CAKE_30
+            percent <= 35 -> CAKE_35
+            percent <= 40 -> CAKE_40
+            percent <= 45 -> CAKE_45
+            percent <= 50 -> CAKE_50
+            percent <= 55 -> CAKE_55
+            percent <= 60 -> CAKE_60
+            percent <= 65 -> CAKE_65
+            percent <= 70 -> CAKE_70
+            percent <= 75 -> CAKE_75
+            percent <= 80 -> CAKE_80
+            percent <= 85 -> CAKE_85
+            percent <= 90 -> CAKE_90
+            percent < 100 -> CAKE_95
+            else -> CAKE_100
+        }
+
     @JvmField val CLAUDE: Icon = IconLoader.getIcon("/icons/claude.svg", QuotaIcons::class.java)
     @JvmField val CURSOR: Icon = IconLoader.getIcon("/icons/cursor.svg", QuotaIcons::class.java)
     @JvmField val OPENAI: Icon = IconLoader.getIcon("/icons/openai.svg", QuotaIcons::class.java)

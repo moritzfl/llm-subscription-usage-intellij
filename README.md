@@ -73,9 +73,11 @@ Use **Indicator** to change what you see in the IDE. **MCP URL Sync** keeps clie
 
 ## Quota tracking
 
-Hover over the status bar widget for a summary. Click it or press **Enter** or **Space** when focused to see usage windows, reset times, and refresh timestamps. Use the **Indicator** tab to preview the display, choose a quota source, or move it to the main toolbar.
+Hover over the indicator for a summary. Click it or press **Enter** or **Space** when focused to see usage windows and reset times.
 
-![Status bar icon](docs/quota-statusbar-icon.png) ![Status bar with percentage](docs/quota-statusbar-percentage.png) ![Status bar with cake diagram](docs/quota-statusbar-cake.png)
+In **Indicator**, click a preview to choose a style. Drag **Sample usage** to see how the percentage bar and cake diagram change. The percentage bar is available in the status bar only. Choose **Last used** to follow the most recently active account, or select a provider to show its default account.
+
+<img src="docs/indicator-settings.png" alt="Indicator settings with three clickable previews, sample usage and quota source choices" width="760" />
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 

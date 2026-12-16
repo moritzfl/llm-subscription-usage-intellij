@@ -218,7 +218,7 @@ class ProviderAccountTest {
     }
 
     @Test
-    fun lastUsedSourceCountsExtraAccountTimestamps() {
+    fun lastUsedSourcePrefersActivityThenCountsExtraAccountTimestamps() {
         val state = QuotaSettingsState()
         val openAi = state.addAccount(QuotaProviderType.OPEN_AI)
         val extra = state.addAccount(QuotaProviderType.OPEN_AI)
@@ -231,6 +231,8 @@ class ProviderAccountTest {
             de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource.OPEN_AI,
             state.lastUsedSource(),
         )
+        state.setLastActiveAccount(claude.id)
+        assertEquals(QuotaProviderType.CLAUDE, state.lastUsedSource().providerType)
     }
 
     @Test

@@ -20,7 +20,6 @@ import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import com.intellij.util.ui.WrapLayout
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.fim.FimModels
@@ -69,23 +68,8 @@ internal class SubscriptionProxySettingsPanel(
             provider ->
             JBCheckBox(provider.displayName)
         }
-    // Flow as many provider checkboxes as the detail pane allows, then wrap. Fixed rows left a
-    // ragged block and wasted horizontal space.
     private val providerBoxesPanel =
-        object : JPanel(WrapLayout(FlowLayout.LEFT, JBUI.scale(12), JBUI.scale(4))) {
-                // WrapLayout's own minimum is the current width, which keeps the form from
-                // shrinking. One checkbox per row is the real limit.
-                override fun getMinimumSize(): Dimension =
-                    Dimension(
-                        components.filter { it.isVisible }.maxOfOrNull { it.preferredSize.width }
-                            ?: 0,
-                        super.getMinimumSize().height,
-                    )
-            }
-            .apply {
-                isOpaque = false
-                providerCheckBoxes.values.forEach(::add)
-            }
+        WrappingChoices().apply { providerCheckBoxes.values.forEach(::add) }
     private val initializedProviderSelections = mutableSetOf<QuotaProviderType>()
     private var configuredProviderTypes: Set<QuotaProviderType> = emptySet()
     private val proxyPortField =
@@ -268,7 +252,7 @@ internal class SubscriptionProxySettingsPanel(
                         cell(providerBoxesPanel).align(AlignX.FILL).resizableColumn()
                     }
                     row { statusCell(providerStatusLabel) }
-                    row { link(message("settings.proxy.accounts")) { openAccounts() } }
+                    row { link(message("settings.accounts.manage")) { openAccounts() } }
                 }
                 group(message("settings.proxy.fim")) {
                     row(message("settings.proxy.fim.subscription")) {

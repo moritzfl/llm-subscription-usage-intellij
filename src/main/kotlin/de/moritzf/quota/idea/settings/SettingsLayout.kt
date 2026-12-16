@@ -7,13 +7,16 @@ import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.Cell
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.WrapLayout
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import java.awt.Container
 import java.awt.Dimension
+import java.awt.FlowLayout
 import java.awt.Rectangle
 import javax.swing.JComponent
 import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.JTabbedPane
 import javax.swing.JViewport
@@ -113,6 +116,19 @@ internal fun verticalScrollPane(content: JComponent): JBScrollPane {
 private fun Container.invalidateSubtree() {
     invalidate()
     components.forEach { if (it is Container) it.invalidateSubtree() else it.invalidate() }
+}
+
+/** Wrap checkboxes or radio buttons without fixing the form's minimum to its current width. */
+internal class WrappingChoices :
+    JPanel(WrapLayout(FlowLayout.LEADING, JBUI.scale(12), JBUI.scale(4))) {
+    init {
+        isOpaque = false
+    }
+
+    override fun getMinimumSize(): Dimension {
+        val widest = components.filter { it.isVisible }.maxOfOrNull { it.preferredSize.width } ?: 0
+        return Dimension(widest + 2 * (layout as WrapLayout).hgap, super.getMinimumSize().height)
+    }
 }
 
 /**

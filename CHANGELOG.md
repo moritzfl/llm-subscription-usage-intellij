@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- Set up accounts and choose which ones appear in the popup on the **Accounts** tab, including in API-only setups. The **Indicator** tab previews the display and explains which account supplies the quota.
+- Set up accounts and choose which ones appear in the popup on the **Accounts** tab, including in API-only setups.
+- Choose the location, display style and quota source directly in **Indicator**. Compare three clickable previews, try different usage levels and see which account supplies the quota.
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
 - **Last quota response** shows errors alongside the provider’s reply and labels previous responses after failed requests. Refreshes keep your text selection when the response hasn’t changed.
 - LiteLLM shows budget checks beside the API key. Model discovery and budget checks can run independently. Editing the URL or key pauses saved quota refresh in the form until you apply or revert the change.

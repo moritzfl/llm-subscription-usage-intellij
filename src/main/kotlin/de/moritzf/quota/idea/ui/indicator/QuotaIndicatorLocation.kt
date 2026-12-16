@@ -1,11 +1,17 @@
 package de.moritzf.quota.idea.ui.indicator
 
-/** Preferred host for the quota indicator UI. */
-enum class QuotaIndicatorLocation(private val displayName: String) {
-    STATUS_BAR("Status bar"),
-    MAIN_TOOLBAR("Main toolbar");
+import de.moritzf.quota.idea.common.QuotaBundle.message
 
-    override fun toString(): String = displayName
+/** Preferred host for the quota indicator UI. */
+enum class QuotaIndicatorLocation {
+    STATUS_BAR,
+    MAIN_TOOLBAR;
+
+    override fun toString(): String =
+        when (this) {
+            STATUS_BAR -> message("settings.indicator.statusBar")
+            MAIN_TOOLBAR -> message("settings.indicator.toolbar")
+        }
 
     companion object {
         @JvmStatic

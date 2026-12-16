@@ -162,12 +162,10 @@ class QuotaUsageService(
             )
         }
         val configured = settings?.source() ?: QuotaIndicatorSource.OPEN_AI
-        val source =
-            when (configured) {
-                QuotaIndicatorSource.LAST_USED -> resolveLastActiveSource(settings)
-                else -> configured
-            }
-        val requestedType = source.providerType ?: QuotaProviderType.OPEN_AI
+        val requestedType =
+            configured.providerType
+                ?: settings?.lastUsedSource()?.providerType
+                ?: QuotaProviderType.OPEN_AI
         val quotaTypes =
             settings?.accounts.orEmpty().mapNotNull { account ->
                 account.providerType()?.takeIf { ProviderCatalog.get(it).capabilities.quota }
@@ -469,16 +467,6 @@ class QuotaUsageService(
         if (sawIncrease) {
             settings.setLastActiveAccount(accountId)
         }
-    }
-
-    private fun resolveLastActiveSource(settings: QuotaSettingsState?): QuotaIndicatorSource {
-        settings
-            ?.lastActiveProvider()
-            ?.takeIf { ProviderCatalog.get(it).capabilities.quota }
-            ?.let {
-                return QuotaIndicatorSource.forProvider(it)
-            }
-        return settings?.lastUsedSource() ?: QuotaIndicatorSource.OPEN_AI
     }
 
     private fun publishUpdate() {

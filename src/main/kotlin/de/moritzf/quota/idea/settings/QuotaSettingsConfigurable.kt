@@ -92,7 +92,6 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
             )
         providerPanelsByType.putAll(ProviderSettingsRegistry.createPanels(providerPanelContext))
 
-        indicator = IndicatorSettingsPanel()
         mcpSyncCheckBox = JBCheckBox(message("settings.mcp.sync.enable"))
         mcpSyncTargetsPanel = McpServerSyncTargetsPanel(emptyList())
         mcpServerStatusLabel = JBLabel()
@@ -360,10 +359,12 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     private fun buildSettingsPanel(): DialogPanel {
         val tabs = JTabbedPane().apply { isOpaque = false }
         val accountsTab = buildAccountsTab()
+        val openAccounts = { tabs.selectedComponent = accountsTab }
+        indicator = IndicatorSettingsPanel(openAccounts)
         proxySettingsPanel =
             SubscriptionProxySettingsPanel(
                 testSettingsProvider = ::captureProxyTestSettings,
-                openAccounts = { tabs.selectedComponent = accountsTab },
+                openAccounts = openAccounts,
                 modalityComponentProvider = { panel ?: rootComponent },
             )
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)

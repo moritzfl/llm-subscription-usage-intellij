@@ -1,14 +1,20 @@
 package de.moritzf.quota.idea.settings
 
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 
 /** Rendering mode for the quota indicator. */
-enum class QuotaDisplayMode(private val displayName: String) {
-    ICON_ONLY("Icon only"),
-    PERCENTAGE_BAR("Percentage bar"),
-    CAKE_DIAGRAM("Cake diagram");
+enum class QuotaDisplayMode {
+    ICON_ONLY,
+    PERCENTAGE_BAR,
+    CAKE_DIAGRAM;
 
-    override fun toString(): String = displayName
+    override fun toString(): String =
+        when (this) {
+            ICON_ONLY -> message("settings.indicator.icon")
+            PERCENTAGE_BAR -> message("settings.indicator.bar")
+            CAKE_DIAGRAM -> message("settings.indicator.cake")
+        }
 
     companion object {
         @JvmStatic
