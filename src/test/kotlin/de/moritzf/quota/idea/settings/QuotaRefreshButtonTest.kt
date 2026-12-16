@@ -48,7 +48,7 @@ class QuotaRefreshButtonTest {
                 assertIs<AnimatedIcon>(button.icon)
                 assertSame(button.icon, button.disabledIcon)
                 assertFalse(button.isEnabled)
-                assertEquals("Refreshing quota...", button.toolTipText)
+                assertEquals("Refreshing quota…", button.toolTipText)
                 button.doClick(0)
                 assertEquals(listOf("personal"), requestedAccounts)
                 assertFalse(completedOnEdt)

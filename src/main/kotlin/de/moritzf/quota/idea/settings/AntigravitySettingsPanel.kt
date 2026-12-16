@@ -25,7 +25,6 @@ internal class AntigravitySettingsPanel : ProviderSettingsPanel() {
                 "Optional absolute path to agy (agy.exe on Windows). Blank uses PATH and standard install locations."
         }
     private val status = JBLabel()
-    private val viewer = createResponseViewer()
 
     init {
         install(
@@ -63,7 +62,6 @@ internal class AntigravitySettingsPanel : ProviderSettingsPanel() {
                     )
                 }
             },
-            createResponseSection(viewer),
         )
     }
 
@@ -123,15 +121,5 @@ internal class AntigravitySettingsPanel : ProviderSettingsPanel() {
                 else -> AuthStatusMessage(message("settings.antigravity.connected"))
             }
         status.text = statusDotHtml(statusMessage.text, statusMessage.kind)
-    }
-
-    override fun updateResponseArea() {
-        val service = QuotaUsageService.getInstance()
-        val id = accountKey(QuotaProviderType.ANTIGRAVITY)
-        viewer.text =
-            service.getLastError(id)
-                ?: service.getLastResponseJson(id)
-                ?: "No AGY usage report yet."
-        viewer.caretPosition = 0
     }
 }

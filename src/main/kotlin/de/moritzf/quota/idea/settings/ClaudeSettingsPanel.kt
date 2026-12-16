@@ -14,7 +14,6 @@ import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.QuotaUiUtil
-import de.moritzf.quota.shared.JsonSupport
 import java.awt.Color
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -41,7 +40,6 @@ internal class ClaudeSettingsPanel(
             toolTipText = message("settings.claude.code.help")
         }
     private val submitCodeButton = JButton(message("settings.login.submitCode"))
-    private val jsonViewer = createResponseViewer()
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
@@ -181,7 +179,7 @@ internal class ClaudeSettingsPanel(
             }
         }
 
-        install(configPanel, createResponseSection(jsonViewer))
+        install(configPanel)
     }
 
     private fun submitAuthCode() {
@@ -283,32 +281,6 @@ internal class ClaudeSettingsPanel(
         }
     }
 
-    override fun updateResponseArea() {
-        val service = QuotaUsageService.getInstance()
-        val quota = service.getLastQuota(accountId()) as? ClaudeQuota
-        val error = service.getLastError(accountId())
-        val rawJson = service.getLastResponseJson(accountId())
-        val beforeRateLimit = service.getResponseJsonBeforeRateLimit(accountId())
-        jsonViewer.text =
-            when {
-                error != null && beforeRateLimit != null ->
-                    rateLimitedResponseText(
-                        error,
-                        lastSuccessWhileRateLimited(),
-                        rawJson,
-                        beforeRateLimit,
-                    )
-                error != null && !rawJson.isNullOrBlank() -> "Error: $error\n\n$rawJson"
-                error != null -> "Error: $error"
-                quota == null -> "No Claude response yet."
-                !rawJson.isNullOrBlank() -> rawJson
-                else ->
-                    runCatching { JsonSupport.json.encodeToString(ClaudeQuota.serializer(), quota) }
-                        .getOrElse { "Could not serialize response: ${it.message}" }
-            }
-        jsonViewer.setCaretPosition(0)
-    }
-
     private var shownAccountId: String? = null
 
     private fun accountId(): String = accountKey(QuotaProviderType.CLAUDE)
@@ -323,29 +295,3 @@ internal class ClaudeSettingsPanel(
         }
     }
 }
-
-/**
- * Both responses while rate limited: the rate-limit response, unless the provider sent no body, and
- * the latest response before it.
- */
-internal fun rateLimitedResponseText(
-    error: String,
-    lastSuccess: String?,
-    rawJson: String?,
-    beforeRateLimit: String,
-): String =
-    listOfNotNull(
-            listOfNotNull(message("settings.quota.response.error", error), lastSuccess)
-                .joinToString("\n"),
-            rawJson
-                ?.takeIf { it.isNotBlank() && it != beforeRateLimit }
-                ?.let {
-                    message("settings.quota.response.rateLimited") +
-                        "\n" +
-                        JsonSupport.prettyResponse(it)
-                },
-            message("settings.quota.response.beforeRateLimit") +
-                "\n" +
-                JsonSupport.prettyResponse(beforeRateLimit),
-        )
-        .joinToString("\n\n")

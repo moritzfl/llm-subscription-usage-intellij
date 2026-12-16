@@ -36,7 +36,6 @@ internal class OpenAiSettingsPanel(
     override val visionModelCombo = VisionModelCombo()
     private val accountIdField = JBTextField().apply { isEditable = false }
     private val emailField = JBTextField().apply { isEditable = false }
-    private val codexResponseViewer = createResponseViewer()
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
     var onLoginResult: ((Boolean, String?) -> Unit)? = null
@@ -195,8 +194,12 @@ internal class OpenAiSettingsPanel(
             row { cell(tokenLoginButton) }
             row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
             separator()
-            row("Account ID:") { cell(accountIdField).resizableColumn().align(AlignX.FILL) }
-            row("Email:") { cell(emailField).resizableColumn().align(AlignX.FILL) }
+            row(message("settings.openai.accountId")) {
+                cell(accountIdField).resizableColumn().align(AlignX.FILL)
+            }
+            row(message("settings.openai.email")) {
+                cell(emailField).resizableColumn().align(AlignX.FILL)
+            }
             documentModelRow(
                 DocumentToMarkdownProvider.OPEN_AI,
                 documentModelCombo.combo,
@@ -205,7 +208,7 @@ internal class OpenAiSettingsPanel(
             visionModelRow(VisionProvider.OPEN_AI, visionModelCombo, modalityComponentProvider)
         }
 
-        install(usageTrackingConfigPanel, createResponseSection(codexResponseViewer))
+        install(usageTrackingConfigPanel)
     }
 
     override fun updateFields() {
@@ -293,12 +296,6 @@ internal class OpenAiSettingsPanel(
                 (QuotaUsageService.getInstance().getLastQuota(accountKey()) as? OpenAiCodexQuota)
                     ?.email
             else null.orEmpty()
-    }
-
-    override fun updateResponseArea() {
-        val json = QuotaUsageService.getInstance().getLastResponseJson(accountKey())
-        codexResponseViewer.text = if (json.isNullOrBlank()) "No quota response yet." else json
-        codexResponseViewer.setCaretPosition(0)
     }
 
     private var shownAccountId: String? = null

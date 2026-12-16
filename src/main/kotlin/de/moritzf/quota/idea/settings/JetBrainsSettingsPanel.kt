@@ -45,7 +45,6 @@ internal class JetBrainsSettingsPanel(
     private val cancel = createActionLink(message("settings.login.cancel"))
     private val logout = createActionLink(message("settings.login.logOut"))
     private val status = JBLabel()
-    private val viewer = createResponseViewer()
     private val cliRows = mutableListOf<Row>()
     private val loginRows = mutableListOf<Row>()
     private var feedback: AuthStatusMessage? = null
@@ -160,7 +159,6 @@ internal class JetBrainsSettingsPanel(
                     }
                 loginRows += row { comment(message("settings.jetbrains.sourceHelp")) }
             },
-            createResponseSection(viewer),
         )
         updateMethodVisibility()
     }
@@ -306,12 +304,6 @@ internal class JetBrainsSettingsPanel(
 
     override fun updateResponseArea() {
         if (boundAccount?.providerType() != QuotaProviderType.JETBRAINS) return
-        val service = QuotaUsageService.getInstance()
-        val id = accountKey(QuotaProviderType.JETBRAINS)
-        viewer.text =
-            service.getLastResponseJson(id)
-                ?: service.getLastError(id)
-                ?: message("settings.jetbrains.noResponse")
-        viewer.caretPosition = 0
+        super.updateResponseArea()
     }
 }

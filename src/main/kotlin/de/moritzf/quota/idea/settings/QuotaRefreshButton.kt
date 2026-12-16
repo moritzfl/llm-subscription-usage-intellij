@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.settings
 import com.intellij.icons.AllIcons
 import com.intellij.ui.AnimatedIcon
 import de.moritzf.quota.idea.common.ProviderSnapshot
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Graphics
@@ -46,7 +47,7 @@ internal class QuotaRefreshButton(
         disabledIcon =
             spinningIcon // JButton must paint the animation while repeat clicks are disabled.
         isEnabled = false
-        setDescription("Refreshing quota...")
+        setDescription(message("settings.response.refreshing"))
         val request =
             try {
                 refresh(requestedAccount)
@@ -63,7 +64,10 @@ internal class QuotaRefreshButton(
                 disabledIcon = null
                 icon = if (success) AllIcons.Actions.Checked else AllIcons.Actions.Cancel
                 isEnabled = true
-                setDescription(if (success) "Quota refreshed" else "Quota refresh failed")
+                setDescription(
+                    if (success) message("settings.response.refreshed")
+                    else message("settings.response.refreshFailed"),
+                )
                 resetTimer.restart()
                 onCompleted()
             }
@@ -79,7 +83,7 @@ internal class QuotaRefreshButton(
         disabledIcon = null
         icon = AllIcons.Actions.Refresh
         isEnabled = accountId.isNotBlank()
-        setDescription("Refresh quota")
+        setDescription(message("settings.response.refresh"))
     }
 
     private fun resetFeedback() {

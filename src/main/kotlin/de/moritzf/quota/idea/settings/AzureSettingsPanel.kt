@@ -54,7 +54,6 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
     private var documentGroupHeaders: Map<String, ListSeparator> = emptyMap()
     private val accountCombo = ComboBox<AzureCliAccount>().shrinkable()
     private val status = JBLabel()
-    private val viewer = createResponseViewer()
     private var applyingFields = false
     private var suppressSelection = false
     private var ocrOffExplicit = false
@@ -197,7 +196,6 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
                     )
                 }
             },
-            createResponseSection(viewer),
         )
     }
 
@@ -372,14 +370,6 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
                     )
             }
         status.text = statusDotHtml(statusMessage.text, statusMessage.kind)
-    }
-
-    override fun updateResponseArea() {
-        val service = QuotaUsageService.getInstance()
-        val id = accountKey(QuotaProviderType.AZURE)
-        viewer.text =
-            service.getLastError(id) ?: service.getLastResponseJson(id) ?: "No Azure reading yet."
-        viewer.caretPosition = 0
     }
 
     private fun loggedInText(userName: String?): String =

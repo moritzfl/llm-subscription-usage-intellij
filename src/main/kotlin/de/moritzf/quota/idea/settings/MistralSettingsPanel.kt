@@ -26,7 +26,7 @@ import javax.swing.JComponent
 internal class MistralSettingsPanel(
     private val modalityComponentProvider: () -> JComponent?,
     private val statusLabelDefaultForeground: Color? = null,
-) : ProviderSettingsPanel() {
+) : ProviderSettingsPanel(message("settings.mistral.response.title")) {
     private val sessionNameField =
         JBTextField().apply {
             columns = 40
@@ -85,7 +85,6 @@ internal class MistralSettingsPanel(
     override val visionModelCombo = VisionModelCombo()
     private var modelRefreshGeneration = 0
     private val statusLabel = JBLabel().apply { isVisible = false }
-    private val responseViewer = createResponseViewer()
 
     init {
         install(
@@ -119,7 +118,6 @@ internal class MistralSettingsPanel(
                 )
                 visionModelRow(VisionProvider.MISTRAL, visionModelCombo, modalityComponentProvider)
             },
-            createResponseSection(responseViewer, "Last quota response (session + API key)"),
         )
     }
 
@@ -231,22 +229,6 @@ internal class MistralSettingsPanel(
             }
         statusLabel.foreground = statusLabelDefaultForeground ?: statusLabel.foreground
         statusLabel.isVisible = true
-    }
-
-    override fun updateResponseArea() {
-        val raw =
-            QuotaUsageService.getInstance()
-                .getLastResponseJson(accountKey(QuotaProviderType.MISTRAL))
-        val error =
-            QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.MISTRAL))
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() -> "Error: $error\n\n$raw"
-                error != null -> "Error: $error"
-                raw.isNullOrBlank() -> "No Mistral response yet."
-                else -> raw
-            }
-        responseViewer.setCaretPosition(0)
     }
 
     private fun checkSession(cookie: String) {

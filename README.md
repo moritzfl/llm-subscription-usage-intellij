@@ -77,7 +77,7 @@ Hover over the status bar widget for a summary. Click it or press **Enter** or *
 
 ![Status bar icon](docs/quota-statusbar-icon.png) ![Status bar with percentage](docs/quota-statusbar-percentage.png) ![Status bar with cake diagram](docs/quota-statusbar-cake.png)
 
-Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update; **Last quota response** shows the provider's original response.
+Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 
 Reorder accounts in **Accounts** to change their order in the popup. Use **Show in quota popup** to hide or restore a login. If you have only generic API connections, use **Show in API Connections** instead. Account changes take effect on **Apply**. Plugin-managed credentials are stored in IntelliJ Password Safe.
 

@@ -1,9 +1,6 @@
 package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.panel
@@ -13,24 +10,29 @@ import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
 import de.moritzf.quota.idea.mcp.VisionProvider
-import de.moritzf.quota.shared.JsonSupport
 import java.awt.Dimension
-import java.awt.Font
 import javax.swing.JComponent
-import javax.swing.ScrollPaneConstants
 
 /** Common surface the settings dialog uses to drive a provider's panel. */
-internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
+internal abstract class ProviderSettingsPanel(
+    responseTitle: String = message("settings.response.title"),
+) : BorderLayoutPanel() {
     private var accountUiGeneration = 0L
     private val secrets = mutableListOf<StoredSecret>()
+    protected val quotaResponse =
+        QuotaResponsePanel(responseTitle) {
+            updateResponseArea()
+            updateStatus()
+            refreshApplyNote()
+        }
+
     var boundAccountId: String = ""
         set(value) {
             if (field != value) {
                 accountUiGeneration++
-                responseCopy?.resetFeedback()
+                quotaResponse.reset()
             }
             field = value
-            refreshButton?.accountId = value
         }
 
     var boundAccount: ProviderAccount? = null
@@ -78,21 +80,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
         secrets.forEach { it.discard() }
     }
 
-    private var refreshButton: QuotaRefreshButton? = null
-    private var responseCopy: CopyButton? = null
-
-    /** Says when the quota below does not reflect this dialog yet. */
-    private val applyNote =
-        JBLabel().apply {
-            font = com.intellij.util.ui.JBFont.small()
-            foreground = com.intellij.util.ui.UIUtil.getContextHelpForeground()
-            isVisible = false
-        }
-
-    /**
-     * Updates [applyNote]: a new account has no quota until Apply, and an unapplied key or cookie
-     * is not used for quota yet.
-     */
+    /** A new account has no quota until Apply, and unapplied secrets are not used for refreshes. */
     fun refreshApplyNote() {
         val id = boundAccountId
         val saved =
@@ -106,9 +94,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
                 secretsModified(setOf(id)) -> message("settings.response.unsavedSecret")
                 else -> null
             }
-        applyNote.text = text?.let(::wrappingHtml).orEmpty()
-        applyNote.isVisible = text != null
-        refreshButton?.accountId = if (saved) id else ""
+        quotaResponse.updateRefreshTarget(if (saved) id else "", text)
     }
 
     private val routingHost =
@@ -260,7 +246,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
      * Connection form, routing, proxy link, then [response]. Everything scrolls vertically as one
      * surface; when the pane has spare height, [response] takes it.
      */
-    protected fun install(config: JComponent, response: JComponent) {
+    protected fun install(config: JComponent, response: JComponent = quotaResponse) {
         addToCenter(
             verticalScrollPane(
                 BorderLayoutPanel().apply {
@@ -312,105 +298,11 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
 
     abstract fun updateStatus()
 
-    abstract fun updateResponseArea()
-
-    /** Read-only view of the provider's raw quota response. */
-    protected fun createResponseViewer(): JBTextArea {
-        return object : JBTextArea() {
-                override fun setText(text: String?) {
-                    super.setText(JsonSupport.prettyResponse(text))
-                }
-
-                // A compact JSON line must not set the panel's minimum width. The scroll pane
-                // tracks the viewport.
-                override fun getMinimumSize(): Dimension =
-                    Dimension(0, super.getMinimumSize().height)
-
-                override fun getPreferredSize(): Dimension =
-                    Dimension(0, super.getPreferredSize().height)
-
-                override fun getScrollableTracksViewportWidth(): Boolean = true
-            }
-            .apply {
-                isEditable = false
-                lineWrap = true
-                wrapStyleWord = false
-                columns = 1
-                font = Font(Font.MONOSPACED, Font.PLAIN, font.size)
-                margin = JBUI.insets(6)
-            }
-    }
-
-    /**
-     * Scroll pane for [createResponseViewer]. The preferred height stays small on purpose: panels
-     * add this to their centre, so it grows with the dialog, while a large preferred size would
-     * push every settings tab to the same tall minimum.
-     */
-    protected fun createResponseViewerPanel(viewer: JBTextArea): JComponent {
-        return object : JBScrollPane(viewer) {
-                override fun getPreferredSize(): Dimension =
-                    Dimension(JBUI.scale(1), JBUI.scale(140))
-
-                override fun getMinimumSize(): Dimension = Dimension(JBUI.scale(1), JBUI.scale(80))
-            }
-            .apply {
-                border = JBUI.Borders.emptyTop(4)
-                horizontalScrollBarPolicy = ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
-                verticalScrollBarPolicy = ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED
-            }
-    }
-
-    protected fun createResponseSection(
-        viewer: JBTextArea,
-        title: String = message("settings.response.title"),
-    ): JComponent {
-        val refreshButton =
-            QuotaRefreshButton(
-                    refresh = { accountId ->
-                        QuotaUsageService.getInstance().refreshAsync(accountId, forceUpdate = true)
-                    },
-                    onCompleted = {
-                        val service = QuotaUsageService.getInstance()
-                        if (service.providerForAccount(boundAccountId) == null) {
-                            viewer.text = message("settings.response.unapplied")
-                            viewer.caretPosition = 0
-                        } else {
-                            updateResponseArea()
-                            updateStatus()
-                        }
-                        refreshApplyNote()
-                    },
-                )
-                .also {
-                    it.accountId = boundAccountId
-                    this.refreshButton = it
-                }
-        viewer.accessibleContext.accessibleName = title
-        val copyButton = CopyButton(message("settings.response.copy"), label = null) { viewer.text }
-        responseCopy = copyButton
-        val headerRow =
-            BorderLayoutPanel().apply {
-                isOpaque = false
-                addToLeft(JBLabel(title))
-                addToRight(
-                    BorderLayoutPanel().apply {
-                        isOpaque = false
-                        addToLeft(refreshButton)
-                        addToRight(copyButton)
-                    },
-                )
-            }
-        return BorderLayoutPanel().apply {
-            isOpaque = false
-            addToTop(
-                BorderLayoutPanel().apply {
-                    isOpaque = false
-                    addToTop(headerRow)
-                    addToBottom(applyNote)
-                },
-            )
-            addToCenter(createResponseViewerPanel(viewer))
-        }
+    open fun updateResponseArea() {
+        if (boundAccountId.isBlank()) return
+        quotaResponse.showProvider(
+            QuotaUsageService.getInstance().providerForAccount(boundAccountId),
+        )
     }
 }
 

@@ -46,7 +46,6 @@ internal class ZaiSettingsPanel(
                 else QuotaUsageService.getInstance().refreshAsync(id)
             },
         )
-    private val zaiJsonViewer = createResponseViewer()
 
     init {
         val configPanel = panel {
@@ -64,7 +63,7 @@ internal class ZaiSettingsPanel(
             visionModelRow(VisionProvider.ZAI, visionModelCombo, modalityComponentProvider)
         }
 
-        install(configPanel, createResponseSection(zaiJsonViewer))
+        install(configPanel)
     }
 
     override fun updateFields() {
@@ -186,33 +185,5 @@ internal class ZaiSettingsPanel(
             }
         }
         zaiStatusLabel.isVisible = true
-    }
-
-    override fun updateResponseArea() {
-        val quota =
-            QuotaUsageService.getInstance().getLastQuota(accountKey(QuotaProviderType.ZAI))
-                as? ZaiQuota
-        val error = QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.ZAI))
-        val rawJson =
-            QuotaUsageService.getInstance().getLastResponseJson(accountKey(QuotaProviderType.ZAI))
-
-        zaiJsonViewer.text =
-            when {
-                error != null && !rawJson.isNullOrBlank() -> "Error: $error\n\n$rawJson"
-                error != null -> "Error: $error"
-                quota == null -> "No Z.ai response yet."
-                !rawJson.isNullOrBlank() -> rawJson
-                else -> {
-                    try {
-                        de.moritzf.quota.shared.JsonSupport.json.encodeToString(
-                            ZaiQuota.serializer(),
-                            quota,
-                        )
-                    } catch (exception: Exception) {
-                        "Could not serialize response: ${exception.message}"
-                    }
-                }
-            }
-        zaiJsonViewer.setCaretPosition(0)
     }
 }

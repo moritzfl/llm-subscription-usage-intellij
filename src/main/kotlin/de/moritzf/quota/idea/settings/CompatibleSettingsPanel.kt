@@ -16,7 +16,6 @@ import de.moritzf.quota.compatible.CompatibleEndpoint
 import de.moritzf.quota.compatible.proxy.CompatibleSubscriptionProxyProvider
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
-import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.compatible.CompatibleApiKeyStore
 import de.moritzf.quota.idea.compatible.isCompatibleConnection
 import de.moritzf.quota.litellm.LiteLlmResponseException
@@ -75,7 +74,6 @@ internal class CompatibleSettingsPanel(
             prepare = ::prepareDocumentTest,
         )
     private val budgetStatus = JBLabel().apply { minimumSize = java.awt.Dimension(0, 16) }
-    private val responseViewer = createResponseViewer()
     private val budgetButton =
         JButton("Check key budget").apply { addActionListener { checkBudget() } }
     private val cancelButton =
@@ -159,9 +157,7 @@ internal class CompatibleSettingsPanel(
                 row { cell(proxySettingsLinkHost()).align(AlignX.FILL).resizableColumn() }
                 responseRow =
                     row {
-                            cell(createResponseSection(responseViewer))
-                                .align(AlignX.FILL)
-                                .resizableColumn()
+                            cell(quotaResponse).align(AlignX.FILL).resizableColumn()
                         }
                         .visible(false)
             },
@@ -178,7 +174,8 @@ internal class CompatibleSettingsPanel(
                     discovered = emptyList()
                     declaredVision = emptyList()
                     budgetStatus.text = ""
-                    if (e.document !== modelIdsField.document) showBudgetResponse(null, null)
+                    if (e.document !== modelIdsField.document)
+                        quotaResponse.showResponse(null, null)
                     updateModelChoices()
                     updateStatus()
                     val error = endpointError()
@@ -234,7 +231,7 @@ internal class CompatibleSettingsPanel(
         budgetStatusRow?.visible(budgetButton.isVisible)
         responseRow?.visible(budgetButton.isVisible)
         budgetStatus.text = ""
-        showBudgetResponse(null, null)
+        quotaResponse.showResponse(null, null)
         val cached = keys[account.id]
         apiKeyField.isEnabled = cached != null
         apiKeyField.text = cached?.value.orEmpty()
@@ -302,23 +299,7 @@ internal class CompatibleSettingsPanel(
                 baseUrlField.text.trim().trimEnd('/')
         )
             return
-        val service = QuotaUsageService.getInstance()
-        showBudgetResponse(
-            service.getLastResponseJson(account.id),
-            service.getLastError(account.id),
-        )
-    }
-
-    private fun showBudgetResponse(raw: String?, error: String?) {
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() ->
-                    "${message("settings.quota.response.error", error)}\n\n$raw"
-                error != null -> message("settings.quota.response.error", error)
-                raw.isNullOrBlank() -> message("settings.litellm.response.empty")
-                else -> raw
-            }
-        responseViewer.caretPosition = 0
+        super.updateResponseArea()
     }
 
     override fun writeAccountFields(account: ProviderAccount) {
@@ -456,7 +437,7 @@ internal class CompatibleSettingsPanel(
                 requestTask.onEdt(gen) {
                     busy = false
                     budgetStatus.text = wrappingHtml(quota.budgetText())
-                    showBudgetResponse(quota.rawJson, null)
+                    quotaResponse.showResponse(quota.rawJson, null)
                     setStatus(
                         if (quota.hasUsageState())
                             "Key budget loaded. Team/user limits may also apply."
@@ -467,7 +448,7 @@ internal class CompatibleSettingsPanel(
                 if (TestDialogTask.isCancellation(failure)) return@start
                 requestTask.onEdt(gen) {
                     busy = false
-                    showBudgetResponse(
+                    quotaResponse.showResponse(
                         (failure as? LiteLlmResponseException)?.rawResponse,
                         failureMessage(failure),
                     )

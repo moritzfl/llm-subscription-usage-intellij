@@ -17,7 +17,6 @@ import de.moritzf.quota.ollama.OllamaQuota
 import de.moritzf.quota.ollama.OllamaQuotaClient
 import de.moritzf.quota.ollama.OllamaResetSchedule
 import de.moritzf.quota.ollama.OllamaVisionModels
-import de.moritzf.quota.shared.JsonSupport
 import java.awt.Color
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
@@ -61,7 +60,6 @@ internal class OllamaSettingsPanel(
             },
         )
     override val visionModelCombo = VisionModelCombo()
-    private val ollamaJsonViewer = createResponseViewer()
     private var modelRefreshGeneration = 0
 
     init {
@@ -91,7 +89,7 @@ internal class OllamaSettingsPanel(
             visionModelRow(VisionProvider.OLLAMA, visionModelCombo, modalityComponentProvider)
         }
 
-        install(ollamaConfigPanel, createResponseSection(ollamaJsonViewer))
+        install(ollamaConfigPanel)
     }
 
     override fun writeAccountFields(account: ProviderAccount) {
@@ -230,32 +228,5 @@ internal class OllamaSettingsPanel(
             }
         }
         ollamaStatusLabel.isVisible = true
-    }
-
-    override fun updateResponseArea() {
-        val quota =
-            QuotaUsageService.getInstance().getLastQuota(accountKey(QuotaProviderType.OLLAMA))
-                as? OllamaQuota
-        val error =
-            QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.OLLAMA))
-        val rawJson =
-            QuotaUsageService.getInstance()
-                .getLastResponseJson(accountKey(QuotaProviderType.OLLAMA))
-
-        ollamaJsonViewer.text =
-            when {
-                error != null && !rawJson.isNullOrBlank() -> "Error: $error\n\n$rawJson"
-                error != null -> "Error: $error"
-                quota == null -> "No Ollama response yet."
-                !rawJson.isNullOrBlank() -> rawJson
-                else -> {
-                    try {
-                        JsonSupport.json.encodeToString(OllamaQuota.serializer(), quota)
-                    } catch (exception: Exception) {
-                        "Could not serialize response: ${exception.message}"
-                    }
-                }
-            }
-        ollamaJsonViewer.setCaretPosition(0)
     }
 }

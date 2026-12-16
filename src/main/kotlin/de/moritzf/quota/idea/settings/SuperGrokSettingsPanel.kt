@@ -14,8 +14,6 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
 import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.shared.DocumentModels
-import de.moritzf.quota.shared.JsonSupport
-import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.supergrok.proxy.SuperGrokSubscriptionProxyProvider
 import java.awt.Color
 import java.net.URI
@@ -41,7 +39,6 @@ internal class SuperGrokSettingsPanel(
     private val logoutButton = createActionLink(message("settings.login.logOut"))
     private val copyUrlButton =
         CopyButton(message("settings.login.copyUrl")) { authUrl }.apply { isVisible = false }
-    private val jsonViewer = createResponseViewer()
     private var authUrl: String? = null
     private var authStatusMessage: AuthStatusMessage? = null
 
@@ -181,7 +178,7 @@ internal class SuperGrokSettingsPanel(
             visionModelRow(VisionProvider.SUPERGROK, visionModelCombo, modalityComponentProvider)
         }
 
-        install(configPanel, createResponseSection(jsonViewer))
+        install(configPanel)
     }
 
     override fun updateFields() {
@@ -296,24 +293,6 @@ internal class SuperGrokSettingsPanel(
                 },
                 ModalityState.stateForComponent(modalityComponentProvider() ?: this),
             )
-    }
-
-    override fun updateResponseArea() {
-        val quota = QuotaUsageService.getInstance().getLastQuota(accountId()) as? SuperGrokQuota
-        val error = QuotaUsageService.getInstance().getLastError(accountId())
-        val rawJson = QuotaUsageService.getInstance().getLastResponseJson(accountId())
-        jsonViewer.text =
-            when {
-                error != null && !rawJson.isNullOrBlank() -> "Error: $error\n\n$rawJson"
-                error != null -> "Error: $error"
-                quota == null -> "No SuperGrok response yet."
-                !rawJson.isNullOrBlank() -> rawJson
-                else -> runCatching {
-                        JsonSupport.json.encodeToString(SuperGrokQuota.serializer(), quota)
-                    }
-                        .getOrElse { "Could not serialize response: ${it.message}" }
-            }
-        jsonViewer.setCaretPosition(0)
     }
 
     private var shownAccountId: String? = null

@@ -40,7 +40,6 @@ internal class GitHubSettingsPanel(
     private val deviceLoginPanel = DeviceLoginPanel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo()
-    private val responseViewer = createResponseViewer()
 
     override fun testConnection(): ProviderTestConnection =
         ProviderTestConnection(
@@ -179,7 +178,6 @@ internal class GitHubSettingsPanel(
                 )
                 visionModelRow(VisionProvider.GITHUB, visionModelCombo, modalityComponentProvider)
             },
-            createResponseSection(responseViewer),
         )
     }
 
@@ -299,22 +297,6 @@ internal class GitHubSettingsPanel(
         cancelLoginButton.isEnabled = inProgress
         logoutButton.isEnabled = !inProgress && credentials?.isUsable() == true
         if (!inProgress) deviceLoginPanel.show(null)
-    }
-
-    override fun updateResponseArea() {
-        val raw =
-            QuotaUsageService.getInstance()
-                .getLastResponseJson(accountKey(QuotaProviderType.GITHUB))
-        val error =
-            QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.GITHUB))
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() -> "Error: $error\n\n$raw"
-                error != null -> "Error: $error"
-                raw.isNullOrBlank() -> "No GitHub response yet."
-                else -> raw
-            }
-        responseViewer.setCaretPosition(0)
     }
 
     private var shownAccountId: String? = null

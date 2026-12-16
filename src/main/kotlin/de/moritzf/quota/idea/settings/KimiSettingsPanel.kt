@@ -56,7 +56,6 @@ internal class KimiSettingsPanel(
                     }
                 }
         }
-    private val responseViewer = createResponseViewer()
     private var authStatusMessage: AuthStatusMessage? = null
 
     init {
@@ -178,7 +177,6 @@ internal class KimiSettingsPanel(
                 row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
                 visionModelRow(VisionProvider.KIMI, visionModelCombo, modalityComponentProvider)
             },
-            createResponseSection(responseViewer),
         )
     }
 
@@ -285,20 +283,6 @@ internal class KimiSettingsPanel(
         cancelLoginButton.isEnabled = inProgress
         logoutButton.isEnabled = !inProgress && credentials?.isUsable() == true
         if (!inProgress) deviceLoginPanel.show(null)
-    }
-
-    override fun updateResponseArea() {
-        val raw =
-            QuotaUsageService.getInstance().getLastResponseJson(accountKey(QuotaProviderType.KIMI))
-        val error = QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.KIMI))
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() -> "Error: $error\n\n$raw"
-                error != null -> "Error: $error"
-                raw.isNullOrBlank() -> "No Kimi response yet."
-                else -> raw
-            }
-        responseViewer.setCaretPosition(0)
     }
 
     private var shownAccountId: String? = null

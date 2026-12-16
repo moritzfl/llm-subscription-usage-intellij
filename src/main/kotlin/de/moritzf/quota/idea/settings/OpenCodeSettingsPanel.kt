@@ -39,7 +39,6 @@ internal class OpenCodeSettingsPanel(
     private val workspaceStatus = JBLabel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo(groupUnverified = true)
-    private val responseViewer = createResponseViewer()
 
     override fun testConnection(): ProviderTestConnection =
         ProviderTestConnection(
@@ -177,7 +176,6 @@ internal class OpenCodeSettingsPanel(
                     modalityComponentProvider,
                 )
             },
-            createResponseSection(responseViewer),
         )
     }
 
@@ -404,20 +402,6 @@ internal class OpenCodeSettingsPanel(
     ): Boolean =
         chosenWorkspaceId() != state.openCodeWorkspaceIdFor(account.id) ||
             super.accountFieldsModified(account, saved, state)
-
-    override fun updateResponseArea() {
-        val service = QuotaUsageService.getInstance()
-        val raw = service.getLastResponseJson(accountId())
-        val error = service.getLastError(accountId())
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() -> "Error: $error\n\n$raw"
-                error != null -> "Error: $error"
-                raw.isNullOrBlank() -> "No OpenCode response yet."
-                else -> raw
-            }
-        responseViewer.setCaretPosition(0)
-    }
 
     private fun onUi(id: String, action: () -> Unit) {
         ApplicationManager.getApplication()

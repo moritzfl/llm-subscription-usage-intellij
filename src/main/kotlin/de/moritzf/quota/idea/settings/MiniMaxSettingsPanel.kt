@@ -51,7 +51,6 @@ internal class MiniMaxSettingsPanel(
     private var codeAuthMessage: AuthStatusMessage? = null
     private var codeGeneration = 0L
     private var codeLoggingOut = false
-    private val responseViewer = createResponseViewer()
     override val visionModelCombo = VisionModelCombo()
 
     init {
@@ -88,7 +87,6 @@ internal class MiniMaxSettingsPanel(
                 row { cell(codeDevicePanel.component).align(AlignX.FILL).resizableColumn() }
                 row { comment(message("settings.minimax.code.help"), MAX_LINE_LENGTH_WORD_WRAP) }
             },
-            createResponseSection(responseViewer),
         )
     }
 
@@ -325,22 +323,6 @@ internal class MiniMaxSettingsPanel(
         val loggedIn = auth().hasCredentialsBlocking(id, QuotaProviderType.MINIMAX)
         if (hasKey || loggedIn) QuotaUsageService.getInstance().refreshAsync(id)
         else QuotaUsageService.getInstance().clearUsageData(id)
-    }
-
-    override fun updateResponseArea() {
-        val raw =
-            QuotaUsageService.getInstance()
-                .getLastResponseJson(accountKey(QuotaProviderType.MINIMAX))
-        val error =
-            QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.MINIMAX))
-        responseViewer.text =
-            when {
-                error != null && !raw.isNullOrBlank() -> "Error: $error\n\n$raw"
-                error != null -> "Error: $error"
-                raw.isNullOrBlank() -> "No MiniMax response yet."
-                else -> raw
-            }
-        responseViewer.setCaretPosition(0)
     }
 
     private fun onUi(id: String, action: () -> Unit) {

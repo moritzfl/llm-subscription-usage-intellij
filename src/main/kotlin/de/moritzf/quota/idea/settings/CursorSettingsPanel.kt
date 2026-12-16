@@ -48,7 +48,6 @@ internal class CursorSettingsPanel(
             },
         )
     private val cursorStatusLabel = JBLabel().apply { isVisible = false }
-    private val cursorJsonViewer = createResponseViewer()
 
     init {
         val cursorConfigPanel = panel {
@@ -65,7 +64,7 @@ internal class CursorSettingsPanel(
             secretFeedback(sessionCookie)
         }
 
-        install(cursorConfigPanel, createResponseSection(cursorJsonViewer))
+        install(cursorConfigPanel)
     }
 
     private fun checkCookie(cookie: String) {
@@ -116,35 +115,5 @@ internal class CursorSettingsPanel(
         }
         cursorStatusLabel.foreground = statusLabelDefaultForeground ?: cursorStatusLabel.foreground
         cursorStatusLabel.isVisible = true
-    }
-
-    override fun updateResponseArea() {
-        val quota =
-            QuotaUsageService.getInstance().getLastQuota(accountKey(QuotaProviderType.CURSOR))
-                as? CursorQuota
-        val error =
-            QuotaUsageService.getInstance().getLastError(accountKey(QuotaProviderType.CURSOR))
-        val rawJson =
-            QuotaUsageService.getInstance()
-                .getLastResponseJson(accountKey(QuotaProviderType.CURSOR))
-
-        cursorJsonViewer.text =
-            when {
-                error != null && !rawJson.isNullOrBlank() -> "Error: $error\n\n$rawJson"
-                error != null -> "Error: $error"
-                quota == null -> "No Cursor response yet."
-                !rawJson.isNullOrBlank() -> rawJson
-                else -> {
-                    try {
-                        de.moritzf.quota.shared.JsonSupport.json.encodeToString(
-                            CursorQuota.serializer(),
-                            quota,
-                        )
-                    } catch (exception: Exception) {
-                        "Could not serialize response: ${exception.message}"
-                    }
-                }
-            }
-        cursorJsonViewer.setCaretPosition(0)
     }
 }
