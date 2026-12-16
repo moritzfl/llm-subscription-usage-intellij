@@ -1,7 +1,15 @@
 package de.moritzf.quota.idea.settings
 
+import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaProviderType
 import java.util.UUID
+
+/** Use the same popup mode for unsaved account lists and the running indicator. */
+internal fun List<ProviderAccount>.hasOnlyApiConnections(): Boolean =
+    isNotEmpty() &&
+        all { account ->
+            account.providerType()?.let { !ProviderCatalog.get(it).capabilities.quota } == true
+        }
 
 data class ProviderAccount(
     var id: String = "",

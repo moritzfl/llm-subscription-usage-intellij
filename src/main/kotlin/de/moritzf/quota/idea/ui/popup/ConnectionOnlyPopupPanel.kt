@@ -23,7 +23,11 @@ internal class ConnectionOnlyPopupPanel(
         val visibleAccounts = settings.accounts.filterNot { it.hiddenFromPopup }
         add(
             JBLabel(
-                if (visibleAccounts.isEmpty()) message("quota.popup.connections.hidden")
+                if (visibleAccounts.isEmpty())
+                    message(
+                        "quota.popup.connections.hidden",
+                        message("settings.account.showConnection"),
+                    )
                 else message("quota.popup.connections.noQuota"),
             ),
         )

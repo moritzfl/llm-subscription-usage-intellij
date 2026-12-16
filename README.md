@@ -79,7 +79,7 @@ Hover over the status bar widget for a summary. Click it or press **Enter** or *
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update; **Last quota response** shows the provider's original response.
 
-Add multiple logins and drag to reorder them in settings; the popup follows that order. Account changes take effect on **Apply**. Plugin-managed credentials are stored in IntelliJ Password Safe.
+Reorder accounts in **Accounts** to change their order in the popup. Use **Show in quota popup** to hide or restore a login. If you have only generic API connections, use **Show in API Connections** instead. Account changes take effect on **Apply**. Plugin-managed credentials are stored in IntelliJ Password Safe.
 
 ![Settings](docs/quota-settings.png)
 

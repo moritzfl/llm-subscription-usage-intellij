@@ -13,6 +13,7 @@ import com.intellij.util.ui.UIUtil
 import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.ProviderAccount
+import de.moritzf.quota.idea.settings.hasOnlyApiConnections
 import de.moritzf.quota.idea.settings.nameError
 import de.moritzf.quota.idea.settings.statusCell
 import de.moritzf.quota.idea.settings.wrappingHtml
@@ -34,7 +35,7 @@ internal class AccountHeader(
         }
     val nameField = JBTextField()
     private val nameProblem = JBLabel().apply { foreground = UIUtil.getErrorForeground() }
-    private val showInPopup = JBCheckBox(message("settings.account.showInPopup"))
+    private val showInPopup = JBCheckBox()
 
     val component = panel {
         row { cell(title) }
@@ -72,7 +73,11 @@ internal class AccountHeader(
         title.text = type.displayName
         title.icon = providerIcon(type, JBUI.scale(20), title)
         nameField.text = selected.name
-        showInPopup.isVisible = ProviderCatalog.get(type).capabilities.quota
+        val quota = ProviderCatalog.get(type).capabilities.quota
+        showInPopup.isVisible = quota || accounts().hasOnlyApiConnections()
+        showInPopup.text =
+            if (quota) message("settings.account.showInPopup")
+            else message("settings.account.showConnection")
         showInPopup.isSelected = !selected.hiddenFromPopup
         account = selected
         updateNameProblem(selected)

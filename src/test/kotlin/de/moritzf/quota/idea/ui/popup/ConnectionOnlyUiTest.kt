@@ -190,6 +190,7 @@ class ConnectionOnlyUiTest {
         account.hiddenFromPopup = true
         panel.update(QuotaUsageSnapshot(emptyMap()))
         assertTrue(texts(panel).any { it.contains("All connections are hidden") })
+        assertTrue(texts(panel).any { it.contains(message("settings.account.showConnection")) })
         assertFalse(texts(panel).any { it.contains("api.example.com") })
         assertNoQuotaUi(panel)
     }

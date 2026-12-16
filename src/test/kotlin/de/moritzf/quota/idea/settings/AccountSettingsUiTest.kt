@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.options.ConfigurationException
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
@@ -57,6 +58,28 @@ class AccountSettingsUiTest {
         assertEquals("Work", header.nameField.text)
         assertEquals("Home", second.name)
     }
+
+    @Test
+    fun hiddenApiConnectionsCanBeRestoredWhenThePopupListsConnections() =
+        SwingUtilities.invokeAndWait {
+            val state = QuotaSettingsState()
+            val api = state.addAccount(QuotaProviderType.OPENAI_COMPATIBLE)
+            api.hiddenFromPopup = true
+            val header = AccountHeader({ state.accounts }) {}
+            val toggle = header.component.descendants().filterIsInstance<JCheckBox>().single()
+            header.bind(api)
+            assertTrue(toggle.isVisible)
+            assertEquals(message("settings.account.showConnection"), toggle.text)
+            assertFalse(toggle.isSelected)
+            toggle.doClick(0)
+            assertFalse(api.hiddenFromPopup)
+            val quota = state.addAccount(QuotaProviderType.LITELLM)
+            header.bind(quota)
+            assertTrue(toggle.isVisible)
+            assertEquals(message("settings.account.showInPopup"), toggle.text)
+            header.bind(api)
+            assertFalse(toggle.isVisible)
+        }
 
     @Test
     fun failedApplyRevealsTheAffectedTab() = SwingUtilities.invokeAndWait {

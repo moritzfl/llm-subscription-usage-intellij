@@ -80,7 +80,7 @@ internal class IndicatorSettingsPanel {
                         ?.let(QuotaIndicatorSource::forProvider)
                 }
                 .distinct()
-        apiOnly = accounts.isNotEmpty() && available.isEmpty()
+        apiOnly = accounts.hasOnlyApiConnections()
         // Keep a saved preference when its provider is temporarily absent.
         val choices = listOf(QuotaIndicatorSource.LAST_USED) + available + selected
         updating = true

@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Set up accounts on the **Accounts** tab. Use **Show in quota popup** to control visibility with the keyboard or mouse. The **Indicator** tab previews the display and explains which account supplies the quota.
+- Set up accounts and choose which ones appear in the popup on the **Accounts** tab, including in API-only setups. The **Indicator** tab previews the display and explains which account supplies the quota.
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
 - Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
 - The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
