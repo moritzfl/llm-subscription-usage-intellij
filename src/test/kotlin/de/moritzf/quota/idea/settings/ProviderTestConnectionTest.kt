@@ -2,8 +2,6 @@ package de.moritzf.quota.idea.settings
 
 import com.intellij.mock.MockApplication
 import com.intellij.openapi.options.ConfigurationException
-import com.intellij.openapi.util.Disposer
-import com.intellij.ui.ExperimentalUI
 import com.intellij.ui.components.JBPasswordField
 import de.moritzf.quota.idea.common.AzureQuotaProvider
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -12,6 +10,7 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.openai.OpenAiProxyApiKeyStore
 import de.moritzf.quota.idea.openai.OpenAiProxyService
+import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.idea.ui.writeUiSnapshot
 import java.awt.Container
 import java.nio.file.Path
@@ -21,16 +20,12 @@ import javax.swing.JComboBox
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
 import javax.swing.JTextField
-import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 class ProviderTestConnectionTest {
     private fun registerProxy(): OpenAiProxyService {
@@ -231,48 +226,21 @@ class ProviderTestConnectionTest {
             }
         }
 
-    private fun onEdt(block: () -> Unit) {
-        SwingUtilities.invokeAndWait {
-            val disposable = Disposer.newDisposable()
-            val app = MockApplication.setUp(disposable)
-            val job = SupervisorJob()
-            app.registerService(
-                com.intellij.openapi.client.ClientSessionsManager::class.java,
-                com.intellij.openapi.client.ClientSessionsManager<
-                    com.intellij.openapi.client.ClientAppSession,
-                >(
-                    CoroutineScope(job + Dispatchers.Default),
-                ),
+    private fun onEdt(block: () -> Unit) = onFormEdt {
+        val settings = QuotaSettingsState()
+        registerService(QuotaSettingsState::class.java, settings)
+        val usage =
+            QuotaUsageService(
+                providers = emptyList(),
+                settingsProvider = { settings },
+                updatePublisher = {},
+                scheduleOnInit = false,
             )
-            app.registerService(
-                CoroutineScope::class.java,
-                CoroutineScope(job + Dispatchers.Default),
-            )
-            app.registerService(
-                ExperimentalUI::class.java,
-                object : ExperimentalUI() {
-                    override fun saveCurrentValueAndReapplyDefaultLaf() = Unit
-
-                    override fun earlyInitValue() = true
-                },
-            )
-            val settings = QuotaSettingsState()
-            app.registerService(QuotaSettingsState::class.java, settings)
-            val usage =
-                QuotaUsageService(
-                    providers = emptyList(),
-                    settingsProvider = { settings },
-                    updatePublisher = {},
-                    scheduleOnInit = false,
-                )
-            app.registerService(QuotaUsageService::class.java, usage)
-            try {
-                block()
-            } finally {
-                usage.dispose()
-                job.cancel()
-                Disposer.dispose(disposable)
-            }
+        registerService(QuotaUsageService::class.java, usage)
+        try {
+            block()
+        } finally {
+            usage.dispose()
         }
     }
 }

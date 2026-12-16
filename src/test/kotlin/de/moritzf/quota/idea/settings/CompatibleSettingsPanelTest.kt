@@ -459,35 +459,14 @@ class CompatibleSettingsPanelTest {
             sequenceOf(it) + if (it is java.awt.Container) descendants(it) else emptySequence()
         }
 
-    private fun onEdt(block: () -> Unit) {
-        SwingUtilities.invokeAndWait {
-            val disposable = com.intellij.openapi.util.Disposer.newDisposable()
-            val app = com.intellij.mock.MockApplication.setUp(disposable)
-            val job = kotlinx.coroutines.SupervisorJob()
-            app.registerService(
-                kotlinx.coroutines.CoroutineScope::class.java,
-                kotlinx.coroutines.CoroutineScope(job + kotlinx.coroutines.Dispatchers.Default),
-            )
-            app.registerService(
-                com.intellij.ui.ExperimentalUI::class.java,
-                object : com.intellij.ui.ExperimentalUI() {
-                    override fun saveCurrentValueAndReapplyDefaultLaf() = Unit
-
-                    override fun earlyInitValue() = true
-                },
-            )
-            app.registerService(
+    private fun onEdt(block: () -> Unit) =
+        de.moritzf.quota.idea.ui.onFormEdt {
+            registerService(
                 com.intellij.openapi.actionSystem.ActionManager::class.java,
                 FormActionManager(),
             )
-            try {
-                block()
-            } finally {
-                job.cancel()
-                com.intellij.openapi.util.Disposer.dispose(disposable)
-            }
+            block()
         }
-    }
 
     /** Headless forms look up actions for controls such as groups and browser links. */
     internal class FormActionManager : com.intellij.openapi.actionSystem.ActionManager() {
