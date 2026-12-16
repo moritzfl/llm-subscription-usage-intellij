@@ -8,7 +8,6 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.popup.ListSeparator
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.GroupedComboBoxRenderer
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
@@ -122,11 +121,7 @@ internal class SubscriptionProxySettingsPanel(
     private val providerStatusLabel = JBLabel().apply { isVisible = false }
     private val logsStatusLabel = JBLabel().apply { isVisible = false }
     private val completionsModelCombo =
-        ComboBox<String>().shrinkable().apply {
-            prototypeDisplayValue = "sg-grok-4.6"
-            // GroupedComboBoxRenderer reads headings from IntelliJ's popup model.
-            setSwingPopup(false)
-        }
+        ComboBox<String>().shrinkable().apply { prototypeDisplayValue = "sg-grok-4.6" }
     private var completionsGroupHeaders: Map<String, ListSeparator> = emptyMap()
     private var completionsModelLabels: Map<String, String> = emptyMap()
     private val completionsModelWarning = ExplainerWarningIcon()
@@ -193,13 +188,9 @@ internal class SubscriptionProxySettingsPanel(
     private var proxyApiKeyLoadError: String? = null
 
     init {
-        completionsModelCombo.renderer =
-            object : GroupedComboBoxRenderer<String>(completionsModelCombo) {
-                override fun getText(item: String): String = completionsModelLabels[item] ?: item
-
-                override fun separatorFor(value: String): ListSeparator? =
-                    completionsGroupHeaders[value]
-            }
+        completionsModelCombo.renderModels(group = { completionsGroupHeaders[it] }) {
+            completionsModelLabels[it] ?: it
+        }
         generateProxyApiKeyButton.addActionListener {
             setProxyApiKeyText(OpenAiProxyApiKeyStore.getInstance().generateApiKeyForEditing())
         }
@@ -289,7 +280,7 @@ internal class SubscriptionProxySettingsPanel(
                     }
                     row {
                         comment(
-                            message("settings.proxy.fim.help", COMPLETIONS_OFF),
+                            message("settings.proxy.fim.help"),
                             MAX_LINE_LENGTH_WORD_WRAP,
                         )
                     }

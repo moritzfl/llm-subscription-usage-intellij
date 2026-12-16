@@ -7,7 +7,6 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.popup.ListSeparator
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.GroupedComboBoxRenderer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
@@ -29,6 +28,8 @@ import de.moritzf.quota.azure.preferredAzureOcrSelection
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import java.awt.event.ItemEvent
 import javax.swing.DefaultComboBoxModel
 import javax.swing.Timer
@@ -51,13 +52,7 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
     val locationField = JBTextField().apply { columns = 16 }
     val deploymentsField = JBTextField().apply { columns = 28 }
     val ocrDeploymentCombo =
-        ComboBox<String>()
-            .apply {
-                prototypeDisplayValue = "mistral-document-ai-2512"
-                // GroupedComboBoxRenderer reads headings from IntelliJ's popup model.
-                setSwingPopup(false)
-            }
-            .shrinkable()
+        ComboBox<String>().shrinkable().apply { prototypeDisplayValue = "mistral-document-ai-2512" }
     private lateinit var documentHintRow: Row
     override val visionModelCombo = VisionModelCombo(groupUnverified = true)
     private var documentGroupHeaders: Map<String, ListSeparator> = emptyMap()
@@ -75,20 +70,15 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
 
     init {
         accountCombo.renderer = AzureAccountRenderer()
-        ocrDeploymentCombo.renderer =
-            object : GroupedComboBoxRenderer<String>(ocrDeploymentCombo) {
-                override fun getText(item: String): String =
-                    when {
-                        item == AZURE_DOCUMENT_INTELLIGENCE_LAYOUT ->
-                            "Azure Document Intelligence · prebuilt-layout"
-                        isAzureCohereSelection(item) -> azureOcrDeploymentId(item)
-                        isAzureNativePdfSelection(item) -> azureNativePdfDeploymentId(item)
-                        else -> item
-                    }
-
-                override fun separatorFor(value: String): ListSeparator? =
-                    documentGroupHeaders[value]
+        ocrDeploymentCombo.renderModels(group = { documentGroupHeaders[it] }) { item ->
+            when {
+                item == AZURE_DOCUMENT_INTELLIGENCE_LAYOUT ->
+                    message("settings.azure.document.layout")
+                isAzureCohereSelection(item) -> azureOcrDeploymentId(item)
+                isAzureNativePdfSelection(item) -> azureNativePdfDeploymentId(item)
+                else -> item
             }
+        }
         accountCombo.addItemListener { event ->
             if (suppressSelection || event.stateChange != ItemEvent.SELECTED) return@addItemListener
             val selected = event.item as? AzureCliAccount ?: return@addItemListener
@@ -195,37 +185,14 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
                             MAX_LINE_LENGTH_WORD_WRAP,
                         )
                 }
-                row(message("settings.model.document.label")) {
-                    cell(ocrDeploymentCombo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(
-                        documentTestButton(
-                            de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider.AZURE,
-                            { (ocrDeploymentCombo.selectedItem as? String).orEmpty() },
-                            { this@AzureSettingsPanel },
-                            ocrDeploymentCombo,
-                        ),
-                    )
-                }
-                row(message("settings.model.vision.label")) {
-                    cell(visionModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(
-                        visionTestButton(
-                            de.moritzf.quota.idea.mcp.VisionProvider.AZURE,
-                            visionModelCombo,
-                            { this@AzureSettingsPanel },
-                        ),
-                    )
+                documentModelRow(DocumentToMarkdownProvider.AZURE, ocrDeploymentCombo) {
+                    this@AzureSettingsPanel
                 }
                 documentHintRow =
                     row { comment(message("settings.azure.document.nativePdf.help")) }
                         .visible(false)
                 row { comment(message("settings.azure.document.selection.help")) }
+                visionModelRow(VisionProvider.AZURE, visionModelCombo) { this@AzureSettingsPanel }
                 row {
                     browserLink(
                         "Azure OpenAI auth (Microsoft documentation)",

@@ -14,6 +14,7 @@ import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.kimi.KimiAuthService
 import de.moritzf.quota.idea.kimi.KimiCredentialsStore
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.kimi.KimiDeviceHeaders
 import de.moritzf.quota.kimi.KimiQuota
 import de.moritzf.quota.kimi.KimiRegion
@@ -175,19 +176,7 @@ internal class KimiSettingsPanel(
                 }
                 loginActions(loginButton, cancelLoginButton, logoutButton)
                 row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
-                row(message("settings.model.vision.label")) {
-                    cell(visionModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(
-                        visionTestButton(
-                            de.moritzf.quota.idea.mcp.VisionProvider.KIMI,
-                            visionModelCombo,
-                            modalityComponentProvider,
-                        ),
-                    )
-                }
+                visionModelRow(VisionProvider.KIMI, visionModelCombo, modalityComponentProvider)
             },
             createResponseSection(responseViewer),
         )

@@ -57,7 +57,7 @@ Availability depends on your account and selected model. Search, media, document
 
 - **Voice** — speech-to-text and text-to-speech; (✓) means speech-to-text only. Experimental OpenAI speech output is not counted here.
 - **Docs** — PDF/image-to-Markdown conversion. ✓ uses a dedicated document/OCR service; (✓) requires a **general-purpose model that accepts PDF files natively**. Image/vision support alone is insufficient for PDF conversion.
-- **Vision** — image questions through an image-capable model. PDF support is not required. Select a separate **Vision model** in settings; it is off (`-`) by default.
+- **Vision** — image questions through an image-capable model. PDF support is not required. Select a separate **Vision model** in settings; it defaults to **Off**.
 - **Proxy** — use subscriptions in OpenAI-compatible clients for chat and other supported requests.
 - **Code completion** — inline suggestions with **every proxy-enabled provider**. ✓ means built-in code completion (native support); (✓) means the plugin asks a chat model to generate the completion; — means unavailable. See [setup and model limits](#inline-code-completion-fim).
 
@@ -120,7 +120,7 @@ Right-click a local PDF in the Project view or editor and choose **Convert PDF t
 - **General-purpose models must accept PDFs natively through the selected provider's API.** Being able to read images is not enough. Model lists can include unverified choices; use **Test document** to check support. These models can be less precise and consume more quota than OCR.
 - **PDFBox** extracts embedded text locally, without a subscription. It does not OCR scans, rebuild tables, or export figures; reading order may be wrong.
 
-Set the **Document model** in the account's settings. It is independent of **Vision model**, which only needs image input for `subscription_vision`; use **Test vision** to check that separately. Selecting `-` disables the corresponding account setting. PDFBox remains available.
+Set the **Document model** in the account's settings. It is independent of **Vision model**, which only needs image input for `subscription_vision`; use **Test Vision** to check that separately. Select **Off** to disable either feature for this account. PDFBox remains available.
 
 For OCR figure export, choose **SVG** (default, with PNG fallback), **PNG**, or **provider images**. PNG defaults to 300 DPI with 2-point padding. Figures are saved beside the Markdown in a separate folder; the result reports missing images and fallbacks. OpenAI/Codex and SuperGrok instead estimate figure regions, so crops can be less accurate.
 
@@ -175,7 +175,7 @@ For **GPT-6.3 Astra** (`oa-gpt-6.3-astra`), `max` is the highest fixed reasoning
 1. Add an **OpenAI-compatible** or **LiteLLM** account and name the connection.
 2. Enter the API base URL (including `/v1` if required) and API key. Models load automatically; use **Refresh models** to retry.
 3. Select a model and click **Test model** to send a short chat request with your unsaved settings. If discovery is unavailable, expand **Model IDs (optional)** and enter one ID per line. A manual list replaces discovery.
-4. Optionally select separate **Vision** and **Document** models and use their test buttons. Both start off (`-`); document conversion requires native PDF input.
+4. Optionally select separate **Document** and **Vision** models and use their test buttons. Both default to **Off**; document conversion requires native PDF input.
 5. Enable the provider on the **Proxy** tab, then **Apply**. Use the existing proxy setup for Junie, AI Chat, and completion.
 
 Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint gets stable model IDs (`api-<account-id>/<model-id>`), keeping overlapping catalogs separate. Chat, streaming, tool calls, images, and native PDF parts pass through; completion uses the chat adapter. Selected vision/PDF capabilities are advertised. Other unknown capabilities and prices stay unset. Generic APIs have no quota tracking; API-only setups show a neutral indicator and connection details with local proxy status.
@@ -186,7 +186,7 @@ MCP vision/document calls use upstream model IDs. With multiple connections of o
 
 ### Inline code completion (FIM)
 
-**Every proxy-enabled provider supports inline code completion ("ghost text")**, including providers without native FIM models. Select a completion model on the Proxy tab and use **Test AI Completion** before Apply; `-` turns completion off.
+**Every proxy-enabled provider supports inline code completion ("ghost text")**, including providers without native FIM models. Select a completion model on the Proxy tab and use **Test AI Completion** before Apply. Select **Off** to disable completion.
 
 All model, document, vision, and completion tests use the current unsaved settings and call the provider directly. Apply saves the configuration for regular use.
 

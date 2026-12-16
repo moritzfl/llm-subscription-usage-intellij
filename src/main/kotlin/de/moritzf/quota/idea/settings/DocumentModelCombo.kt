@@ -20,6 +20,7 @@ internal class DocumentModelCombo(
     private val visionWarning = vision
 
     init {
+        combo.renderModels()
         combo.addItemListener { event ->
             if (event.stateChange == ItemEvent.SELECTED) updateWarning()
         }

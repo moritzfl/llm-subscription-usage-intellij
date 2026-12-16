@@ -11,6 +11,7 @@ import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.ollama.OllamaApiKeyStore
 import de.moritzf.quota.ollama.OllamaQuota
 import de.moritzf.quota.ollama.OllamaQuotaClient
@@ -87,19 +88,7 @@ internal class OllamaSettingsPanel(
                         MAX_LINE_LENGTH_WORD_WRAP,
                     )
             }
-            row(message("settings.model.vision.label")) {
-                cell(visionModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(
-                    visionTestButton(
-                        de.moritzf.quota.idea.mcp.VisionProvider.OLLAMA,
-                        visionModelCombo,
-                        modalityComponentProvider,
-                    ),
-                )
-            }
+            visionModelRow(VisionProvider.OLLAMA, visionModelCombo, modalityComponentProvider)
         }
 
         install(ollamaConfigPanel, createResponseSection(ollamaJsonViewer))

@@ -127,18 +127,13 @@ internal class CompatibleSettingsPanel(
                     row { comment(message("modelTest.chat.tooltip")) }
                 }
                 group(message("settings.compatible.group.media")) {
-                    row(message("settings.model.vision.label")) {
-                        cell(visionModel.combo).align(AlignX.FILL).resizableColumn()
-                        cell(visionTest)
-                    }
-                    row { comment(message("settings.model.vision.help")) }
-                    row(message("settings.model.document.label")) {
-                        cell(documentModel.combo).align(AlignX.FILL).resizableColumn()
-                        cell(documentModel.warning)
-                        cell(documentTest)
-                    }
-                    row { comment(message("settings.model.document.help")) }
-                    row { comment(message("settings.model.document.nativePdf.help")) }
+                    documentModelRow(
+                        documentModel.combo,
+                        documentTest,
+                        documentModel.warning,
+                        nativePdf = true,
+                    )
+                    visionModelRow(visionModel, visionTest)
                 }
                 budgetRow = row { cell(budgetButton) }
                 budgetStatusRow = row { statusCell(budgetStatus) }

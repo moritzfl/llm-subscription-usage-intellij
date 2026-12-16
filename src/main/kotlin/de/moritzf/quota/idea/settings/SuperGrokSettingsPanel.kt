@@ -4,8 +4,6 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.AlignY
-import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.LoginResult
@@ -13,6 +11,8 @@ import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.shared.DocumentModels
 import de.moritzf.quota.shared.JsonSupport
 import de.moritzf.quota.supergrok.SuperGrokQuota
@@ -173,35 +173,12 @@ internal class SuperGrokSettingsPanel(
                     "Uses plugin-managed xAI OAuth with the Grok CLI billing API. No local Grok CLI auth file is required.",
                 )
             }
-            row(message("settings.model.document.label")) {
-                cell(documentModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .gap(RightGap.SMALL)
-                    .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(documentModelCombo.warning).align(AlignY.TOP)
-                cell(
-                    documentTestButton(
-                        de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider.SUPERGROK,
-                        { documentModelCombo.selected().orEmpty() },
-                        modalityComponentProvider,
-                        documentModelCombo.combo,
-                    ),
-                )
-            }
-            row(message("settings.model.vision.label")) {
-                cell(visionModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(
-                    visionTestButton(
-                        de.moritzf.quota.idea.mcp.VisionProvider.SUPERGROK,
-                        visionModelCombo,
-                        modalityComponentProvider,
-                    ),
-                )
-            }
+            documentModelRow(
+                DocumentToMarkdownProvider.SUPERGROK,
+                documentModelCombo.combo,
+                modalityComponentProvider,
+            )
+            visionModelRow(VisionProvider.SUPERGROK, visionModelCombo, modalityComponentProvider)
         }
 
         install(configPanel, createResponseSection(jsonViewer))

@@ -2,7 +2,6 @@ package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.ListSeparator
-import com.intellij.ui.GroupedComboBoxRenderer
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.shared.DocumentModels
 import java.awt.event.ItemEvent
@@ -19,15 +18,8 @@ internal class VisionModelCombo(groupUnverified: Boolean = false) {
     private var unverifiedModels: Set<String> = emptySet()
 
     init {
-        if (groupUnverified) {
-            combo.setSwingPopup(false)
-            combo.renderer =
-                object : GroupedComboBoxRenderer<String>(combo) {
-                    override fun getText(item: String): String = item
-
-                    override fun separatorFor(value: String): ListSeparator? = groupHeaders[value]
-                }
-        }
+        if (groupUnverified) combo.renderModels(group = { groupHeaders[it] })
+        else combo.renderModels()
         combo.addItemListener { event ->
             if (event.stateChange == ItemEvent.SELECTED) combo.toolTipText = tooltip()
         }

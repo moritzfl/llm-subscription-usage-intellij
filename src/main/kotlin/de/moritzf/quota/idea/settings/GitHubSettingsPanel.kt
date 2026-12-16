@@ -5,7 +5,6 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.github.GitHubQuotaClient
@@ -20,6 +19,7 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.github.GitHubAuthService
 import de.moritzf.quota.idea.github.GitHubCredentialsStore
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.shared.DocumentModels
 import java.awt.Color
 import javax.swing.JComponent
@@ -40,19 +40,6 @@ internal class GitHubSettingsPanel(
     private val deviceLoginPanel = DeviceLoginPanel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo()
-    private val testDocumentButton =
-        documentTestButton(
-            DocumentToMarkdownProvider.GITHUB,
-            { documentModelCombo.storedValue().orEmpty() },
-            modalityComponentProvider,
-            documentModelCombo.combo,
-        )
-    private val testVisionButton =
-        visionTestButton(
-            de.moritzf.quota.idea.mcp.VisionProvider.GITHUB,
-            visionModelCombo,
-            modalityComponentProvider,
-        )
     private val responseViewer = createResponseViewer()
 
     override fun testConnection(): ProviderTestConnection =
@@ -185,21 +172,12 @@ internal class GitHubSettingsPanel(
                 }
                 loginActions(loginButton, cancelLoginButton, logoutButton)
                 row { cell(deviceLoginPanel.component).align(AlignX.FILL).resizableColumn() }
-                row(message("settings.model.document.label")) {
-                    cell(documentModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(documentModelCombo.warning).align(com.intellij.ui.dsl.builder.AlignY.TOP)
-                    cell(testDocumentButton)
-                }
-                row(message("settings.model.vision.label")) {
-                    cell(visionModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(testVisionButton)
-                }
+                documentModelRow(
+                    DocumentToMarkdownProvider.GITHUB,
+                    documentModelCombo.combo,
+                    modalityComponentProvider,
+                )
+                visionModelRow(VisionProvider.GITHUB, visionModelCombo, modalityComponentProvider)
             },
             createResponseSection(responseViewer),
         )

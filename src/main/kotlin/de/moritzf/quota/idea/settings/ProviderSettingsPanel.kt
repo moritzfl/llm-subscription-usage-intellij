@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.settings
 
+import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
@@ -10,6 +11,8 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.shared.JsonSupport
 import java.awt.Dimension
 import java.awt.Font
@@ -182,25 +185,38 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
      */
     open fun testApiKeyDrafts(): Map<String, String>? = null
 
-    protected fun documentTestButton(
-        provider: de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider,
-        selectedModel: () -> String,
+    protected fun Panel.documentModelRow(
+        provider: DocumentToMarkdownProvider,
+        combo: ComboBox<String>,
         modality: () -> JComponent?,
-        watch: javax.swing.JComboBox<*>,
-    ): DocumentTestButton =
-        DocumentTestButton(selectedModel, modality, watch) { model ->
-            prepareDocumentTest(provider, model)
-        }
+    ) {
+        val test =
+            DocumentTestButton({ (combo.selectedItem as? String).orEmpty() }, modality, combo) {
+                model ->
+                prepareDocumentTest(provider, model)
+            }
+        documentModelRow(
+            combo,
+            test,
+            documentModelCombo?.warning,
+            nativePdf =
+                provider == DocumentToMarkdownProvider.GITHUB ||
+                    provider == DocumentToMarkdownProvider.OPEN_CODE,
+        )
+    }
 
-    protected fun visionTestButton(
-        provider: de.moritzf.quota.idea.mcp.VisionProvider,
-        combo: VisionModelCombo,
+    protected fun Panel.visionModelRow(
+        provider: VisionProvider,
+        picker: VisionModelCombo,
         modality: () -> JComponent?,
-    ): VisionTestButton =
-        VisionTestButton(combo, modality) { model -> prepareVisionTest(provider, model) }
+    ) {
+        val test =
+            VisionTestButton(picker, modality) { model -> prepareVisionTest(provider, model) }
+        visionModelRow(picker, test)
+    }
 
     internal fun prepareDocumentTest(
-        provider: de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider,
+        provider: DocumentToMarkdownProvider,
         model: String,
     ): DocumentTestExecution {
         val connection = testConnection()
@@ -222,7 +238,7 @@ internal abstract class ProviderSettingsPanel : BorderLayoutPanel() {
     }
 
     internal fun prepareVisionTest(
-        provider: de.moritzf.quota.idea.mcp.VisionProvider,
+        provider: VisionProvider,
         model: String,
     ): VisionTestExecution {
         val connection = testConnection()

@@ -1,12 +1,40 @@
 package de.moritzf.quota.idea.settings
 
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import javax.swing.JList
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 
 class VisionModelComboTest {
+    @Test
+    fun closedPickerShowsOffOrTheSelectedModelWhileKeepingTheOriginalId() =
+        SwingUtilities.invokeAndWait {
+            for (grouped in listOf(false, true)) {
+                val picker = VisionModelCombo(groupUnverified = grouped)
+                picker.show(null, listOf("vision-model"))
+                fun displayName() =
+                    picker.combo.renderer
+                        .getListCellRendererComponent(
+                            JList<String>(),
+                            picker.selected(),
+                            -1,
+                            false,
+                            false,
+                        )
+                        .accessibleContext
+                        .accessibleName
+                assertEquals(message("settings.model.off"), displayName())
+                assertEquals("-", picker.selected())
+                picker.combo.selectedItem = "vision-model"
+                assertEquals("vision-model", displayName())
+                // Discovery can leave a picker unselected until the catalog arrives.
+                picker.combo.selectedIndex = -1
+                assertEquals("", displayName().orEmpty())
+            }
+        }
+
     @Test
     fun unverifiedModelsRemainSelectableAfterDeclaredVisionModels() {
         SwingUtilities.invokeAndWait {

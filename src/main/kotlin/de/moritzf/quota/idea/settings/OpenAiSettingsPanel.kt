@@ -5,8 +5,6 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.AlignY
-import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.auth.LoginResult
@@ -14,6 +12,8 @@ import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.proxy.OpenAiProxyServer
 import de.moritzf.quota.shared.DocumentModels
@@ -197,35 +197,12 @@ internal class OpenAiSettingsPanel(
             separator()
             row("Account ID:") { cell(accountIdField).resizableColumn().align(AlignX.FILL) }
             row("Email:") { cell(emailField).resizableColumn().align(AlignX.FILL) }
-            row(message("settings.model.document.label")) {
-                cell(documentModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .gap(RightGap.SMALL)
-                    .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(documentModelCombo.warning).align(AlignY.TOP)
-                cell(
-                    documentTestButton(
-                        de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider.OPEN_AI,
-                        { documentModelCombo.selected().orEmpty() },
-                        modalityComponentProvider,
-                        documentModelCombo.combo,
-                    ),
-                )
-            }
-            row(message("settings.model.vision.label")) {
-                cell(visionModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(
-                    visionTestButton(
-                        de.moritzf.quota.idea.mcp.VisionProvider.OPEN_AI,
-                        visionModelCombo,
-                        modalityComponentProvider,
-                    ),
-                )
-            }
+            documentModelRow(
+                DocumentToMarkdownProvider.OPEN_AI,
+                documentModelCombo.combo,
+                modalityComponentProvider,
+            )
+            visionModelRow(VisionProvider.OPEN_AI, visionModelCombo, modalityComponentProvider)
         }
 
         install(usageTrackingConfigPanel, createResponseSection(codexResponseViewer))

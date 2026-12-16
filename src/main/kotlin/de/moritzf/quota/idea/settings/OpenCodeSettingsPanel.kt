@@ -5,13 +5,13 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.opencode.OpenCodeAuthService
 import de.moritzf.quota.idea.opencode.OpenCodeWorkspaces
 import de.moritzf.quota.opencode.OpenCodeQuota
@@ -39,19 +39,6 @@ internal class OpenCodeSettingsPanel(
     private val workspaceStatus = JBLabel()
     override val documentModelCombo = DocumentModelCombo(DocumentModels.OFF, vision = true)
     override val visionModelCombo = VisionModelCombo(groupUnverified = true)
-    private val testDocumentButton =
-        documentTestButton(
-            DocumentToMarkdownProvider.OPEN_CODE,
-            { documentModelCombo.storedValue().orEmpty() },
-            modalityComponentProvider,
-            documentModelCombo.combo,
-        )
-    private val testVisionButton =
-        visionTestButton(
-            de.moritzf.quota.idea.mcp.VisionProvider.OPEN_CODE,
-            visionModelCombo,
-            modalityComponentProvider,
-        )
     private val responseViewer = createResponseViewer()
 
     override fun testConnection(): ProviderTestConnection =
@@ -179,21 +166,16 @@ internal class OpenCodeSettingsPanel(
                 }
                 row { statusCell(workspaceStatus) }
                 row { text("To change a browser-scoped organization, log in again.") }
-                row(message("settings.model.document.label")) {
-                    cell(documentModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(documentModelCombo.warning).align(com.intellij.ui.dsl.builder.AlignY.TOP)
-                    cell(testDocumentButton)
-                }
-                row(message("settings.model.vision.label")) {
-                    cell(visionModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(testVisionButton)
-                }
+                documentModelRow(
+                    DocumentToMarkdownProvider.OPEN_CODE,
+                    documentModelCombo.combo,
+                    modalityComponentProvider,
+                )
+                visionModelRow(
+                    VisionProvider.OPEN_CODE,
+                    visionModelCombo,
+                    modalityComponentProvider,
+                )
             },
             createResponseSection(responseViewer),
         )

@@ -15,6 +15,7 @@ import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.minimax.MiniMaxApiKeyStore
 import de.moritzf.quota.minimax.MiniMaxQuota
 import de.moritzf.quota.minimax.MiniMaxQuotaClient
@@ -80,19 +81,7 @@ internal class MiniMaxSettingsPanel(
                     cell(apiKey.checkButton { _, key -> checkKey(key) })
                 }
                 secretFeedback(apiKey)
-                row(message("settings.model.vision.label")) {
-                    cell(visionModelCombo.combo)
-                        .align(AlignX.FILL)
-                        .resizableColumn()
-                        .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                    cell(
-                        visionTestButton(
-                            de.moritzf.quota.idea.mcp.VisionProvider.MINIMAX,
-                            visionModelCombo,
-                            modalityComponentProvider,
-                        ),
-                    )
-                }
+                visionModelRow(VisionProvider.MINIMAX, visionModelCombo, modalityComponentProvider)
                 separator()
                 row("MiniMax Code:") { statusCell(codeStatusLabel) }
                 loginActions(codeLoginButton, codeCancelButton, codeLogoutButton)

@@ -5,11 +5,12 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
+import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.zai.ZaiApiKeyStore
 import de.moritzf.quota.shared.DocumentModels
 import de.moritzf.quota.zai.ZaiOcrClient
@@ -55,33 +56,12 @@ internal class ZaiSettingsPanel(
                 cell(apiKey.checkButton { _, key -> { ZaiQuotaClient().fetchQuota(key) } })
             }
             secretFeedback(apiKey)
-            row(message("settings.model.document.label")) {
-                cell(documentModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .comment(message("settings.model.document.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(
-                    documentTestButton(
-                        de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider.ZAI,
-                        { documentModelCombo.selected().orEmpty() },
-                        modalityComponentProvider,
-                        documentModelCombo.combo,
-                    ),
-                )
-            }
-            row(message("settings.model.vision.label")) {
-                cell(visionModelCombo.combo)
-                    .align(AlignX.FILL)
-                    .resizableColumn()
-                    .comment(message("settings.model.vision.help"), MAX_LINE_LENGTH_WORD_WRAP)
-                cell(
-                    visionTestButton(
-                        de.moritzf.quota.idea.mcp.VisionProvider.ZAI,
-                        visionModelCombo,
-                        modalityComponentProvider,
-                    ),
-                )
-            }
+            documentModelRow(
+                DocumentToMarkdownProvider.ZAI,
+                documentModelCombo.combo,
+                modalityComponentProvider,
+            )
+            visionModelRow(VisionProvider.ZAI, visionModelCombo, modalityComponentProvider)
         }
 
         install(configPanel, createResponseSection(zaiJsonViewer))
