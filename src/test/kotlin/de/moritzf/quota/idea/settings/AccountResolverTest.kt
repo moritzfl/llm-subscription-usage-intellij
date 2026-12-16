@@ -101,6 +101,21 @@ class AccountResolverTest {
     }
 
     @Test
+    fun exactIdWinsOverAnEarlierAccountNameWhenPinningASelection() {
+        val state = twoOpenAi()
+        state.accounts.first().name = "Personal"
+        state.accounts.last().name = "Home"
+        val selected =
+            AccountResolver.resolve(
+                QuotaProviderType.OPEN_AI,
+                accountParam = "personal",
+                capability = AccountCapability.DOCUMENT_TO_MARKDOWN,
+                settings = state,
+            )
+        assertEquals("Home", selected.name)
+    }
+
+    @Test
     fun pinnedAccountIgnoresFailover() {
         val state = twoOpenAi()
         val exhausted = mapOf("openai" to exhaustedOpenAi())

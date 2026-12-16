@@ -114,7 +114,7 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 
 ## PDF to Markdown
 
-Right-click a local PDF in the Project view or editor and choose **Convert PDF to Markdown...**. Select the provider, figure export, and output location; the resulting Markdown opens in the editor. AI clients can use `subscription_document_to_markdown` for the same task.
+Right-click a local PDF in the Project view or editor and choose **Convert PDF to Markdown...**. Select the provider, figure export, and output location; the resulting Markdown opens in the editor. With multiple logins, the conversion and alt text pickers each list the accounts configured for that task. The dialog uses the account and model you select. AI clients can use `subscription_document_to_markdown` for conversion.
 
 - **Document/OCR models** are the preferred choice for text recognition and layout, through Mistral, Z.ai, or an Azure document service.
 - **General-purpose models must accept PDFs natively through the selected provider's API.** Being able to read images is not enough. Model lists can include unverified choices; use **Test document** to check support. These models can be less precise and consume more quota than OCR.

@@ -21,16 +21,17 @@ import com.intellij.openapi.ui.TextFieldWithBrowseButton
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.AlignY
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
-import de.moritzf.quota.idea.compatible.isCompatibleConnection
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
-import de.moritzf.quota.idea.settings.DocumentModelSelection
 import de.moritzf.quota.idea.settings.ExplainerWarningIcon
+import de.moritzf.quota.idea.settings.shrinkable
 import de.moritzf.quota.shared.DocumentImageFormat
 import de.moritzf.quota.shared.DocumentImageOptions
 import de.moritzf.quota.shared.DocumentMarkdown
@@ -42,6 +43,7 @@ import java.nio.file.InvalidPathException
 import java.nio.file.Path
 import javax.swing.DefaultListCellRenderer
 import javax.swing.JComponent
+import javax.swing.JList
 import javax.swing.JSpinner
 import javax.swing.SpinnerNumberModel
 
@@ -83,8 +85,7 @@ class ConvertPdfToMarkdownAction : AnAction(), DumbAware {
                     ConvertPdfToMarkdownDialog(project, source, connections, visionConnections)
                 if (!dialog.showAndGet()) return@invokeLater
                 val destination = dialog.outputFile()
-                val provider = dialog.provider()
-                val accountId = dialog.accountId()
+                val connection = dialog.connection()
                 val includeImages = dialog.includeImages()
                 val imageOptions = dialog.imageOptions()
                 val altTextVision = dialog.altTextVision()
@@ -121,12 +122,13 @@ class ConvertPdfToMarkdownAction : AnAction(), DumbAware {
                                     }
                                 conversion =
                                     PdfDocumentConversion.convert(
-                                        provider,
+                                        connection.provider,
                                         source,
                                         destination,
                                         includeImages,
                                         imageOptions,
-                                        accountId = accountId,
+                                        model = connection.model,
+                                        accountId = connection.accountId,
                                         progress = progress,
                                     )
                                 if (includeImages && altTextVision != null) {
@@ -211,54 +213,21 @@ private class ConvertPdfToMarkdownDialog(
 ) : DialogWrapper(project) {
     private val defaultFileName = checkNotNull(DocumentMarkdown.defaultOutput(source)).fileName
     private val providerCombo =
-        ComboBox(connections.toTypedArray()).apply {
+        ComboBox(connections.toTypedArray()).shrinkable().apply {
             renderer =
-                object : DefaultListCellRenderer() {
-                    override fun getListCellRendererComponent(
-                        list: javax.swing.JList<*>?,
-                        value: Any?,
+                object : SimpleListCellRenderer<DocumentConnection>() {
+                    override fun customize(
+                        list: JList<out DocumentConnection>,
+                        value: DocumentConnection?,
                         index: Int,
-                        isSelected: Boolean,
-                        cellHasFocus: Boolean,
-                    ): java.awt.Component {
-                        super.getListCellRendererComponent(
-                            list,
-                            value,
-                            index,
-                            isSelected,
-                            cellHasFocus,
-                        )
-                        val connection = value as? DocumentConnection
-                        val provider = connection?.provider
-                        text =
-                            when (provider) {
-                                DocumentToMarkdownProvider.MISTRAL -> "Mistral OCR"
-                                DocumentToMarkdownProvider.AZURE -> "Azure document model"
-                                DocumentToMarkdownProvider.ZAI -> "Z.ai GLM-OCR"
-                                DocumentToMarkdownProvider.OPEN_AI -> "OpenAI/Codex vision"
-                                DocumentToMarkdownProvider.SUPERGROK -> "SuperGrok vision"
-                                DocumentToMarkdownProvider.GITHUB -> "GitHub Copilot"
-                                DocumentToMarkdownProvider.OPEN_CODE -> "OpenCode"
-                                DocumentToMarkdownProvider.OPENAI_COMPATIBLE,
-                                DocumentToMarkdownProvider.LITELLM ->
-                                    provider.providerType?.displayName.orEmpty() +
-                                        (connection.accountName?.let { " · $it" } ?: "")
-                                DocumentToMarkdownProvider.PDFBOX ->
-                                    "PDFBox text extraction (local)"
-                                else -> ""
-                            }
+                        selected: Boolean,
+                        hasFocus: Boolean,
+                    ) {
+                        text = value?.label.orEmpty()
                         // Popup rows only. The closed field keeps the separate explainer icon.
                         icon =
-                            if (
-                                index >= 0 &&
-                                    provider != null &&
-                                    DocumentModelSelection.showsConversionWarning(provider)
-                            ) {
-                                AllIcons.General.Warning
-                            } else {
-                                null
-                            }
-                        return this
+                            if (index >= 0 && value?.warning != null) AllIcons.General.Warning
+                            else null
                     }
                 }
         }
@@ -301,32 +270,10 @@ private class ConvertPdfToMarkdownDialog(
                 toolTipText = "Select a vision model in settings first."
         }
     private val altTextCombo =
-        ComboBox(visionConnections.toTypedArray()).apply {
-            renderer =
-                object : DefaultListCellRenderer() {
-                    override fun getListCellRendererComponent(
-                        list: javax.swing.JList<*>?,
-                        value: Any?,
-                        index: Int,
-                        isSelected: Boolean,
-                        cellHasFocus: Boolean,
-                    ): java.awt.Component {
-                        super.getListCellRendererComponent(
-                            list,
-                            value,
-                            index,
-                            isSelected,
-                            cellHasFocus,
-                        )
-                        val connection = value as? VisionConnection
-                        text =
-                            connection?.let {
-                                it.provider.providerType.displayName +
-                                    (it.accountName?.let { name -> " · $name" } ?: "")
-                            } ?: ""
-                        return this
-                    }
-                }
+        ComboBox(visionConnections.toTypedArray()).shrinkable().apply {
+            renderer = SimpleListCellRenderer.create<VisionConnection>("") { it.label }
+            addActionListener { toolTipText = (selectedItem as? VisionConnection)?.label }
+            toolTipText = (selectedItem as? VisionConnection)?.label
         }
     private val dpiCombo = ComboBox(arrayOf(150, 300, 600)).apply { selectedItem = 300 }
     private val paddingSpinner = JSpinner(SpinnerNumberModel(2.0, 0.0, 72.0, 1.0))
@@ -441,10 +388,7 @@ private class ConvertPdfToMarkdownDialog(
         else ValidationInfo("Output file must end in .md.", outputField)
     }
 
-    fun provider(): DocumentToMarkdownProvider =
-        (providerCombo.selectedItem as DocumentConnection).provider
-
-    fun accountId(): String? = (providerCombo.selectedItem as DocumentConnection).accountId
+    fun connection(): DocumentConnection = providerCombo.selectedItem as DocumentConnection
 
     fun includeImages(): Boolean = imagesCheckBox.isSelected
 
@@ -463,13 +407,9 @@ private class ConvertPdfToMarkdownDialog(
     fun outputFile(): Path = resolveMarkdownOutput(source, outputField.text)
 
     private fun updateImageControls() {
-        val pdfBox = provider() == DocumentToMarkdownProvider.PDFBOX
-        val textOnly =
-            pdfBox ||
-                provider().providerType.isCompatibleConnection() ||
-                provider() == DocumentToMarkdownProvider.GITHUB ||
-                provider() == DocumentToMarkdownProvider.OPEN_CODE
-        if (textOnly) {
+        val selected = connection()
+        providerCombo.toolTipText = selected.label
+        if (selected.figures == FigureExport.NONE) {
             if (imagesCheckBox.isEnabled) restoreImages = imagesCheckBox.isSelected
             imagesCheckBox.isSelected = false
             imagesCheckBox.isEnabled = false
@@ -477,26 +417,15 @@ private class ConvertPdfToMarkdownDialog(
             imagesCheckBox.isEnabled = true
             imagesCheckBox.isSelected = restoreImages
         }
-        val hint =
-            if (pdfBox) DocumentModels.PDFBOX_WARNING
-            else DocumentModelSelection.visionHint(provider())
         val title =
             when {
-                pdfBox -> "Text extraction only"
-                provider() == DocumentToMarkdownProvider.GITHUB ||
-                    provider() == DocumentToMarkdownProvider.OPEN_CODE -> "Native PDF, not OCR"
-                provider() == DocumentToMarkdownProvider.AZURE -> "Not a document or OCR model"
-                else -> "Not a document or OCR model"
+                selected.provider == DocumentToMarkdownProvider.PDFBOX ->
+                    message("pdf.warning.local")
+                selected.figures == FigureExport.NONE -> message("pdf.warning.native")
+                else -> message("settings.model.document.warning.title")
             }
-        warningIcon.setExplainer(title, hint)
-        val enabled =
-            imagesCheckBox.isSelected &&
-                provider() in
-                    listOf(
-                        DocumentToMarkdownProvider.MISTRAL,
-                        DocumentToMarkdownProvider.AZURE,
-                        DocumentToMarkdownProvider.ZAI,
-                    )
+        warningIcon.setExplainer(title, selected.warning)
+        val enabled = imagesCheckBox.isSelected && selected.figures == FigureExport.OCR
         formatCombo.isEnabled = enabled
         val localExport = enabled && formatCombo.selectedItem != DocumentImageFormat.PROVIDER
         dpiCombo.isEnabled = localExport

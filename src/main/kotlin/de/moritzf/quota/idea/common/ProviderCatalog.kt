@@ -421,27 +421,21 @@ internal object ProviderCatalog {
                 isWebSearchConfigured = {
                     !MistralApiKeyStore.getInstance().loadBlocking().isNullOrBlank()
                 },
-                isWebSearchConfiguredForAccount = { accountId ->
-                    !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
-                },
+                isWebSearchConfiguredForAccount = ::mistralApiKeyPresent,
                 isImageGenerationConfigured = {
                     !MistralApiKeyStore.getInstance().loadBlocking().isNullOrBlank()
                 },
-                isImageGenerationConfiguredForAccount = { accountId ->
-                    !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
-                },
+                isImageGenerationConfiguredForAccount = ::mistralApiKeyPresent,
                 isVoiceConfigured = {
                     !MistralApiKeyStore.getInstance().loadBlocking().isNullOrBlank()
                 },
-                isVoiceConfiguredForAccount = { accountId ->
-                    !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
-                },
+                isVoiceConfiguredForAccount = ::mistralApiKeyPresent,
                 isDocumentConfigured = {
                     !MistralApiKeyStore.getInstance().loadBlocking().isNullOrBlank()
                 },
-                isDocumentConfiguredForAccount = { accountId ->
-                    !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
-                },
+                isDocumentConfiguredForAccount = ::mistralApiKeyPresent,
+                isVisionConfigured = { mistralApiKeyPresent(QuotaProviderType.MISTRAL.id) },
+                isVisionConfiguredForAccount = ::mistralApiKeyPresent,
                 isProxyConfigured = { onLoaded ->
                     anyAccount(QuotaProviderType.MISTRAL) { id ->
                         !MistralApiKeyStore.forAccount(id).load(onLoaded = onLoaded).isNullOrBlank()
@@ -799,6 +793,9 @@ internal object ProviderCatalog {
         }
         return result
     }
+
+    private fun mistralApiKeyPresent(accountId: String): Boolean =
+        !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
 
     private fun oauthAccessTokenPresent(type: QuotaProviderType): Boolean {
         return QuotaAuthService.getInstance().hasCredentialsBlocking(type)

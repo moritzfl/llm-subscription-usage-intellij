@@ -51,9 +51,8 @@ internal object AccountResolver {
         val accounts = settings.accountsOf(type)
         val pinned = accountParam?.trim()?.takeIf { it.isNotEmpty() }
         if (pinned != null) {
-            return accounts.firstOrNull {
-                it.id == pinned || it.name.equals(pinned, ignoreCase = true)
-            }
+            return accounts.firstOrNull { it.id == pinned }
+                ?: accounts.firstOrNull { it.name.equals(pinned, ignoreCase = true) }
                 ?: throw AccountResolveException(
                     "No ${type.displayName} account named '$pinned'. Available: ${accountNames(accounts)}",
                 )

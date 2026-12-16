@@ -1,10 +1,12 @@
 package de.moritzf.quota.idea.settings
 
-import de.moritzf.quota.azure.azureDocumentSelectionUsesVision
-import de.moritzf.quota.idea.common.AzureQuotaProvider
+import de.moritzf.quota.azure.AZURE_DOCUMENT_INTELLIGENCE_LAYOUT
+import de.moritzf.quota.azure.azureNativePdfDeploymentId
+import de.moritzf.quota.azure.azureOcrDeploymentId
+import de.moritzf.quota.azure.isAzureCohereSelection
+import de.moritzf.quota.azure.isAzureNativePdfSelection
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
-import de.moritzf.quota.idea.mcp.DocumentToMarkdownProvider
 import de.moritzf.quota.openai.proxy.OpenAiProxyServer
 import de.moritzf.quota.shared.DocumentModels
 import de.moritzf.quota.zai.ZaiOcrClient
@@ -65,59 +67,12 @@ internal object DocumentModelSelection {
         }
     }
 
-    /** Vision and local PDFBox are usable, but worse than a document or OCR model. */
-    fun showsConversionWarning(provider: DocumentToMarkdownProvider): Boolean =
-        when (provider) {
-            DocumentToMarkdownProvider.OPEN_AI,
-            DocumentToMarkdownProvider.SUPERGROK,
-            DocumentToMarkdownProvider.GITHUB,
-            DocumentToMarkdownProvider.OPENAI_COMPATIBLE,
-            DocumentToMarkdownProvider.LITELLM,
-            DocumentToMarkdownProvider.OPEN_CODE,
-            DocumentToMarkdownProvider.PDFBOX -> true
-            DocumentToMarkdownProvider.AZURE -> azureVisionSelected()
-            else -> false
+    fun azureLabel(selection: String): String =
+        when {
+            selection == AZURE_DOCUMENT_INTELLIGENCE_LAYOUT ->
+                message("settings.azure.document.layout")
+            isAzureCohereSelection(selection) -> azureOcrDeploymentId(selection)
+            isAzureNativePdfSelection(selection) -> azureNativePdfDeploymentId(selection)
+            else -> selection
         }
-
-    fun visionHint(provider: DocumentToMarkdownProvider): String? {
-        if (provider == DocumentToMarkdownProvider.AZURE) {
-            return if (azureVisionSelected()) message("settings.azure.document.warning") else null
-        }
-        if (
-            provider == DocumentToMarkdownProvider.OPENAI_COMPATIBLE ||
-                provider == DocumentToMarkdownProvider.LITELLM ||
-                provider == DocumentToMarkdownProvider.GITHUB ||
-                provider == DocumentToMarkdownProvider.OPEN_CODE
-        ) {
-            return message("settings.model.document.warning")
-        }
-        if (
-            provider != DocumentToMarkdownProvider.OPEN_AI &&
-                provider != DocumentToMarkdownProvider.SUPERGROK
-        )
-            return null
-        val type = provider.providerType ?: return null
-        val model = runCatching {
-            val account =
-                AccountResolver.resolve(type, capability = AccountCapability.DOCUMENT_TO_MARKDOWN)
-            forAccount(type, account.id)
-        }
-            .getOrNull()
-        val warning = message("settings.model.document.warning")
-        return if (model.isNullOrBlank()) warning
-        else message("settings.model.document.warning.withModel", model, warning)
-    }
-
-    private fun azureVisionSelected(): Boolean {
-        val selection = runCatching {
-            val account =
-                AccountResolver.resolve(
-                    QuotaProviderType.AZURE,
-                    capability = AccountCapability.DOCUMENT_TO_MARKDOWN,
-                )
-            AzureQuotaProvider.ocrDeploymentForAccount(account.id)
-        }
-            .getOrNull()
-        return azureDocumentSelectionUsesVision(selection)
-    }
 }

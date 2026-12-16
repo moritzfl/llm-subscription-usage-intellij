@@ -13,16 +13,12 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
-import de.moritzf.quota.azure.AZURE_DOCUMENT_INTELLIGENCE_LAYOUT
 import de.moritzf.quota.azure.AzureCli
 import de.moritzf.quota.azure.AzureCliAccount
 import de.moritzf.quota.azure.AzureQuota
 import de.moritzf.quota.azure.azureDocumentComboChoices
 import de.moritzf.quota.azure.azureNativePdfChoices
-import de.moritzf.quota.azure.azureNativePdfDeploymentId
-import de.moritzf.quota.azure.azureOcrDeploymentId
 import de.moritzf.quota.azure.azureOcrDeployments
-import de.moritzf.quota.azure.isAzureCohereSelection
 import de.moritzf.quota.azure.isAzureNativePdfSelection
 import de.moritzf.quota.azure.preferredAzureOcrSelection
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -70,15 +66,10 @@ internal class AzureSettingsPanel : ProviderSettingsPanel() {
 
     init {
         accountCombo.renderer = AzureAccountRenderer()
-        ocrDeploymentCombo.renderModels(group = { documentGroupHeaders[it] }) { item ->
-            when {
-                item == AZURE_DOCUMENT_INTELLIGENCE_LAYOUT ->
-                    message("settings.azure.document.layout")
-                isAzureCohereSelection(item) -> azureOcrDeploymentId(item)
-                isAzureNativePdfSelection(item) -> azureNativePdfDeploymentId(item)
-                else -> item
-            }
-        }
+        ocrDeploymentCombo.renderModels(
+            group = { documentGroupHeaders[it] },
+            name = DocumentModelSelection::azureLabel,
+        )
         accountCombo.addItemListener { event ->
             if (suppressSelection || event.stateChange != ItemEvent.SELECTED) return@addItemListener
             val selected = event.item as? AzureCliAccount ?: return@addItemListener

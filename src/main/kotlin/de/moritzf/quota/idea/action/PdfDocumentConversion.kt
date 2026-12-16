@@ -42,27 +42,27 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
 
-internal data class DocumentConnection(
-    val provider: DocumentToMarkdownProvider,
-    val accountId: String? = null,
-    val accountName: String? = null,
-)
-
 /** IDE-side entry point; no dependency on the optional IntelliJ MCP server. */
 internal object PdfDocumentConversion {
     fun availableConnections(): List<DocumentConnection> {
         val settings = QuotaSettingsState.getInstance()
         return DocumentToMarkdownProvider.entries.flatMap { choice ->
             val type = choice.providerType ?: return@flatMap listOf(DocumentConnection(choice))
-            val descriptor = ProviderCatalog.get(type)
-            val accounts = settings.accountsOf(type)
-            if (type.isCompatibleConnection()) {
-                accounts
-                    .filter { descriptor.isDocumentConfiguredForAccount(it.id) }
-                    .map { DocumentConnection(choice, it.id, it.name.takeIf { accounts.size > 1 }) }
-            } else if (accounts.any { descriptor.isDocumentConfiguredForAccount(it.id) }) {
-                listOf(DocumentConnection(choice))
-            } else emptyList()
+            val multiple = settings.accountTypeHasDuplicates(type)
+            settings
+                .pdfAccounts(
+                    type,
+                    AccountCapability.DOCUMENT_TO_MARKDOWN,
+                    ProviderCatalog.get(type).isDocumentConfiguredForAccount,
+                )
+                .mapNotNull { account ->
+                    val model =
+                        if (choice == DocumentToMarkdownProvider.AZURE)
+                            AzureQuotaProvider.ocrDeploymentForAccount(account.id)
+                                ?: return@mapNotNull null
+                        else DocumentModelSelection.forAccount(type, account.id)
+                    DocumentConnection(choice, account.id, account.name.takeIf { multiple }, model)
+                }
         }
     }
 
@@ -275,6 +275,7 @@ internal object PdfDocumentConversion {
                 vision.provider,
                 image,
                 MarkdownAltText.PROMPT,
+                model = vision.model,
                 accountId = vision.accountId,
             )
         }
