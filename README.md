@@ -176,13 +176,13 @@ For **GPT-6.3 Astra** (`oa-gpt-6.3-astra`), `max` is the highest fixed reasoning
 
 1. Add an **OpenAI-compatible** or **LiteLLM** account and name the connection.
 2. Enter the API base URL (including `/v1` if required) and API key. Models load automatically; use **Refresh models** to retry.
-3. Select a model and click **Test model** to send a short chat request with your unsaved settings. If discovery is unavailable, expand **Model IDs (optional)** and enter one ID per line. A manual list replaces discovery.
+3. Select a **Chat model** and click **Test** to send a short request with your unsaved settings. If discovery is unavailable, expand **Model IDs (Optional)** and enter one ID per line. A manual list replaces discovery.
 4. Optionally select separate **Document** and **Vision** models and use their test buttons. Both default to **Off**; document conversion requires native PDF input.
 5. Enable the provider on the **Proxy** tab, then **Apply**. Use the existing proxy setup for Junie, AI Chat, and completion.
 
 Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint gets stable model IDs (`api-<account-id>/<model-id>`), keeping overlapping catalogs separate. Chat, streaming, tool calls, images, and native PDF parts pass through; completion uses the chat adapter. Selected vision/PDF capabilities are advertised. Other unknown capabilities and prices stay unset. Generic APIs have no quota tracking; API-only setups show a neutral indicator and connection details with local proxy status.
 
-**LiteLLM** adds Responses support, declared capabilities/prices from `/model/info`, and virtual-key spend/budgets from `/key/info`. Management permissions are optional for chat. Budgets describe the key only; team/user limits may also apply. **Check key budget** works before Apply.
+**LiteLLM** adds Responses support, declared capabilities/prices from `/model/info`, and virtual-key spend/budgets from `/key/info`. Management permissions are optional for chat. Budgets describe the key only; team/user limits may also apply. Click **Check key budget** beside the API key to test the URL and key before Apply. The full reply appears under **Last quota response**.
 
 MCP vision/document calls use upstream model IDs. With multiple connections of one type, pass `account=` with the connection name or ID. The PDF action lists connections individually.
 

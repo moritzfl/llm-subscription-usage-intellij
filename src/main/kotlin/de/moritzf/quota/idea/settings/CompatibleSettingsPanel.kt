@@ -10,6 +10,7 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.UIUtil
 import de.moritzf.quota.compatible.CompatibleEndpoint
@@ -50,7 +51,7 @@ internal class CompatibleSettingsPanel(
     private val keyHint = JBLabel().apply { minimumSize = java.awt.Dimension(0, 16) }
     val modelCombo = ComboBox<String>().apply { prototypeDisplayValue = "select-a-model-to-test" }
     val refreshButton =
-        JButton("Refresh models", AllIcons.Actions.Refresh).apply {
+        JButton(message("settings.compatible.refresh"), AllIcons.Actions.Refresh).apply {
             addActionListener { refreshModels() }
         }
     val testButton =
@@ -72,17 +73,26 @@ internal class CompatibleSettingsPanel(
             documentModel.combo,
             prepare = ::prepareDocumentTest,
         )
-    private val budgetStatus = JBLabel().apply { minimumSize = java.awt.Dimension(0, 16) }
+    val budgetStatus = JBLabel().apply { isVisible = false }
+    private var checkingBudget = false
     private val budgetButton =
-        JButton("Check key budget").apply { addActionListener { checkBudget() } }
-    private val cancelButton =
-        JButton("Cancel").apply {
+        JButton(message("settings.litellm.check")).apply {
             addActionListener {
-                cancelRequests()
-                setStatus("Cancelled.")
+                if (checkingBudget) {
+                    budgetTask.cancel()
+                    showBudget(message("settings.litellm.canceled"))
+                } else checkBudget()
+            }
+        }
+    private val cancelButton =
+        JButton(message("settings.compatible.cancel")).apply {
+            addActionListener {
+                cancelModelRequest()
+                setStatus(message("settings.compatible.canceled"))
             }
         }
     private val requestTask = TestDialogTask(executor, dispatch, ownerDisposed = { inactive() })
+    private val budgetTask = TestDialogTask(executor, dispatch, ownerDisposed = { inactive() })
     private val keyTask = TestDialogTask(executor, dispatch, ownerDisposed = { inactive() })
     private val refreshTimer = Timer(700) { refreshModels() }.apply { isRepeats = false }
 
@@ -97,8 +107,6 @@ internal class CompatibleSettingsPanel(
     private var busy = false
     private var keyLoadError: String? = null
     private var manualGroup: com.intellij.ui.dsl.builder.CollapsibleRow? = null
-    private var budgetRow: com.intellij.ui.dsl.builder.Row? = null
-    private var budgetStatusRow: com.intellij.ui.dsl.builder.Row? = null
     private var responseRow: com.intellij.ui.dsl.builder.Row? = null
 
     init {
@@ -106,23 +114,29 @@ internal class CompatibleSettingsPanel(
         modelCombo.renderModels()
         installForm(
             panel {
-                row("Base URL:") { cell(baseUrlField).align(AlignX.FILL).resizableColumn() }
-                row { comment("API root, including /v1 when required.") }
-                row("API key:") { cell(apiKeyField).align(AlignX.FILL).resizableColumn() }
+                row(message("settings.proxy.url")) {
+                    cell(baseUrlField).align(AlignX.FILL).resizableColumn()
+                }
+                row { comment(message("settings.compatible.url.help"), MAX_LINE_LENGTH_WORD_WRAP) }
+                row(message("settings.proxy.key")) {
+                    cell(apiKeyField).align(AlignX.FILL).resizableColumn()
+                    cell(budgetButton)
+                }
                 row { statusCell(keyHint) }
+                row { statusCell(budgetStatus) }
             },
             panel {
-                group("Models") {
+                group(message("settings.compatible.group.models")) {
                     row {
                         cell(refreshButton)
                         cell(cancelButton)
                     }
                     row { statusCell(status) }
-                    row("Model:") {
+                    row(message("settings.compatible.chat")) {
                         cell(modelCombo).align(AlignX.FILL).resizableColumn()
                         cell(testButton)
                     }
-                    row { comment(message("modelTest.chat.tooltip")) }
+                    row { comment(message("modelTest.chat.tooltip"), MAX_LINE_LENGTH_WORD_WRAP) }
                 }
                 group(message("settings.compatible.group.media")) {
                     documentModelRow(
@@ -133,13 +147,12 @@ internal class CompatibleSettingsPanel(
                     )
                     visionModelRow(visionModel, visionTest)
                 }
-                budgetRow = row { cell(budgetButton) }
-                budgetStatusRow = row { statusCell(budgetStatus) }
                 manualGroup =
                     collapsibleGroup(message("settings.compatible.group.modelIds")) {
                             row {
                                 comment(
-                                    "Leave empty to discover models automatically. Enter one model ID per line to use only those models, or when discovery is unavailable.",
+                                    message("settings.compatible.manual.help"),
+                                    MAX_LINE_LENGTH_WORD_WRAP,
                                 )
                             }
                             row {
@@ -151,7 +164,8 @@ internal class CompatibleSettingsPanel(
                         .apply { expanded = false }
                 row {
                     comment(
-                        "Apply this connection, then enable its provider in proxy settings for chat and code completion. LiteLLM can also report key budgets.",
+                        message("settings.compatible.proxy.help"),
+                        MAX_LINE_LENGTH_WORD_WRAP,
                     )
                 }
                 row { cell(proxySettingsLinkHost()).align(AlignX.FILL).resizableColumn() }
@@ -168,19 +182,22 @@ internal class CompatibleSettingsPanel(
                     if (updating || inactive()) return
                     if (e.document === apiKeyField.document)
                         keys[shownAccountId]?.value = currentKey()
-                    requestTask.cancel()
-                    busy = false
-                    refreshTimer.stop()
+                    cancelModelRequest()
                     discovered = emptyList()
                     declaredVision = emptyList()
-                    budgetStatus.text = ""
-                    if (e.document !== modelIdsField.document)
+                    if (e.document !== modelIdsField.document) {
+                        budgetTask.cancel()
+                        showBudget(null)
                         quotaResponse.showResponse(null, null)
+                        updateResponseArea()
+                    }
                     updateModelChoices()
                     updateStatus()
                     val error = endpointError()
                     setStatus(
-                        error ?: "Ready to load models.",
+                        error
+                            ?: if (currentKey() == null) message("modelTest.enterApiKey")
+                            else message("settings.compatible.ready"),
                         error != null && baseUrlField.text.isNotBlank(),
                     )
                     if (e.document === modelIdsField.document) refreshTimer.restart()
@@ -196,7 +213,7 @@ internal class CompatibleSettingsPanel(
         val focusListener =
             object : java.awt.event.FocusAdapter() {
                 override fun focusLost(e: java.awt.event.FocusEvent) {
-                    if (!inactive()) refreshTimer.restart()
+                    if (!inactive() && !busy) refreshTimer.restart()
                 }
             }
         baseUrlField.addFocusListener(focusListener)
@@ -226,11 +243,7 @@ internal class CompatibleSettingsPanel(
             listOfNotNull(account.extra(ProviderAccount.EXTRA_DOCUMENT_MODEL)),
         )
         budgetButton.isVisible = account.providerType() == QuotaProviderType.LITELLM
-        budgetStatus.isVisible = budgetButton.isVisible
-        budgetRow?.visible(budgetButton.isVisible)
-        budgetStatusRow?.visible(budgetButton.isVisible)
         responseRow?.visible(budgetButton.isVisible)
-        budgetStatus.text = ""
         quotaResponse.showResponse(null, null)
         val cached = keys[account.id]
         apiKeyField.isEnabled = cached != null
@@ -238,7 +251,7 @@ internal class CompatibleSettingsPanel(
         updating = false
         updateModelChoices()
         updateStatus()
-        setStatus("Enter a base URL and API key to discover models.")
+        setStatus(message("settings.compatible.setup"))
         if (cached != null) {
             refreshTimer.restart()
         } else {
@@ -258,10 +271,9 @@ internal class CompatibleSettingsPanel(
                 } catch (failure: Exception) {
                     if (TestDialogTask.isCancellation(failure)) return@start
                     keyTask.onEdt(gen) {
-                        keyLoadError =
-                            "Could not load the API key from Password Safe. Reselect this account to retry."
+                        keyLoadError = message("settings.compatible.key.error")
                         updateStatus()
-                        setStatus(keyLoadError!!, true)
+                        setStatus("")
                     }
                 }
             }
@@ -270,16 +282,18 @@ internal class CompatibleSettingsPanel(
 
     override fun updateStatus() {
         keyHint.text =
-            when {
-                keyLoadError != null -> keyLoadError
-                keys[shownAccountId] == null -> message("settings.secret.loading")
-                keys[shownAccountId]?.let { it.saved != it.value && it.value == null } == true ->
-                    message("settings.secret.remove")
-                keys[shownAccountId]?.let { it.saved != it.value } == true ->
-                    message("settings.secret.save")
-                currentKey() != null -> message("settings.secret.stored")
-                else -> "Enter your provider's API key."
-            }
+            wrappingHtml(
+                when {
+                    keyLoadError != null -> keyLoadError!!
+                    keys[shownAccountId] == null -> message("settings.secret.loading")
+                    keys[shownAccountId]?.let { it.saved != it.value && it.value == null } ==
+                        true -> message("settings.secret.remove")
+                    keys[shownAccountId]?.let { it.saved != it.value } == true ->
+                        message("settings.secret.save")
+                    currentKey() != null -> message("settings.secret.stored")
+                    else -> message("modelTest.enterApiKey")
+                },
+            )
         keyHint.foreground =
             if (keyLoadError != null) UIUtil.getErrorForeground()
             else UIUtil.getContextHelpForeground()
@@ -287,19 +301,30 @@ internal class CompatibleSettingsPanel(
         refreshApplyNote()
     }
 
-    override fun updateResponseArea() {
+    // The quota refresh action targets the saved connection; Check key budget uses the draft.
+    private fun hasBudgetDraft(): Boolean {
         val account =
-            boundAccount?.takeIf { it.providerType() == QuotaProviderType.LITELLM } ?: return
-        // Background quota belongs to the applied connection, not an unsaved URL or key.
-        val key = keys[account.id] ?: return
-        if (key.value != key.saved) return
-        val saved = QuotaSettingsState.getInstance().account(account.id) ?: return
-        if (
-            saved.extra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL) !=
+            boundAccount?.takeIf { it.providerType() == QuotaProviderType.LITELLM } ?: return false
+        val key = keys[account.id] ?: return false
+        val saved = QuotaSettingsState.getInstance().account(account.id)
+        return key.value != key.saved ||
+            saved?.extra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL)?.trimEnd('/') !=
                 baseUrlField.text.trim().trimEnd('/')
+    }
+
+    override fun refreshApplyNote() {
+        if (hasBudgetDraft())
+            quotaResponse.updateRefreshTarget("", message("settings.litellm.draft"))
+        else super.refreshApplyNote()
+    }
+
+    override fun updateResponseArea() {
+        if (
+            boundAccount?.providerType() == QuotaProviderType.LITELLM &&
+                keys[shownAccountId] != null &&
+                !hasBudgetDraft()
         )
-            return
-        super.updateResponseArea()
+            super.updateResponseArea()
     }
 
     override fun writeAccountFields(account: ProviderAccount) {
@@ -362,11 +387,17 @@ internal class CompatibleSettingsPanel(
         updating = false
     }
 
-    fun cancelRequests() {
+    private fun cancelModelRequest() {
         requestTask.cancel()
-        keyTask.cancel()
         refreshTimer.stop()
         busy = false
+    }
+
+    fun cancelRequests() {
+        cancelModelRequest()
+        keyTask.cancel()
+        budgetTask.cancel()
+        showBudget(null)
         updateButtons()
     }
 
@@ -425,41 +456,51 @@ internal class CompatibleSettingsPanel(
             model,
         )
 
+    private fun showBudget(text: String?, running: Boolean = false, error: Boolean = false) {
+        checkingBudget = running
+        budgetButton.text =
+            if (running) message("settings.litellm.cancel") else message("settings.litellm.check")
+        budgetStatus.text = text?.let(::wrappingHtml).orEmpty()
+        budgetStatus.isVisible = text != null
+        budgetStatus.foreground =
+            if (error) UIUtil.getErrorForeground() else UIUtil.getLabelForeground()
+    }
+
     private fun checkBudget() {
         val endpoint = draftEndpoint()
         val key = currentKey() ?: return
-        refreshTimer.stop()
-        busy = true
-        setStatus("Checking LiteLLM key budget…")
-        requestTask.start { gen ->
+        showBudget(message("settings.litellm.checking"), running = true)
+        budgetTask.start { gen ->
             try {
                 val quota = de.moritzf.quota.litellm.LiteLlmClient(endpoint).quota(key)
-                requestTask.onEdt(gen) {
-                    busy = false
-                    budgetStatus.text = wrappingHtml(quota.budgetText())
+                budgetTask.onEdt(gen) {
                     quotaResponse.showResponse(quota.rawJson, null)
-                    setStatus(
-                        if (quota.hasUsageState())
-                            "Key budget loaded. Team/user limits may also apply."
-                        else message("quota.litellm.unavailable"),
+                    showBudget(
+                        when {
+                            quota.blocked -> quota.budgetText()
+                            quota.hasUsageState() ->
+                                message("settings.litellm.budget", quota.budgetText())
+                            else -> message("quota.litellm.unavailable")
+                        },
+                        error = quota.blocked,
                     )
                 }
             } catch (failure: Exception) {
                 if (TestDialogTask.isCancellation(failure)) return@start
-                requestTask.onEdt(gen) {
-                    busy = false
+                budgetTask.onEdt(gen) {
+                    val reason = failureMessage(failure)
                     quotaResponse.showResponse(
                         (failure as? LiteLlmResponseException)?.rawResponse,
-                        failureMessage(failure),
+                        reason,
                     )
-                    setStatus(failureMessage(failure), true)
+                    showBudget(reason, error = true)
                 }
             }
         }
     }
 
     private fun refreshModels() {
-        if (inactive() || !apiKeyField.isEnabled) return
+        if (inactive() || busy || !apiKeyField.isEnabled) return
         refreshTimer.stop()
         val provider =
             try {
@@ -472,11 +513,11 @@ internal class CompatibleSettingsPanel(
         if (manual.isNotEmpty()) {
             requestTask.cancel()
             updateModelChoices()
-            setStatus("${manual.size} manual model IDs. Select one to test.")
+            setStatus(message("settings.compatible.manual", manual.size))
             return
         }
         busy = true
-        setStatus("Loading models…")
+        setStatus(message("settings.proxy.models.loading"))
         requestTask.start { gen ->
             try {
                 val details = provider.discoverModelDetails()
@@ -488,8 +529,8 @@ internal class CompatibleSettingsPanel(
                     if (models.isEmpty()) manualGroup?.expanded = true
                     updateModelChoices()
                     setStatus(
-                        if (models.isEmpty()) "No models returned. You can enter model IDs below."
-                        else "${models.size} models available.",
+                        if (models.isEmpty()) message("settings.compatible.empty")
+                        else message("settings.compatible.available", models.size),
                     )
                 }
             } catch (failure: Exception) {
@@ -555,8 +596,8 @@ internal class CompatibleSettingsPanel(
     }
 
     private fun updateButtons() {
-        refreshButton.isEnabled =
-            !busy && apiKeyField.isEnabled && currentKey() != null && endpointError() == null
+        val ready = apiKeyField.isEnabled && currentKey() != null && endpointError() == null
+        refreshButton.isEnabled = !busy && ready
         testButton.isEnabled = refreshButton.isEnabled && modelCombo.selectedItem != null
         modelCombo.isEnabled = !busy && modelCombo.itemCount > 0
         cancelButton.isVisible = busy
@@ -566,7 +607,7 @@ internal class CompatibleSettingsPanel(
         documentTest.isEnabled =
             refreshButton.isEnabled &&
                 documentModel.selected().let { !it.isNullOrBlank() && it != DocumentModels.OFF }
-        budgetButton.isEnabled = refreshButton.isEnabled
+        budgetButton.isEnabled = ready
     }
 
     private fun endpointError(): String? =
@@ -587,14 +628,10 @@ internal class CompatibleSettingsPanel(
 
     private fun failureMessage(failure: Exception): String =
         when (failure) {
-            is java.net.http.HttpTimeoutException ->
-                "The endpoint timed out. Check its URL or try again."
-            is java.net.ConnectException ->
-                "Could not connect. Check the base URL and that the server is running."
-            is java.net.UnknownHostException ->
-                "Could not resolve the endpoint hostname. Check the base URL."
-            is IllegalStateException ->
-                failure.message ?: "Connection failed. Check the base URL and API key."
-            else -> "Connection failed. Check the base URL, TLS certificate, and API key."
+            is java.net.http.HttpTimeoutException -> message("settings.compatible.timeout")
+            is java.net.ConnectException -> message("settings.compatible.unreachable")
+            is java.net.UnknownHostException -> message("settings.compatible.hostname")
+            is IllegalStateException -> failure.message ?: message("settings.compatible.failed")
+            else -> message("settings.compatible.failed")
         }
 }

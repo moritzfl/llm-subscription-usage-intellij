@@ -81,7 +81,7 @@ internal abstract class ProviderSettingsPanel(
     }
 
     /** A new account has no quota until Apply, and unapplied secrets are not used for refreshes. */
-    fun refreshApplyNote() {
+    open fun refreshApplyNote() {
         val id = boundAccountId
         val saved =
             id.isNotBlank() &&

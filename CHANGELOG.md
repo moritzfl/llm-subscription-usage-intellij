@@ -5,6 +5,7 @@
 - Set up accounts and choose which ones appear in the popup on the **Accounts** tab, including in API-only setups. The **Indicator** tab previews the display and explains which account supplies the quota.
 - Settings now open the affected account when validation fails and flag blank or duplicate names as you type.
 - **Last quota response** shows errors alongside the provider’s reply and labels previous responses after failed requests. Refreshes keep your text selection when the response hasn’t changed.
+- LiteLLM shows budget checks beside the API key. Model discovery and budget checks can run independently. Editing the URL or key pauses saved quota refresh in the form until you apply or revert the change.
 - Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
 - The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
 - Codex, Claude and SuperGrok show the selected account when confirming a limit reset.

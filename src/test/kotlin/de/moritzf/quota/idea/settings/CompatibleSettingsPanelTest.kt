@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.settings
 
+import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.writeUiSnapshot
 import java.util.concurrent.Executor
@@ -77,19 +78,15 @@ class CompatibleSettingsPanelTest {
                     Executor { it.run() },
                     { it() },
                 )
-            fun descendants(root: java.awt.Container): Sequence<java.awt.Component> =
-                root.components.asSequence().flatMap {
-                    sequenceOf(it) +
-                        if (it is java.awt.Container) descendants(it) else emptySequence()
-                }
             val viewer =
-                descendants(panel).filterIsInstance<javax.swing.JTextArea>().single {
+                panel.descendants().filterIsInstance<javax.swing.JTextArea>().single {
                     !it.isEditable
                 }
             val budget =
-                descendants(panel).filterIsInstance<javax.swing.JButton>().single {
-                    it.text == "Check key budget"
+                panel.descendants().filterIsInstance<javax.swing.JButton>().single {
+                    it.text == message("settings.litellm.check")
                 }
+            val refresh = panel.descendants().filterIsInstance<QuotaRefreshButton>().single()
             fun select(account: ProviderAccount) {
                 panel.boundAccountId = account.id
                 panel.boundAccount = account
@@ -98,6 +95,7 @@ class CompatibleSettingsPanelTest {
             }
             try {
                 select(accounts.first())
+                assertTrue(refresh.isEnabled)
                 assertTrue(viewer.text.contains("\"spend\": 1"))
                 assertTrue(viewer.text.contains("gateway-details"))
                 val mcp =
@@ -116,8 +114,26 @@ class CompatibleSettingsPanelTest {
                 )
                 panel.apiKeyField.text = "draft-key"
                 panel.updateResponseArea()
+                assertFalse(refresh.isEnabled)
                 assertFalse(viewer.text.contains("\"spend\""))
+                val modelStatus = panel.status.text
                 budget.doClick(0)
+                assertTrue(panel.budgetStatus.isVisible)
+                assertTrue(panel.budgetStatus.text.contains("12.50"))
+                assertEquals(modelStatus, panel.status.text)
+                panel.setSize(390, 600)
+                layoutHeadless(panel)
+                panel.writeUiSnapshot("litellm-budget")
+                assertFalse(
+                    panel
+                        .descendants()
+                        .filterIsInstance<javax.swing.JScrollPane>()
+                        .first()
+                        .horizontalScrollBar
+                        .isVisible,
+                )
+                panel.modelIdsField.text = "company-chat"
+                assertTrue(panel.budgetStatus.text.contains("12.50"))
                 assertEquals(
                     listOf<Pair<String, String?>>("/key/info" to "Bearer draft-key"),
                     requests,
@@ -135,12 +151,21 @@ class CompatibleSettingsPanelTest {
                     "Saved quota must not replace draft results",
                 )
                 panel.baseUrlField.text = "http://127.0.0.1:${server.address.port}/draft/v1"
+                assertFalse(panel.budgetStatus.isVisible)
+                panel.apiKeyField.text = "saved-key"
+                assertFalse(refresh.isEnabled)
                 assertFalse(viewer.text.contains("\"spend\""))
+                panel.baseUrlField.text =
+                    accounts.first().extra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL)
+                assertTrue(refresh.isEnabled)
+                assertTrue(viewer.text.contains("\"spend\": 1"))
                 select(accounts.last())
                 assertTrue(viewer.text.contains("\"spend\": 2"))
                 assertFalse(viewer.text.contains("12.5"))
                 status = 403
                 budget.doClick(0)
+                assertTrue(panel.budgetStatus.text.contains("HTTP 403"))
+                assertFalse(panel.status.text.contains("HTTP 403"))
                 assertTrue(viewer.text.contains("HTTP 403"))
                 assertTrue(viewer.text.contains("key_info_forbidden"))
                 assertFalse(viewer.text.contains("secret"))
@@ -156,6 +181,48 @@ class CompatibleSettingsPanelTest {
                 server.stop(0)
             }
         }
+
+    @Test
+    fun cancelingBudgetLeavesModelDiscoveryRunningAndChangingKeyClearsTheCheck() = onEdt {
+        val workers = ArrayDeque<Runnable>()
+        val app =
+            com.intellij.openapi.application.ApplicationManager.getApplication()
+                as com.intellij.mock.MockApplication
+        app.registerService(QuotaSettingsState::class.java, QuotaSettingsState())
+        val panel =
+            CompatibleSettingsPanel(
+                { "saved-key" },
+                { _, _ -> error("Unexpected save") },
+                Executor { workers += it },
+                { it() },
+            )
+        try {
+            panel.boundAccount = account("draft").apply { typeId = QuotaProviderType.LITELLM.id }
+            panel.updateFields()
+            workers.removeFirst().run()
+            val budget =
+                panel.descendants().filterIsInstance<javax.swing.JButton>().single {
+                    it.text == message("settings.litellm.check")
+                }
+            panel.refreshButton.doClick(0)
+            budget.doClick(0)
+            assertEquals(2, workers.size)
+            assertEquals(message("settings.litellm.cancel"), budget.text)
+            assertTrue(panel.budgetStatus.text.contains(message("settings.litellm.checking")))
+            budget.doClick(0)
+            assertTrue(panel.budgetStatus.text.contains(message("settings.litellm.canceled")))
+            assertTrue(panel.status.text.contains(message("settings.proxy.models.loading")))
+            assertFalse(panel.refreshButton.isEnabled)
+            budget.doClick(0)
+            panel.apiKeyField.text = "other-key"
+            assertFalse(panel.budgetStatus.isVisible)
+            assertEquals(message("settings.litellm.check"), budget.text)
+            assertTrue(panel.refreshButton.isEnabled)
+            assertTrue(workers.all { (it as java.util.concurrent.Future<*>).isCancelled })
+        } finally {
+            panel.dispose()
+        }
+    }
 
     @Test
     fun mediaSelectionsAreOptInStayInDraftsAndTestsCaptureUnsavedConnectionValues() = onEdt {
@@ -253,7 +320,7 @@ class CompatibleSettingsPanelTest {
             // The outer vertical viewport contains the manual model IDs, unlike the model IDs
             // text area's own scroll.
             val scroll =
-                descendants(panel).filterIsInstance<javax.swing.JScrollPane>().single {
+                panel.descendants().filterIsInstance<javax.swing.JScrollPane>().single {
                     val view = it.viewport.view
                     view is javax.swing.Scrollable &&
                         view !== panel.modelIdsField &&
@@ -436,7 +503,8 @@ class CompatibleSettingsPanelTest {
             panel.showProxySettingsLink {}
 
             val link =
-                descendants(panel)
+                panel
+                    .descendants()
                     .filterIsInstance<com.intellij.ui.components.ActionLink>()
                     .single()
             assertEquals("Open proxy settings", link.text)
@@ -455,11 +523,6 @@ class CompatibleSettingsPanelTest {
     private fun account(id: String) =
         ProviderAccount(id, QuotaProviderType.OPENAI_COMPATIBLE.id, id).apply {
             setExtra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL, "https://example.com/v1")
-        }
-
-    private fun descendants(root: java.awt.Container): Sequence<java.awt.Component> =
-        root.components.asSequence().flatMap {
-            sequenceOf(it) + if (it is java.awt.Container) descendants(it) else emptySequence()
         }
 
     private fun onEdt(block: () -> Unit) = de.moritzf.quota.idea.ui.onFormEdt { block() }
