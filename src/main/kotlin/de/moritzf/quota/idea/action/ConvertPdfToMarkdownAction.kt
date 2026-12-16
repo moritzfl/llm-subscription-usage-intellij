@@ -22,8 +22,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.rethrowIfCancellation
 import de.moritzf.quota.shared.DocumentConversionProgress
-import de.moritzf.quota.shared.DocumentModels
-import de.moritzf.quota.shared.document.PdfBoxMarkdown
 import java.nio.file.Files
 import java.nio.file.Path
 import javax.swing.JComponent
@@ -190,22 +188,17 @@ private class PdfConversionTask(
             return
         }
         OpenFileDescriptor(owner, result).navigate(true)
-        val notable =
-            conversion.warnings.filter { warning ->
-                warning != DocumentModels.PDFBOX_WARNING && warning != PdfBoxMarkdown.IMAGES_IGNORED
-            }
-        if (notable.isNotEmpty())
-            DocumentConversionResultDialog(
-                    owner,
-                    documentConversionSummary(conversion),
-                    documentConversionDetails(conversion),
-                )
-                .show()
+        val summary = documentConversionSummary(conversion) ?: return
+        DocumentConversionResultDialog(owner, summary, documentConversionDetails(conversion)).show()
     }
 
     override fun onThrowable(error: Throwable) {
         if (!owner.isDisposed)
-            DocumentConversionResultDialog(owner, message("pdf.failed"), error.stackTraceToString())
+            DocumentConversionResultDialog(
+                    owner,
+                    documentFailureSummary(error),
+                    error.stackTraceToString(),
+                )
                 .show()
     }
 }
