@@ -1,12 +1,11 @@
 package de.moritzf.quota.idea.ui.popup
 
-import com.intellij.credentialStore.CredentialAttributes
-import com.intellij.credentialStore.Credentials
 import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.mock.MockApplication
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
+import de.moritzf.quota.idea.MemoryPasswordSafe
 import de.moritzf.quota.idea.common.ProviderSnapshot
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
@@ -362,28 +361,5 @@ class ConnectionOnlyUiTest {
                 Disposer.dispose(disposable)
             }
         }
-    }
-
-    private class MemoryPasswordSafe : PasswordSafe() {
-        private val values = mutableMapOf<CredentialAttributes, Credentials?>()
-        override var isRememberPasswordByDefault = false
-        override val isMemoryOnly = true
-
-        override fun get(attributes: CredentialAttributes): Credentials? = values[attributes]
-
-        override fun set(attributes: CredentialAttributes, credentials: Credentials?) {
-            values[attributes] = credentials
-        }
-
-        override fun set(
-            attributes: CredentialAttributes,
-            credentials: Credentials?,
-            memoryOnly: Boolean,
-        ) = set(attributes, credentials)
-
-        override fun isPasswordStoredOnlyInMemory(
-            attributes: CredentialAttributes,
-            credentials: Credentials,
-        ) = true
     }
 }

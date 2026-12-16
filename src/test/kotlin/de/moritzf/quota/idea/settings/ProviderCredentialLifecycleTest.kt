@@ -1,7 +1,5 @@
 package de.moritzf.quota.idea.settings
 
-import com.intellij.credentialStore.CredentialAttributes
-import com.intellij.credentialStore.Credentials
 import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.mock.MockApplication
 import com.intellij.openapi.Disposable
@@ -12,6 +10,7 @@ import com.intellij.ui.ExperimentalUI
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.components.JBTextField
+import de.moritzf.quota.idea.MemoryPasswordSafe
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.cursor.CursorCredentialsStore
@@ -27,7 +26,6 @@ import de.moritzf.quota.idea.zai.ZaiApiKeyStore
 import java.awt.Container
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Future
@@ -200,10 +198,8 @@ class ProviderCredentialLifecycleTest {
             assertNull(loadKey(cursor))
 
             val mistralPanel = MistralSettingsPanel({ null }).also { bind(it, mistral) }
-            descendants(mistralPanel)
-                .filterIsInstance<JBTextField>()
-                .first { it !is JBPasswordField }
-                .text = "not_an_ory_session"
+            descendants(mistralPanel).filterIsInstance<JBTextField>().first().text =
+                "not_an_ory_session"
             assertFailsWith<IllegalArgumentException> {
                 mistralPanel.pendingSecretWrites(setOf(mistral.id))
             }
@@ -457,32 +453,5 @@ class ProviderCredentialLifecycleTest {
             job.cancel()
             Disposer.dispose(disposable)
         }
-    }
-
-    private class MemoryPasswordSafe : PasswordSafe() {
-        private val values = ConcurrentHashMap<CredentialAttributes, Credentials>()
-        @Volatile var beforeRead: () -> Unit = {}
-        override var isRememberPasswordByDefault = false
-        override val isMemoryOnly = true
-
-        override fun get(attributes: CredentialAttributes): Credentials? {
-            beforeRead()
-            return values[attributes]
-        }
-
-        override fun set(attributes: CredentialAttributes, credentials: Credentials?) {
-            if (credentials == null) values.remove(attributes) else values[attributes] = credentials
-        }
-
-        override fun set(
-            attributes: CredentialAttributes,
-            credentials: Credentials?,
-            memoryOnly: Boolean,
-        ) = set(attributes, credentials)
-
-        override fun isPasswordStoredOnlyInMemory(
-            attributes: CredentialAttributes,
-            credentials: Credentials,
-        ) = true
     }
 }
