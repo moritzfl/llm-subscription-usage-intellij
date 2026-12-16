@@ -236,7 +236,7 @@ internal fun createWarningLabel(text: String): TruncatingPopupLabel {
 }
 
 internal fun createMutedLabel(text: String): JBLabel {
-    return JBLabel(text).apply { foreground = JBColor.GRAY }
+    return TruncatingPopupLabel(text).apply { foreground = JBColor.GRAY }
 }
 
 internal data class UpdatedAtItem(
@@ -308,10 +308,6 @@ internal class WindowBlockPanel(topInset: Int = 3) :
         titleLabel.font = titleLabel.font.deriveFont(Font.PLAIN)
         infoLabel.isVisible = false
         progressBar.isVisible = false
-    }
-
-    fun showLoading(title: String) {
-        update("$title limit", "Loading usage...", 0)
     }
 
     fun clear() {

@@ -1,6 +1,5 @@
 package de.moritzf.quota.idea.ui.popup
 
-import com.intellij.util.ui.JBUI
 import de.moritzf.quota.cursor.CursorOnDemandUsage
 import de.moritzf.quota.cursor.CursorPlanUsage
 import de.moritzf.quota.cursor.CursorQuota
@@ -10,18 +9,12 @@ import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.clampPercent
-import de.moritzf.quota.shared.ProviderQuota
 import kotlin.math.roundToInt
 
 private const val CURSOR_LABEL = "Cursor"
 
-internal class CursorPopupSection : ProviderPopupSection() {
-    private val separator = createSeparatedBlock()
-    private val warningLabel = createWarningLabel("").apply { border = JBUI.Borders.emptyTop(1) }
-    private val titleLabel =
-        createSectionTitleLabel(CURSOR_LABEL, QuotaIcons.CURSOR).apply {
-            border = JBUI.Borders.emptyTop(0)
-        }
+internal class CursorPopupSection :
+    ProviderPopupSection<CursorQuota>(CursorQuota::class.java, CURSOR_LABEL, QuotaIcons.CURSOR) {
     private val includedSpendBlock = WindowBlockPanel(3)
     private val includedUsageBlock = WindowBlockPanel(5)
     private val autoBlock = WindowBlockPanel(5)
@@ -32,10 +25,6 @@ internal class CursorPopupSection : ProviderPopupSection() {
     private val grokBlock = WindowBlockPanel(5)
 
     init {
-        isOpaque = false
-        add(separator)
-        add(warningLabel)
-        add(titleLabel)
         add(includedSpendBlock)
         add(includedUsageBlock)
         add(autoBlock)
@@ -44,136 +33,90 @@ internal class CursorPopupSection : ProviderPopupSection() {
         add(onDemandBlock)
         add(teamOnDemandBlock)
         add(spendBlock)
-        hideAll()
     }
 
-    override fun update(quota: ProviderQuota?, error: String?, visible: Boolean) {
-        updateContent(quota as? CursorQuota, error, visible)
-    }
+    override fun showQuota(quota: CursorQuota) {
+        val planUsage = quota.planUsage
+        val spendLimit = quota.spendLimit
+        val requestUsage = quota.requestUsage
 
-    private fun updateContent(quota: CursorQuota?, error: String?, visible: Boolean) {
-        isVisible = visible
-        if (!visible) return
+        showWarning(getLimitWarning(quota))
 
-        when {
-            error != null -> {
-                warningLabel.isVisible = true
-                warningLabel.text = "Cursor error: $error"
-                hideContent()
-            }
-            quota == null -> {
-                hideAll()
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle(CURSOR_LABEL)
-                autoBlock.showLoading("Cursor Models")
-                apiBlock.showLoading("Other Models")
-            }
-            else -> {
-                val planUsage = quota.planUsage
-                val spendLimit = quota.spendLimit
-                val requestUsage = quota.requestUsage
+        val planTitle =
+            quota.planName.takeIf { it.isNotBlank() }
+                ?: quota.membershipType.takeIf { it.isNotBlank() }
+        setTitle(planTitle)
 
-                val limitWarning = getLimitWarning(quota)
-                warningLabel.isVisible = limitWarning != null
-                if (limitWarning != null) {
-                    warningLabel.text = limitWarning
-                }
-
-                val planTitle =
-                    quota.planName.takeIf { it.isNotBlank() }
-                        ?: quota.membershipType.takeIf { it.isNotBlank() }
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle(CURSOR_LABEL, planTitle)
-
-                if (planUsage != null && planUsage.modelPools().isNotEmpty()) {
-                    // Legacy dollar caps and request counters are not these pools' allowances.
-                    includedSpendBlock.clear()
-                    includedUsageBlock.clear()
-                    planUsage.autoPercentUsed?.let {
-                        autoBlock.updatePercentUsage(
-                            it,
-                            planUsage.includedResetsAt(),
-                            "Cursor Models",
-                        )
-                    } ?: autoBlock.clear()
-                    planUsage.apiPercentUsed?.let {
-                        apiBlock.updatePercentUsage(
-                            it,
-                            planUsage.includedResetsAt(),
-                            "Other Models",
-                        )
-                    } ?: apiBlock.clear()
-                } else {
-                    planUsage?.let { includedSpendBlock.updateIncludedSpend(it) }
-                        ?: includedSpendBlock.clear()
-                    if (requestUsage != null) {
-                        includedUsageBlock.updateRequestUsage(
-                            requestUsage,
-                            planUsage?.billingCycleEnd,
-                        )
-                    } else {
-                        planUsage?.usagePercent()?.let {
-                            includedUsageBlock.updatePercentUsage(
-                                it,
-                                planUsage.includedResetsAt(),
-                                "Included",
-                            )
-                        } ?: includedUsageBlock.clear()
-                    }
-                    autoBlock.clear()
-                    apiBlock.clear()
-                }
-
-                quota.onDemandUsage?.let {
-                    onDemandBlock.updateOnDemandUsage(
+        if (planUsage != null && planUsage.modelPools().isNotEmpty()) {
+            // Legacy dollar caps and request counters are not these pools' allowances.
+            includedSpendBlock.clear()
+            includedUsageBlock.clear()
+            planUsage.autoPercentUsed?.let {
+                autoBlock.updatePercentUsage(
+                    it,
+                    planUsage.includedResetsAt(),
+                    "Cursor Models",
+                )
+            } ?: autoBlock.clear()
+            planUsage.apiPercentUsed?.let {
+                apiBlock.updatePercentUsage(
+                    it,
+                    planUsage.includedResetsAt(),
+                    "Other Models",
+                )
+            } ?: apiBlock.clear()
+        } else {
+            planUsage?.let { includedSpendBlock.updateIncludedSpend(it) }
+                ?: includedSpendBlock.clear()
+            if (requestUsage != null) {
+                includedUsageBlock.updateRequestUsage(
+                    requestUsage,
+                    planUsage?.billingCycleEnd,
+                )
+            } else {
+                planUsage?.usagePercent()?.let {
+                    includedUsageBlock.updatePercentUsage(
                         it,
-                        planUsage?.billingCycleEnd,
-                        message("quota.extra.title"),
+                        planUsage.includedResetsAt(),
+                        "Included",
                     )
-                } ?: onDemandBlock.clear()
-                quota.teamOnDemandUsage?.let {
-                    teamOnDemandBlock.updateOnDemandUsage(
-                        it,
-                        planUsage?.billingCycleEnd,
-                        message("quota.extra.team.title"),
-                    )
-                } ?: teamOnDemandBlock.clear()
-                spendLimit?.let { spendBlock.updateSpendLimit(it) } ?: spendBlock.clear()
-                quota.grokUsage?.let { grok ->
-                    val percent = clampPercent(grok.usagePercent.roundToInt())
-                    val detail =
-                        if (grok.trialEndsAt != null) {
-                            QuotaUiUtil.formatExpiry(grok.trialEndsAt)?.let {
-                                message("quota.cursor.grok.trial", it)
-                            }
-                        } else {
-                            QuotaUiUtil.formatReset(grok.resetsAt)
-                        }
-                    grokBlock.update(
-                        message("quota.cursor.grok.title"),
-                        listOfNotNull("$percent% used", detail).joinToString(" - "),
-                        percent,
-                    )
-                } ?: grokBlock.clear()
+                } ?: includedUsageBlock.clear()
             }
+            autoBlock.clear()
+            apiBlock.clear()
         }
-    }
 
-    private fun hideAll() {
-        warningLabel.isVisible = false
-        hideContent()
-    }
-
-    private fun hideContent() {
-        titleLabel.isVisible = false
-        includedSpendBlock.isVisible = false
-        includedUsageBlock.isVisible = false
-        autoBlock.isVisible = false
-        apiBlock.isVisible = false
-        onDemandBlock.isVisible = false
-        teamOnDemandBlock.isVisible = false
-        spendBlock.isVisible = false
-        grokBlock.isVisible = false
+        quota.onDemandUsage?.let {
+            onDemandBlock.updateOnDemandUsage(
+                it,
+                planUsage?.billingCycleEnd,
+                message("quota.extra.title"),
+            )
+        } ?: onDemandBlock.clear()
+        quota.teamOnDemandUsage?.let {
+            teamOnDemandBlock.updateOnDemandUsage(
+                it,
+                planUsage?.billingCycleEnd,
+                message("quota.extra.team.title"),
+            )
+        } ?: teamOnDemandBlock.clear()
+        spendLimit?.let { spendBlock.updateSpendLimit(it) } ?: spendBlock.clear()
+        quota.grokUsage?.let { grok ->
+            val percent = clampPercent(grok.usagePercent.roundToInt())
+            val detail =
+                if (grok.trialEndsAt != null) {
+                    QuotaUiUtil.formatExpiry(grok.trialEndsAt)?.let {
+                        message("quota.cursor.grok.trial", it)
+                    }
+                } else {
+                    QuotaUiUtil.formatReset(grok.resetsAt)
+                }
+            grokBlock.update(
+                message("quota.cursor.grok.title"),
+                listOfNotNull("$percent% used", detail).joinToString(" - "),
+                percent,
+            )
+        } ?: grokBlock.clear()
     }
 
     private fun getLimitWarning(quota: CursorQuota): String? {

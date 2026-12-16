@@ -19,7 +19,6 @@ import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.clampPercent
-import de.moritzf.quota.shared.ProviderQuota
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.FlowLayout
@@ -28,13 +27,8 @@ import javax.swing.JLabel
 import javax.swing.JPanel
 import kotlin.math.roundToInt
 
-internal class ClaudePopupSection : ProviderPopupSection() {
-    private val separator = createSeparatedBlock()
-    private val errorLabel = createWarningLabel("").apply { border = JBUI.Borders.emptyTop(1) }
-    private val titleLabel =
-        createSectionTitleLabel("Claude", QuotaIcons.CLAUDE).apply {
-            border = JBUI.Borders.emptyTop(0)
-        }
+internal class ClaudePopupSection :
+    ProviderPopupSection<ClaudeQuota>(ClaudeQuota::class.java, "Claude", QuotaIcons.CLAUDE) {
     private val fiveHourBlock = WindowBlockPanel(3)
     private val weeklyBlock = WindowBlockPanel(5)
     private val modelBlock = WindowBlockPanel(5)
@@ -57,10 +51,6 @@ internal class ClaudePopupSection : ProviderPopupSection() {
         }
 
     init {
-        isOpaque = false
-        add(separator)
-        add(errorLabel)
-        add(titleLabel)
         add(fiveHourBlock)
         add(weeklyBlock)
         add(modelBlock)
@@ -71,127 +61,74 @@ internal class ClaudePopupSection : ProviderPopupSection() {
         add(extraBlock)
         add(extraOffLabel)
         add(balanceLabel)
-        hideAll()
     }
 
-    override fun update(quota: ProviderQuota?, error: String?, visible: Boolean) {
-        updateContent(quota as? ClaudeQuota, error, visible)
-    }
+    override fun showQuota(quota: ClaudeQuota) {
+        if (quota.atLimit()) showLimitReached()
+        setTitle(quota.plan)
 
-    private fun updateContent(quota: ClaudeQuota?, error: String?, visible: Boolean) {
-        isVisible = visible
-        if (!visible) return
-
+        quota.fiveHourUsage?.let { fiveHourBlock.updateClaude(it, "5-hour") }
+            ?: fiveHourBlock.clear()
+        quota.sevenDayUsage?.let { weeklyBlock.updateClaude(it, "Weekly") } ?: weeklyBlock.clear()
+        val modelWindow = quota.sevenDaySonnetUsage ?: quota.sevenDayOpusUsage
+        modelWindow?.let {
+            modelBlock.updateClaude(it, it.label.ifBlank { "Model weekly" })
+        } ?: modelBlock.clear()
+        updateScopedLimits(quota.scopedLimits)
+        quota.routinesUsage?.let { routinesBlock.updateClaude(it, "Daily Routines") }
+            ?: routinesBlock.clear()
+        updateCredits(quota)
+        val extra = quota.extraUsage
+        val currency = extra?.currency?.takeIf { it.isNotBlank() } ?: "USD"
+        val extraTitle = message("quota.extra.title")
         when {
-            error != null -> {
-                errorLabel.isVisible = true
-                errorLabel.text = "Claude error: $error"
-                hideContent()
-            }
-            quota == null -> {
-                hideAll()
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle("Claude")
-                fiveHourBlock.showLoading("5-hour")
-                weeklyBlock.showLoading("Weekly")
-            }
-            else -> {
-                val primary = quota.primaryWindow()
-                val limitReached = quota.atLimit()
-                errorLabel.isVisible = limitReached
-                if (limitReached) {
-                    errorLabel.text = "Claude limit reached"
-                }
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle("Claude", quota.plan.takeIf { it.isNotBlank() })
-
-                quota.fiveHourUsage?.let { fiveHourBlock.updateClaude(it, "5-hour") }
-                    ?: fiveHourBlock.clear()
-                quota.sevenDayUsage?.let { weeklyBlock.updateClaude(it, "Weekly") }
-                    ?: weeklyBlock.clear()
-                val modelWindow = quota.sevenDaySonnetUsage ?: quota.sevenDayOpusUsage
-                modelWindow?.let {
-                    modelBlock.updateClaude(it, it.label.ifBlank { "Model weekly" })
-                } ?: modelBlock.clear()
-                updateScopedLimits(quota.scopedLimits)
-                quota.routinesUsage?.let { routinesBlock.updateClaude(it, "Daily Routines") }
-                    ?: routinesBlock.clear()
-                updateCredits(quota)
-                val extra = quota.extraUsage
-                val currency = extra?.currency?.takeIf { it.isNotBlank() } ?: "USD"
-                val extraTitle = message("quota.extra.title")
-                when {
-                    extra?.isEnabled == true && extra.unlimited -> {
-                        extraBlock.showUnavailable(
-                            extraTitle,
-                            extra.usedMajor?.let {
-                                message(
-                                    "quota.extra.uncapped",
-                                    QuotaUiUtil.formatMoney(it, currency),
-                                )
-                            } ?: message("quota.extra.noCap"),
-                        )
-                    }
-                    extra?.isEnabled == true -> {
-                        val percent = extra.usagePercent?.roundToInt()?.let(::clampPercent) ?: 0
-                        val used = extra.usedMajor
-                        val limit = extra.monthlyLimitMajor
-                        val info =
-                            if (used != null && limit != null) {
-                                message(
-                                    "quota.extra.used",
-                                    QuotaUiUtil.formatMoney(used, currency),
-                                    QuotaUiUtil.formatMoney(limit, currency),
-                                )
-                            } else {
-                                "$percent% used"
-                            }
-                        extraBlock.update(extraTitle, info, percent)
-                    }
-                    else -> extraBlock.clear()
-                }
-                // Like a credit balance elsewhere: extra usage that cannot be used is a footnote.
-                val offReason =
-                    extra
-                        ?.takeIf { it.isEnabled != true }
-                        ?.disabledReason
-                        ?.takeIf { it != "overage_not_provisioned" }
-                extraOffLabel.isVisible = offReason != null
-                if (offReason != null) extraOffLabel.text = disabledReason(offReason)
-                val balance = quota.creditBalance
-                balanceLabel.isVisible = balance != null
-                if (balance != null) {
-                    balanceLabel.text =
+            extra?.isEnabled == true && extra.unlimited -> {
+                extraBlock.showUnavailable(
+                    extraTitle,
+                    extra.usedMajor?.let {
                         message(
-                            "quota.credit.balance",
-                            QuotaUiUtil.formatMoney(balance.major, balance.currency),
+                            "quota.extra.uncapped",
+                            QuotaUiUtil.formatMoney(it, currency),
                         )
-                }
-                if (primary == null && extra?.isEnabled != true && quota.credits.isEmpty()) {
-                    fiveHourBlock.showLoading("Usage")
-                }
-                updateResets(quota.resets)
+                    } ?: message("quota.extra.noCap"),
+                )
             }
+            extra?.isEnabled == true -> {
+                val percent = extra.usagePercent?.roundToInt()?.let(::clampPercent) ?: 0
+                val used = extra.usedMajor
+                val limit = extra.monthlyLimitMajor
+                val info =
+                    if (used != null && limit != null) {
+                        message(
+                            "quota.extra.used",
+                            QuotaUiUtil.formatMoney(used, currency),
+                            QuotaUiUtil.formatMoney(limit, currency),
+                        )
+                    } else {
+                        "$percent% used"
+                    }
+                extraBlock.update(extraTitle, info, percent)
+            }
+            else -> extraBlock.clear()
         }
-    }
-
-    private fun hideAll() {
-        errorLabel.isVisible = false
-        hideContent()
-    }
-
-    private fun hideContent() {
-        titleLabel.isVisible = false
-        fiveHourBlock.isVisible = false
-        weeklyBlock.isVisible = false
-        modelBlock.isVisible = false
-        scopedLimitsPanel.isVisible = false
-        routinesBlock.isVisible = false
-        creditsPanel.isVisible = false
-        extraBlock.isVisible = false
-        extraOffLabel.isVisible = false
-        balanceLabel.isVisible = false
-        resetsPanel.isVisible = false
+        // Like a credit balance elsewhere: extra usage that cannot be used is a footnote.
+        val offReason =
+            extra
+                ?.takeIf { it.isEnabled != true }
+                ?.disabledReason
+                ?.takeIf { it != "overage_not_provisioned" }
+        extraOffLabel.isVisible = offReason != null
+        if (offReason != null) extraOffLabel.text = disabledReason(offReason)
+        val balance = quota.creditBalance
+        balanceLabel.isVisible = balance != null
+        if (balance != null) {
+            balanceLabel.text =
+                message(
+                    "quota.credit.balance",
+                    QuotaUiUtil.formatMoney(balance.major, balance.currency),
+                )
+        }
+        updateResets(quota.resets)
     }
 
     private fun updateResets(resets: ClaudeResets?) {

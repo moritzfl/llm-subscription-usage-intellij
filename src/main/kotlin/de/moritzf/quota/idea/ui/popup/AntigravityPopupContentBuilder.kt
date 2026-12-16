@@ -5,38 +5,25 @@ import de.moritzf.quota.antigravity.AntigravityQuota
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
-import de.moritzf.quota.shared.ProviderQuota
 import kotlin.math.roundToInt
 
-internal class AntigravityPopupSection : ProviderPopupSection() {
-    private val titleLabel = createSectionTitleLabel("Antigravity", QuotaIcons.ANTIGRAVITY)
-    private val errorLabel = createWarningLabel("")
+internal class AntigravityPopupSection :
+    ProviderPopupSection<AntigravityQuota>(
+        AntigravityQuota::class.java,
+        "Antigravity",
+        QuotaIcons.ANTIGRAVITY,
+    ) {
     private val creditsLabel = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }
     private val blocks = mutableListOf<WindowBlockPanel>()
 
     init {
-        isOpaque = false
-        add(createSeparatedBlock())
-        add(titleLabel)
-        add(errorLabel)
         add(creditsLabel)
-        errorLabel.isVisible = false
-        creditsLabel.isVisible = false
     }
 
-    override fun update(quota: ProviderQuota?, error: String?, visible: Boolean) {
-        isVisible = visible
-        if (!visible) return
-        titleLabel.text = sectionTitle("Antigravity")
-        val warning =
-            error
-                ?: (quota as? AntigravityQuota)?.warnings?.joinToString(" ")?.takeIf {
-                    it.isNotEmpty()
-                }
-        errorLabel.text = warning.orEmpty()
-        errorLabel.isVisible = warning != null
+    override fun showQuota(quota: AntigravityQuota) {
+        showWarning(quota.warnings.joinToString(" "))
         blocks.forEach { it.clear() }
-        val credits = (quota as? AntigravityQuota)?.remainingCredits.takeIf { error == null }
+        val credits = quota.remainingCredits
         creditsLabel.isVisible = credits != null
         if (credits != null) {
             creditsLabel.text =
@@ -45,29 +32,24 @@ internal class AntigravityPopupSection : ProviderPopupSection() {
                     java.text.NumberFormat.getIntegerInstance().format(credits),
                 )
         }
-        if (error == null && quota is AntigravityQuota) {
-            for ((index, window) in quota.windows.withIndex()) {
-                val label = if (window.window == "weekly") "Weekly" else window.label
-                val title = "${window.group} / $label"
-                val percent = window.usagePercent?.roundToInt()
-                val info = buildList {
-                    add(
-                        when {
-                            window.disabled -> "Unavailable"
-                            percent == null -> "Usage unavailable"
-                            else -> "$percent% used"
-                        },
-                    )
-                    QuotaUiUtil.formatReset(window.resetsAt)?.let(::add)
-                }
-                    .joinToString(" - ")
-                block(index).apply {
-                    if (percent != null) update(title, info, percent)
-                    else showUnavailable(title, info)
-                }
+        for ((index, window) in quota.windows.withIndex()) {
+            val label = if (window.window == "weekly") "Weekly" else window.label
+            val title = "${window.group} / $label"
+            val percent = window.usagePercent?.roundToInt()
+            val info = buildList {
+                add(
+                    when {
+                        window.disabled -> "Unavailable"
+                        percent == null -> "Usage unavailable"
+                        else -> "$percent% used"
+                    },
+                )
+                QuotaUiUtil.formatReset(window.resetsAt)?.let(::add)
             }
-        } else if (error == null) {
-            block(0).showLoading("Quota")
+                .joinToString(" - ")
+            block(index).apply {
+                if (percent != null) update(title, info, percent) else showUnavailable(title, info)
+            }
         }
         revalidate()
         repaint()

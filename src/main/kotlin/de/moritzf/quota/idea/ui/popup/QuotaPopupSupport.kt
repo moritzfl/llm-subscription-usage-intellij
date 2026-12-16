@@ -286,7 +286,7 @@ internal class QuotaPopupContentPanel(
             )
         }
 
-    private val sections = linkedMapOf<String, ProviderPopupSection>()
+    private val sections = linkedMapOf<String, ProviderPopupSection<*>>()
     private val sectionTypes = linkedMapOf<String, QuotaProviderType>()
 
     private val updatedAtSeparator = createSeparatedBlock()

@@ -8,128 +8,76 @@ import de.moritzf.quota.idea.ui.indicator.clampPercent
 import de.moritzf.quota.mistral.MistralApiUsage
 import de.moritzf.quota.mistral.MistralQuota
 import de.moritzf.quota.mistral.MistralUsageWindow
-import de.moritzf.quota.shared.ProviderQuota
 import kotlin.math.roundToInt
 
-private const val MISTRAL_LABEL = "Mistral"
-
-internal class MistralPopupSection : ProviderPopupSection() {
-    private val separator = createSeparatedBlock()
-    private val errorLabel = createWarningLabel("").apply { border = JBUI.Borders.emptyTop(1) }
-    private val titleLabel =
-        createSectionTitleLabel(MISTRAL_LABEL, QuotaIcons.MISTRAL).apply {
-            border = JBUI.Borders.emptyTop(0)
-        }
+internal class MistralPopupSection :
+    ProviderPopupSection<MistralQuota>(MistralQuota::class.java, "Mistral", QuotaIcons.MISTRAL) {
     private val monthlyBlock = WindowBlockPanel(3)
     private val includedApiBlock = WindowBlockPanel(3)
     private val apiUsageBlock = WindowBlockPanel(3)
     private val balanceLabel = createMutedLabel("").apply { border = JBUI.Borders.emptyTop(2) }
 
     init {
-        isOpaque = false
-        add(separator)
-        add(errorLabel)
-        add(titleLabel)
         add(includedApiBlock)
         add(monthlyBlock)
         add(apiUsageBlock)
         add(balanceLabel)
-        hideAll()
     }
 
-    override fun update(quota: ProviderQuota?, error: String?, visible: Boolean) {
-        updateContent(quota as? MistralQuota, error, visible)
-    }
-
-    private fun updateContent(quota: MistralQuota?, error: String?, visible: Boolean) {
-        isVisible = visible
-        if (!visible) return
-
-        when {
-            error != null -> {
-                errorLabel.isVisible = true
-                errorLabel.text = "Mistral error: $error"
-                hideContent()
-            }
-            quota == null -> {
-                hideAll()
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle(MISTRAL_LABEL)
-                includedApiBlock.showLoading("Monthly API")
-                monthlyBlock.showLoading("Monthly Mistral Vibe")
-                apiUsageBlock.showLoading("API usage")
-            }
-            else -> {
-                val credits = quota.credits
-                val apiLimitReached = (quota.includedApiUsage?.usagePercent ?: 0.0) >= 100.0
-                val vibeLimitReached = (quota.monthlyUsage?.usagePercent ?: 0.0) >= 100.0
-                // Credits only extend the included allowance while pay-as-you-go is enabled.
-                val apiCoveredByCredits =
-                    apiLimitReached &&
-                        quota.includedApiUsage?.payAsYouGoEnabled == true &&
-                        (credits?.availableAmount ?: 0.0) > 0.0
-                errorLabel.isVisible = (apiLimitReached && !apiCoveredByCredits) || vibeLimitReached
-                errorLabel.text =
-                    when {
-                        apiLimitReached && !apiCoveredByCredits && vibeLimitReached ->
-                            "Monthly API and Vibe limits reached"
-                        apiLimitReached && !apiCoveredByCredits -> "Monthly API limit reached"
-                        vibeLimitReached -> "Monthly Vibe limit reached"
-                        else -> ""
-                    }
-                titleLabel.isVisible = true
-                titleLabel.text = sectionTitle(MISTRAL_LABEL)
-                val apiUsageTooltip = apiUsageTooltip(quota.apiUsage)
-                quota.includedApiUsage?.let {
-                    includedApiBlock.updateMistral(
-                        it,
-                        "Monthly API limit",
-                        joinDetails(includedAllowance(it), apiUsageTooltip),
-                    )
-                } ?: includedApiBlock.clear()
-                quota.monthlyUsage?.let {
-                    monthlyBlock.updateMistral(
-                        it,
-                        "Monthly Mistral Vibe limit",
-                        includedAllowance(it),
-                    )
-                } ?: monthlyBlock.clear()
-                if (quota.includedApiUsage == null) {
-                    quota.apiUsage?.let {
-                        apiUsageBlock.showUnavailable(
-                            "API usage (month)",
-                            apiUsageSummary(it),
-                            apiUsageTooltip,
-                        )
-                    } ?: apiUsageBlock.clear()
-                } else {
-                    apiUsageBlock.clear()
-                }
-                balanceLabel.isVisible = credits != null
-                balanceLabel.text =
-                    credits
-                        ?.let {
-                            message(
-                                "quota.credit.balance",
-                                QuotaUiUtil.formatMoney(it.availableAmount, it.currency),
-                            )
-                        }
-                        .orEmpty()
-            }
+    override fun showQuota(quota: MistralQuota) {
+        val credits = quota.credits
+        val apiLimitReached = (quota.includedApiUsage?.usagePercent ?: 0.0) >= 100.0
+        val vibeLimitReached = (quota.monthlyUsage?.usagePercent ?: 0.0) >= 100.0
+        // Credits only extend the included allowance while pay-as-you-go is enabled.
+        val apiCoveredByCredits =
+            apiLimitReached &&
+                quota.includedApiUsage?.payAsYouGoEnabled == true &&
+                (credits?.availableAmount ?: 0.0) > 0.0
+        showWarning(
+            when {
+                apiLimitReached && !apiCoveredByCredits && vibeLimitReached ->
+                    "Monthly API and Vibe limits reached"
+                apiLimitReached && !apiCoveredByCredits -> "Monthly API limit reached"
+                vibeLimitReached -> "Monthly Vibe limit reached"
+                else -> null
+            },
+        )
+        val apiUsageTooltip = apiUsageTooltip(quota.apiUsage)
+        quota.includedApiUsage?.let {
+            includedApiBlock.updateMistral(
+                it,
+                "Monthly API limit",
+                joinDetails(includedAllowance(it), apiUsageTooltip),
+            )
+        } ?: includedApiBlock.clear()
+        quota.monthlyUsage?.let {
+            monthlyBlock.updateMistral(
+                it,
+                "Monthly Mistral Vibe limit",
+                includedAllowance(it),
+            )
+        } ?: monthlyBlock.clear()
+        if (quota.includedApiUsage == null) {
+            quota.apiUsage?.let {
+                apiUsageBlock.showUnavailable(
+                    "API usage (month)",
+                    apiUsageSummary(it),
+                    apiUsageTooltip,
+                )
+            } ?: apiUsageBlock.clear()
+        } else {
+            apiUsageBlock.clear()
         }
-    }
-
-    private fun hideAll() {
-        errorLabel.isVisible = false
-        hideContent()
-    }
-
-    private fun hideContent() {
-        titleLabel.isVisible = false
-        monthlyBlock.isVisible = false
-        includedApiBlock.isVisible = false
-        apiUsageBlock.isVisible = false
-        balanceLabel.isVisible = false
+        balanceLabel.isVisible = credits != null
+        balanceLabel.text =
+            credits
+                ?.let {
+                    message(
+                        "quota.credit.balance",
+                        QuotaUiUtil.formatMoney(it.availableAmount, it.currency),
+                    )
+                }
+                .orEmpty()
     }
 
     private fun WindowBlockPanel.updateMistral(
