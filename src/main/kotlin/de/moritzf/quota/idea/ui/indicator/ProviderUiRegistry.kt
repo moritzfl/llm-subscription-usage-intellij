@@ -53,10 +53,6 @@ internal interface ProviderUi {
     val type: QuotaProviderType
     val icon: Icon
 
-    /** Label used in the popup "Updated:" row. */
-    val updatedAtLabel: String
-        get() = type.displayName
-
     fun tooltip(quota: ProviderQuota?, error: String?, accountId: String = type.id): String =
         buildIndicatorTooltip(
             type,
@@ -115,8 +111,6 @@ internal object OpenAiUi : ProviderUi {
     override val type = QuotaProviderType.OPEN_AI
     override val icon: Icon
         get() = QuotaIcons.OPENAI
-
-    override val updatedAtLabel = "Codex"
 
     override fun barText(quota: ProviderQuota?, error: String?) = barText(quota, error, type.id)
 

@@ -218,7 +218,7 @@ class ConnectionOnlyUiTest {
             assertFalse(panel.isConnectionOnly)
             assertTrue("Subscription Usage" in texts(panel))
             assertTrue(texts(panel).any { it.contains("key budget used") })
-            assertTrue("Updated:" in texts(panel))
+            assertTrue(message("quota.refresh.title") in texts(panel))
             assertTrue(visibleComponents(panel).any { it is JProgressBar })
             panel.update(
                 QuotaUsageSnapshot(
@@ -230,11 +230,8 @@ class ConnectionOnlyUiTest {
             )
             assertTrue("Key budget unavailable" in texts(panel))
             assertFalse(message("quota.popup.connections.noQuota") in texts(panel))
-            assertFalse(
-                texts(panel).any {
-                    it == "Updated:" || it.startsWith("loading", ignoreCase = true)
-                },
-            )
+            assertTrue(message("quota.refresh.title") in texts(panel))
+            assertFalse(texts(panel).any { it.startsWith("loading", ignoreCase = true) })
 
             settings.removeAccount(liteLlm.id)
             panel.update(QuotaUsageSnapshot(emptyMap()))
@@ -266,7 +263,7 @@ class ConnectionOnlyUiTest {
     }
 
     @Test
-    fun refreshTimesWrapAndIdentifySuccessfulVisibleAccounts() = onEdt { settings ->
+    fun refreshRowKeepsOneSlotPerVisibleAccountThroughLoadingAndErrors() = onEdt { settings ->
         val now = Clock.System.now()
         val accounts =
             listOf("Work", "Home", "Personal", "Testing", "Team", "Staging", "Other").map {
@@ -288,17 +285,31 @@ class ConnectionOnlyUiTest {
                     }
                     .toMap(),
             )
-        val panel = QuotaPopupContentPanel {}
+        val panel =
+            QuotaPopupContentPanel(
+                refreshDuration = { if (it == accounts[2].id) 1.minutes else null },
+            ) {}
         panel.update(state)
         render(panel, "multi-account-popup")
-        val footer = visibleComponents(panel).filterIsInstance<UpdatedAtPanel>().single()
-        assertEquals(5, texts(footer).count { it.endsWith(" ago") })
+        val footer = visibleComponents(panel).filterIsInstance<RefreshStatusRow>().single()
+        fun visibleIcons() =
+            footer.components.filterIsInstance<JBLabel>().filter { it.icon != null }
+        val icons = visibleIcons()
+        assertEquals(6, icons.size)
+        val bounds = icons.map { it.bounds }
+        val height = footer.preferredSize.height
+        assertTrue(texts(footer).none { it.contains(" ago") })
         assertTrue("LiteLLM (Team)" in texts(panel))
         assertFalse("LiteLLM (Other)" in texts(panel))
-        assertTrue("Work" in texts(footer) && "Home" in texts(footer))
-        assertFalse("Team" in texts(footer) || "Other" in texts(footer))
+        assertEquals(
+            accounts.dropLast(1).map { "LiteLLM (${it.name})" },
+            icons.map { it.accessibleContext.accessibleName },
+        )
+        assertTrue("1 minute ago" in icons[0].getToolTipText(null))
+        assertTrue("Refreshing" in icons[2].getToolTipText(null))
+        assertTrue("No key budget" in icons[4].getToolTipText(null))
         assertTrue(footer.y + footer.height <= panel.height)
-        assertTrue(footer.components.map { it.y }.distinct().size > 1)
+        assertEquals(1, footer.components.map { it.y }.distinct().size)
         visibleComponents(footer).filterIsInstance<JBLabel>().forEach {
             val bounds = SwingUtilities.convertRectangle(it.parent, it.bounds, footer)
             assertTrue(
@@ -309,13 +320,21 @@ class ConnectionOnlyUiTest {
             )
         }
         panel.update(QuotaUsageSnapshot(emptyMap()))
-        assertFalse("Updated:" in texts(panel))
+        render(panel, "multi-account-loading")
+        assertEquals(height, footer.preferredSize.height)
+        assertEquals(icons, visibleIcons())
+        assertEquals(bounds, visibleIcons().map { it.bounds })
+        assertTrue(message("quota.refresh.never") in icons[0].getToolTipText(null))
         assertTrue(message("quota.popup.loading") in texts(panel))
     }
 
     private fun assertNoQuotaUi(panel: JComponent) {
         assertFalse(visibleComponents(panel).any { it is JProgressBar })
-        assertFalse(texts(panel).any { it.contains("Not logged in") || it == "Updated:" })
+        assertFalse(
+            texts(panel).any {
+                it.contains("Not logged in") || it == message("quota.refresh.title")
+            },
+        )
     }
 
     private fun addConnection(

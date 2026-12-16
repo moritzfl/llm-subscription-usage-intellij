@@ -8,7 +8,7 @@
 - **Last quota response** shows errors alongside the provider’s reply and labels previous responses after failed requests. Refreshes keep your text selection when the response hasn’t changed.
 - LiteLLM shows budget checks beside the API key. Model discovery and budget checks can run independently. Editing the URL or key pauses saved quota refresh in the form until you apply or revert the change.
 - Open the usage popup and warning explanations with Enter or Space. A right-click on the indicator no longer opens the popup.
-- The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Refresh times wrap and identify accounts with multiple logins.
+- The quota popup keeps account names visible on errors, distinguishes loading from missing data, and explains how to show hidden accounts. Its single-line **Refresh** row marks pending and failed requests under each account icon. Hover for the last successful update and error details.
 - Codex, Claude and SuperGrok show the selected account when confirming a limit reset.
 - Device logins show the verification URL and code in selectable fields with separate copy buttons, including for Kimi and OpenCode. Claude shows the code field during sign-in. Codex hides empty account details and lets you correct an invalid token without reopening the dialog. Credential check results wrap below the fields.
 - Document, vision and completion model pickers show **Off** instead of a dash. Compact **Test** buttons leave more room for model names in narrow settings windows. Hover over a picker to see the full selection.

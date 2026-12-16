@@ -25,7 +25,6 @@ import de.moritzf.quota.idea.openai.OpenAiProxyStatus
 import de.moritzf.quota.idea.settings.CreateProviderAccounts
 import de.moritzf.quota.idea.settings.QuotaSettingsListener
 import de.moritzf.quota.idea.settings.QuotaSettingsState
-import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.CompatibleUi
 import de.moritzf.quota.idea.ui.indicator.ProviderAuthState
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
@@ -40,6 +39,7 @@ import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.Scrollable
 import javax.swing.Timer
+import kotlin.time.Duration
 
 internal const val POPUP_WIDTH = 280
 internal const val POPUP_SIDE_INSET = 8
@@ -63,17 +63,17 @@ internal object QuotaPopupSupport {
         service.refreshNowAsync()
         var popup: JBPopup? = null
 
-        val contentPanel = QuotaPopupContentPanel {
-            openSettings(project, component) { popup?.cancel() }
-        }
+        val contentPanel =
+            QuotaPopupContentPanel(refreshDuration = service::refreshDuration) {
+                openSettings(project, component) { popup?.cancel() }
+            }
         val scrollPane = QuotaPopupScrollPane(contentPanel)
         val content =
             RefreshablePopupPanel<QuotaUsageSnapshot>(scrollPane) { state ->
                 contentPanel.update(state)
                 scrollPane.fitHeight(availablePopupHeight(component, location))
             }
-        var latestState = service.currentSnapshot()
-        content.refresh(latestState)
+        content.refresh(service.currentSnapshot())
 
         popup =
             JBPopupFactory.getInstance()
@@ -95,7 +95,7 @@ internal object QuotaPopupSupport {
             refreshScheduled = true
             ApplicationManager.getApplication().invokeLater {
                 refreshScheduled = false
-                refreshPopup(currentPopup, content, component, location, latestState)
+                refreshPopup(currentPopup, content, component, location, service.currentSnapshot())
             }
         }
         popupConnection.subscribe(
@@ -106,35 +106,26 @@ internal object QuotaPopupSupport {
                     quota: ProviderQuota?,
                     error: String?,
                 ) {
-                    latestState = service.currentSnapshot()
-                    scheduleRefresh()
-                }
-
-                override fun onQuotaUpdated(
-                    type: QuotaProviderType,
-                    quota: ProviderQuota?,
-                    error: String?,
-                    accountId: String,
-                ) {
-                    latestState = service.currentSnapshot()
                     scheduleRefresh()
                 }
             },
         )
         popupConnection.subscribe(
             QuotaSettingsListener.TOPIC,
-            QuotaSettingsListener {
-                latestState = service.currentSnapshot()
-                scheduleRefresh()
-            },
+            QuotaSettingsListener { scheduleRefresh() },
         )
-        // Connection-only mode has no quota events. Read local proxy/credential state while open.
-        val connectionRefresh = Timer(1000) { if (contentPanel.isConnectionOnly) scheduleRefresh() }
-        Disposer.register(currentPopup) { connectionRefresh.stop() }
-        connectionRefresh.start()
+        // Completed requests publish updates. Only check for slow requests while the popup is open.
+        // Connection-only mode has no quota events and reads local proxy/credential state instead.
+        val timer =
+            Timer(1000) {
+                if (contentPanel.isConnectionOnly) scheduleRefresh()
+                else contentPanel.updateRefreshProgress()
+            }
+        timer.initialDelay = 350
+        Disposer.register(currentPopup) { timer.stop() }
+        timer.start()
 
-        latestState = service.currentSnapshot()
-        content.refresh(latestState)
+        content.refresh(service.currentSnapshot())
         popup.show(RelativePoint(component, popupPoint(component, content, location)))
     }
 
@@ -261,6 +252,7 @@ internal class QuotaPopupContentPanel(
         OpenAiProxyService.getInstance().status()
     },
     credentialState: (String) -> ProviderAuthState = CompatibleUi::authState,
+    refreshDuration: (String) -> Duration? = { null },
     onOpenSettings: () -> Unit,
 ) : JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)) {
 
@@ -292,8 +284,8 @@ internal class QuotaPopupContentPanel(
     private data class Section(val type: QuotaProviderType, val panel: ProviderPopupSection<*>)
 
     private val sections = linkedMapOf<String, Section>()
-    private val updatedAtSeparator = createSeparatedBlock()
-    private val updatedAtRow = UpdatedAtPanel()
+    private val refreshSeparator = createSeparatedBlock()
+    private val refreshRow = RefreshStatusRow(refreshDuration)
 
     init {
         isOpaque = false
@@ -301,8 +293,8 @@ internal class QuotaPopupContentPanel(
         add(header)
         add(connectionPanel)
         add(emptyState)
-        add(updatedAtSeparator)
-        add(updatedAtRow)
+        add(refreshSeparator)
+        add(refreshRow)
     }
 
     override fun getPreferredSize(): Dimension {
@@ -335,12 +327,13 @@ internal class QuotaPopupContentPanel(
             section.accountTitle = account?.name?.takeIf { settings.accountTypeHasDuplicates(type) }
             val snapshot = state.forAccount(id, type)
             section.update(snapshot.quota, snapshot.error, visible)
-            if (!visible || !snapshot.error.isNullOrBlank()) return@mapNotNull null
-            val time =
-                QuotaUiUtil.formatInstant(snapshot.quota?.fetchedAt) ?: return@mapNotNull null
-            UpdatedAtItem(
-                listOf(UpdatedAtIcon(ui.updatedAtLabel, ui.icon, section.accountTitle)),
-                time,
+            if (!visible) return@mapNotNull null
+            RefreshItem(
+                id,
+                section.accountLabel,
+                ui.icon,
+                snapshot.lastSuccess,
+                snapshot.refreshError,
             )
         }
         showEmptyState(
@@ -351,7 +344,7 @@ internal class QuotaPopupContentPanel(
                 else -> message("quota.popup.setup")
             },
         )
-        showUpdates(groupUpdatedAtItems(updates))
+        showUpdates(updates)
     }
 
     private fun showEmptyState(text: String?) {
@@ -360,9 +353,11 @@ internal class QuotaPopupContentPanel(
         settingsButton.isVisible = text == null
     }
 
-    private fun showUpdates(items: List<UpdatedAtItem>) {
-        updatedAtSeparator.isVisible = items.isNotEmpty()
-        updatedAtRow.updateItems(items)
+    fun updateRefreshProgress() = refreshRow.updateProgress()
+
+    private fun showUpdates(items: List<RefreshItem>) {
+        refreshSeparator.isVisible = items.isNotEmpty()
+        refreshRow.updateItems(items)
     }
 
     private fun rebuildSections(settings: QuotaSettingsState) {
@@ -388,7 +383,7 @@ internal class QuotaPopupContentPanel(
             val section = ProviderUiRegistry.forType(type).createPopupSection() ?: return@forEach
             section.accountId = id
             sections[id] = Section(type, section)
-            add(section, getComponentZOrder(updatedAtSeparator))
+            add(section, getComponentZOrder(refreshSeparator))
         }
         revalidate()
     }

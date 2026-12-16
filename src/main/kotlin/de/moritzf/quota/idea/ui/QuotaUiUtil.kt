@@ -220,7 +220,7 @@ object QuotaUiUtil {
         }
     }
 
-    private fun formatAbsoluteInstant(instant: Instant): String {
+    internal fun formatAbsoluteInstant(instant: Instant): String {
         val zonedInstant =
             java.time.Instant.ofEpochMilli(instant.toEpochMilliseconds())
                 .atZone(ZoneId.systemDefault())

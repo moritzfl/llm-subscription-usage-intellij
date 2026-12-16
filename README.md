@@ -30,7 +30,7 @@ Track and use your LLM subscriptions directly in IntelliJ IDEA.
 - **Reuse subscriptions for chat and inline code completion** through a local OpenAI-compatible proxy for JetBrains AI Assistant, Junie, and other clients.
 - **Keep AI client configs in sync** with IntelliJ's MCP server URL, which changes port between restarts.
 
-![Quota popup](docs/quota-popup.png)
+<img src="docs/quota-popup.png" alt="Subscription usage popup with Ollama up to date, Codex refreshing and a failed Claude refresh" width="320" />
 
 ## Supported providers
 
@@ -74,6 +74,8 @@ Use **Indicator** to change what you see in the IDE. **MCP URL Sync** keeps clie
 ## Quota tracking
 
 Hover over the indicator for a summary. Click it or press **Enter** or **Space** when focused to see usage windows and reset times.
+
+The **Refresh** row follows the account order in the popup. A yellow line under an icon means the refresh is still running. A red dot means it failed to get a new reading. Successful refreshes leave the icon unmarked. Hover over an icon or **+N** to see account names, the last successful update and any errors.
 
 In **Indicator**, click a preview to choose a style. Drag **Sample usage** to see how the percentage bar and cake diagram change. The percentage bar is available in the status bar only. Choose **Last used** to follow the most recently active account, or select a provider to show its default account.
 
