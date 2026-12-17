@@ -37,6 +37,7 @@ import java.awt.Rectangle
 import java.awt.Toolkit
 import javax.swing.JComponent
 import javax.swing.JPanel
+import javax.swing.LayoutFocusTraversalPolicy
 import javax.swing.Scrollable
 import javax.swing.Timer
 import kotlin.time.Duration
@@ -207,6 +208,9 @@ internal class QuotaPopupScrollPane(content: JComponent) :
 private class ScrollablePopupContent(content: JComponent) : JPanel(BorderLayout()), Scrollable {
     init {
         isOpaque = false
+        // The popup window cycles back to its initial focus target. Let Tab reach the actions.
+        isFocusCycleRoot = true
+        focusTraversalPolicy = LayoutFocusTraversalPolicy()
         add(content, BorderLayout.CENTER)
     }
 
@@ -279,7 +283,7 @@ internal class QuotaPopupContentPanel(
         }
 
     val preferredFocus: JComponent
-        get() = if (emptyState.isVisible) emptyAction else settingsButton
+        get() = if (emptyState.isVisible) emptyAction else this
 
     private data class Section(val type: QuotaProviderType, val panel: ProviderPopupSection<*>)
 
@@ -290,6 +294,7 @@ internal class QuotaPopupContentPanel(
     init {
         isOpaque = false
         border = JBUI.Borders.empty(6, POPUP_SIDE_INSET, 5, POPUP_SIDE_INSET)
+        title.labelFor = this
         add(header)
         add(connectionPanel)
         add(emptyState)

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Choose **Indicator → Status bar → Compact bars** to see a vertical usage bar for each selected provider’s default account. Hover for a summary or click any bar to open the full popup.
+- The quota popup opens without highlighting the Settings gear. Press **Tab** to reach the gear and any available reset actions.
 - The proxy API key’s **Show** and **Hide** button switches eye icons without moving neighboring controls. The key is hidden again when you leave the tab, apply settings or generate a new key.
 
 ## [1.32.0] - 2026-12-16
