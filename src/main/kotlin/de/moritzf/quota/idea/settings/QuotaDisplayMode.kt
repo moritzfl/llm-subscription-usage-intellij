@@ -7,15 +7,15 @@ import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 enum class QuotaDisplayMode {
     ICON_ONLY,
     PERCENTAGE_BAR,
-    CAKE_DIAGRAM,
-    COMPACT_BARS;
+    COMPACT_BARS,
+    CAKE_DIAGRAM;
 
     override fun toString(): String =
         when (this) {
             ICON_ONLY -> message("settings.indicator.icon")
             PERCENTAGE_BAR -> message("settings.indicator.bar")
-            CAKE_DIAGRAM -> message("settings.indicator.cake")
             COMPACT_BARS -> message("settings.indicator.compact")
+            CAKE_DIAGRAM -> message("settings.indicator.cake")
         }
 
     companion object {

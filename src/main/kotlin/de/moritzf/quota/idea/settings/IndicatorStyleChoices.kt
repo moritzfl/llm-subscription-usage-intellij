@@ -51,8 +51,8 @@ internal class IndicatorStyleChoices(
                 when (mode) {
                     QuotaDisplayMode.ICON_ONLY -> JBLabel(QuotaIcons.STATUS)
                     QuotaDisplayMode.PERCENTAGE_BAR -> bar
-                    QuotaDisplayMode.CAKE_DIAGRAM -> cake
                     QuotaDisplayMode.COMPACT_BARS -> compactPreview()
+                    QuotaDisplayMode.CAKE_DIAGRAM -> cake
                 }
             StyleCard(mode, preview).apply {
                 group.add(button)
@@ -142,6 +142,8 @@ internal class IndicatorStyleChoices(
                 width >= columnWidth * 2 + grid.hgap -> 2
                 else -> cards.size
             }
+        // In a 2×2 grid, keep both bars on the first row and both icons on the second.
+        setComponentZOrder(cards.getValue(QuotaDisplayMode.ICON_ONLY), if (grid.rows == 2) 2 else 0)
         super.doLayout()
     }
 }
