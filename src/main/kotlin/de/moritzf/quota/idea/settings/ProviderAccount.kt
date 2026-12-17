@@ -22,6 +22,9 @@ data class ProviderAccount(
 ) {
     fun providerType(): QuotaProviderType? = QuotaProviderType.fromId(typeId)
 
+    internal fun quotaType(): QuotaProviderType? =
+        providerType()?.takeIf { ProviderCatalog.get(it).capabilities.quota }
+
     fun extra(key: String): String? = extras[key]?.trim()?.takeIf { it.isNotEmpty() }
 
     fun setExtra(key: String, value: String?) {

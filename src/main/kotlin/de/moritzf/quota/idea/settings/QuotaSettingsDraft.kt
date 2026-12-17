@@ -27,6 +27,7 @@ internal data class QuotaSettingsDraft(
     val location: String,
     val displayMode: String,
     val source: String,
+    val compactProviders: List<String>,
     val accounts: List<ProviderAccount>,
     val syncMcp: Boolean,
     val syncTargets: List<McpServerSyncTarget>,
@@ -88,6 +89,7 @@ internal data class QuotaSettingsDraft(
             state.indicatorLocation = location
             state.statusBarDisplayMode = displayMode
             state.indicatorSource = source
+            state.compactIndicatorProviders = compactProviders.toMutableList()
             state.accounts = QuotaSettingsState.sanitizeAccounts(accounts).toMutableList()
             state.syncLegacyAccountFields()
             state.syncIntellijMcpServerUrl = syncMcp
@@ -111,6 +113,7 @@ internal data class QuotaSettingsDraft(
                     state.indicatorLocation,
                     state.statusBarDisplayMode,
                     state.indicatorSource,
+                    state.compactIndicatorProviders.toList(),
                     state.accounts.map { it.snapshot() },
                     state.syncIntellijMcpServerUrl,
                     state.mcpServerSyncTargets.map { it.normalized() },

@@ -30,6 +30,8 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     var statusBarDisplayMode: String = QuotaDisplayMode.ICON_ONLY.name
     var indicatorLocation: String = QuotaIndicatorLocation.STATUS_BAR.name
     var indicatorSource: String = QuotaIndicatorSource.OPEN_AI.storageId
+    var compactIndicatorProviders: MutableList<String> =
+        QuotaProviderRegistry.defaultProviderOrder().map { it.id }.toMutableList()
     var lastProviderUpdates: MutableMap<String, Long> = mutableMapOf()
     var hiddenFromQuotaPopup: MutableList<String> = mutableListOf()
     var cachedQuotaJsons: MutableMap<String, String> = mutableMapOf()
@@ -63,6 +65,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     override fun getState(): QuotaSettingsState =
         QuotaSettingsState().also { snapshot ->
             XmlSerializerUtil.copyBean(this, snapshot)
+            snapshot.compactIndicatorProviders = compactIndicatorProviders.toMutableList()
             snapshot.lastProviderUpdates = lastProviderUpdates.toMutableMap()
             snapshot.cachedQuotaJsons = cachedQuotaJsons.toMutableMap()
             snapshot.subscriptionProxyModelCatalogJsons =
@@ -81,6 +84,11 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         statusBarDisplayMode = QuotaDisplayMode.fromStorageValue(state.statusBarDisplayMode).name
         indicatorLocation = QuotaIndicatorLocation.fromStorageValue(state.indicatorLocation).name
         indicatorSource = state.indicatorSource
+        compactIndicatorProviders =
+            QuotaProviderRegistry.defaultProviderOrder()
+                .map { it.id }
+                .filter { it in state.compactIndicatorProviders }
+                .toMutableList()
         lastProviderUpdates = state.lastProviderUpdates.toMutableMap()
         hiddenFromQuotaPopup = state.hiddenFromQuotaPopup.toMutableList()
         cachedQuotaJsons = state.cachedQuotaJsons.toMutableMap()

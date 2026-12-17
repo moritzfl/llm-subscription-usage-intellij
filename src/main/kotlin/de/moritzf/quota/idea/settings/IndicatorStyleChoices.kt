@@ -10,6 +10,7 @@ import com.intellij.util.ui.accessibility.ScreenReader
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.ui.indicator.CompactQuotaIcon
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
@@ -51,6 +52,7 @@ internal class IndicatorStyleChoices(
                     QuotaDisplayMode.ICON_ONLY -> JBLabel(QuotaIcons.STATUS)
                     QuotaDisplayMode.PERCENTAGE_BAR -> bar
                     QuotaDisplayMode.CAKE_DIAGRAM -> cake
+                    QuotaDisplayMode.COMPACT_BARS -> compactPreview()
                 }
             StyleCard(mode, preview).apply {
                 group.add(button)
@@ -82,6 +84,15 @@ internal class IndicatorStyleChoices(
         bar.setProviderIcon(ProviderUiRegistry.forType(type ?: sampleProvider).icon)
     }
 
+    private fun compactPreview() =
+        JPanel(GridLayout(1, 0, JBUI.scale(8), 0)).apply {
+            isOpaque = false
+            listOf(QuotaIcons.OPENAI to 30, QuotaIcons.CLAUDE to 75, QuotaIcons.GITHUB to 95)
+                .forEach { (badge, usage) ->
+                    add(JBLabel().apply { icon = CompactQuotaIcon(badge, this, usage) })
+                }
+        }
+
     private fun updateAnimation() {
         if (isShowing && isEnabled && !ScreenReader.isActive()) animation.start()
         else animation.stop()
@@ -110,6 +121,8 @@ internal class IndicatorStyleChoices(
                     style == QuotaDisplayMode.ICON_ONLY -> message("settings.indicator.icon.help")
                     style == QuotaDisplayMode.PERCENTAGE_BAR ->
                         message("settings.indicator.bar.help")
+                    style == QuotaDisplayMode.COMPACT_BARS ->
+                        message("settings.indicator.compact.help")
                     else -> message("settings.indicator.cake.help")
                 }
             card.configure(!apiOnly && style in supported, description)
@@ -122,11 +135,13 @@ internal class IndicatorStyleChoices(
     override fun getMinimumSize() = Dimension(cardWidth(), super.getMinimumSize().height)
 
     override fun doLayout() {
-        // Stack all three together and put each sample beside its label if they still fit.
         val columnWidth = cardWidth()
-        val stack = width < columnWidth * cards.size + grid.hgap * (cards.size - 1)
-        grid.rows = if (stack) 0 else 1
-        cards.values.forEach { it.arrangeHorizontally(stack && width >= columnWidth * 2) }
+        grid.rows =
+            when {
+                width >= columnWidth * cards.size + grid.hgap * (cards.size - 1) -> 1
+                width >= columnWidth * 2 + grid.hgap -> 2
+                else -> cards.size
+            }
         super.doLayout()
     }
 }
@@ -179,10 +194,6 @@ private class StyleCard(mode: QuotaDisplayMode, preview: JComponent) : JPanel() 
         button.accessibleContext.accessibleDescription = description
         caption.text = description
         cursor = if (enabled) Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) else null
-    }
-
-    fun arrangeHorizontally(horizontal: Boolean) {
-        grid.rows = if (horizontal) 1 else 2
     }
 
     private fun updateBorder() {

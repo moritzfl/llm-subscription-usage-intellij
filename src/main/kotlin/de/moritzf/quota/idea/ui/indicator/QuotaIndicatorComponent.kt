@@ -87,7 +87,7 @@ internal class QuotaIndicatorComponent(
     onClick: (Component, QuotaIndicatorData) -> Unit,
 ) : CompactActionButton(horizontalPadding) {
     private val statusIconLabel = createStatusIconLabel()
-    private val percentageBar = QuotaPercentageBar()
+    private val percentageBar by lazy { QuotaPercentageBar() }
     private var data: QuotaIndicatorData =
         QuotaIndicatorData(QuotaProviderType.OPEN_AI, quota = null, error = null)
 
@@ -106,8 +106,12 @@ internal class QuotaIndicatorComponent(
         toolTipText = getToolTipText(null)
         val hasQuota = ProviderCatalog.get(data.type).capabilities.quota
         getAccessibleContext().accessibleName =
-            if (hasQuota) QuotaBundle.message("quota.indicator.usage")
-            else QuotaBundle.message("quota.indicator.connections")
+            when {
+                !hasQuota -> QuotaBundle.message("quota.indicator.connections")
+                displayMode == QuotaDisplayMode.COMPACT_BARS ->
+                    QuotaBundle.message("quota.indicator.provider", data.type.displayName)
+                else -> QuotaBundle.message("quota.indicator.usage")
+            }
         getAccessibleContext().accessibleDescription = toolTipText
         val effectiveMode = if (hasQuota) displayMode else QuotaDisplayMode.ICON_ONLY
         when (effectiveMode) {
@@ -121,6 +125,15 @@ internal class QuotaIndicatorComponent(
                     ProviderUiRegistry.forType(data.type)
                         .cakePercent(data.quota, data.error, data.accountId)
                 statusIconLabel.icon = scaledCakeIcon(percent, statusIconLabel)
+                showContent(statusIconLabel)
+            }
+
+            QuotaDisplayMode.COMPACT_BARS -> {
+                val ui = ProviderUiRegistry.forType(data.type)
+                val percent =
+                    if (data.error != null) -1
+                    else ui.cakePercent(data.quota, data.error, data.accountId)
+                statusIconLabel.icon = CompactQuotaIcon(ui.icon, statusIconLabel, percent)
                 showContent(statusIconLabel)
             }
 

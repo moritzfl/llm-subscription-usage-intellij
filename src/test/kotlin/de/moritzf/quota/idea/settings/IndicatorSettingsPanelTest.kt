@@ -2,6 +2,7 @@ package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.components.ActionLink
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
@@ -108,6 +109,46 @@ class IndicatorSettingsPanelTest {
         assertTrue(panel.option(QuotaDisplayMode.CAKE_DIAGRAM).isSelected)
         panel.reset(state)
         assertFalse(panel.isModified(state))
+    }
+
+    @Test
+    fun compactBarsKeepProviderChoicesAcrossAccountEditsAndApply() = onFormEdt {
+        val state = QuotaSettingsState().apply { noStateLoaded() }
+        state.addAccount(QuotaProviderType.GITHUB)
+        state.addAccount(QuotaProviderType.OPENAI_COMPATIBLE)
+        state.addAccount(QuotaProviderType.OPEN_AI)
+        state.addAccount(QuotaProviderType.GITHUB)
+        state.setSource(QuotaIndicatorSource.LAST_USED)
+        val panel = IndicatorSettingsPanel {}
+        panel.reset(state)
+        val compact = panel.option(QuotaDisplayMode.COMPACT_BARS)
+        compact.doClick(0)
+        fun checks() = panel.component.descendants().filterIsInstance<JBCheckBox>()
+        assertEquals(listOf("GitHub Copilot", "OpenAI"), checks().map { it.text })
+        assertTrue(checks().all { it.isSelected })
+        assertTrue(panel.component.descendants().none { it is JComboBox<*> })
+        checks().first().doClick(0)
+        panel.option(QuotaIndicatorLocation.MAIN_TOOLBAR).doClick(0)
+        assertFalse(compact.isEnabled)
+        assertTrue(checks().isEmpty())
+        assertEquals(QuotaIndicatorSource.LAST_USED, panel.source().selectedItem)
+        panel.option(QuotaIndicatorLocation.STATUS_BAR).doClick(0)
+        assertTrue(compact.isSelected)
+        panel.updateAccounts(state.accounts.reversed())
+        assertEquals(listOf("OpenAI"), checks().filter { it.isSelected }.map { it.text })
+        val draft = state.state
+        panel.applyTo(draft)
+        assertTrue(QuotaProviderType.GITHUB.id in state.compactIndicatorProviders)
+        assertTrue(panel.isModified(state))
+        QuotaSettingsDraft.from(draft).applyTo(state)
+        val reloaded = QuotaSettingsState().apply { loadState(state.state) }
+        panel.reset(reloaded)
+        assertTrue(compact.isSelected)
+        assertEquals(listOf(false, true), checks().map { it.isSelected })
+        assertFalse(panel.isModified(state))
+        checks().last().doClick(0)
+        assertTrue(panel.isModified(state))
+        assertTrue(panel.shows(message("settings.indicator.compact.empty")))
     }
 
     @Test
@@ -243,17 +284,29 @@ class IndicatorSettingsPanelTest {
                 assertTrue(source.width >= source.preferredSize.width)
                 assertTrue(manage.x + manage.width <= manage.parent.width)
                 assertTrue(manage.y + manage.height <= manage.parent.height)
-                assertEquals(if (width == 846) 1 else 3, cards.map { it.y }.distinct().size)
+                val rows =
+                    when (width) {
+                        846 -> 1
+                        430 -> 2
+                        else -> 4
+                    }
+                assertEquals(rows, cards.map { it.y }.distinct().size)
                 for (card in cards) {
                     assertTrue(card.isVisible && card.height >= card.preferredSize.height)
                     assertTrue(card.width >= card.preferredSize.width)
-                    val sample =
-                        card.descendants().filterIsInstance<JLabel>().single { it.icon != null }
-                    assertTrue(sample.isVisible && sample.width > 1 && sample.height > 1)
+                    val samples =
+                        card.descendants().filterIsInstance<JLabel>().filter { it.icon != null }
+                    assertTrue(samples.isNotEmpty())
+                    assertTrue(samples.all { it.isVisible && it.width > 1 && it.height > 1 })
                 }
                 assertTrue(bar.width >= bar.preferredSize.width)
                 assertTrue(bar.height >= bar.preferredSize.height)
             }
+            panel.option(QuotaDisplayMode.COMPACT_BARS).doClick(0)
+            tab.setSize(760, 450)
+            layoutHeadless(tab)
+            tab.writeUiSnapshot("indicator-settings-compact")
+            assertFalse(tab.horizontalScrollBar.isVisible)
             panel.option(QuotaIndicatorLocation.MAIN_TOOLBAR).doClick(0)
             source.selectedItem = QuotaIndicatorSource.GITHUB
             tab.setSize(584, 465)

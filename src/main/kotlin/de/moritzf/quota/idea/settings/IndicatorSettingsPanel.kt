@@ -2,14 +2,15 @@ package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.ui.components.ActionLink
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.UIUtil
-import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.ComboTextRenderer
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
@@ -40,7 +41,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
                 }
             }
         }
-    private val styles = IndicatorStyleChoices { preferredMode = it }
+    private val styles = IndicatorStyleChoices {
+        preferredMode = it
+        updateDisplay()
+    }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
             accessibleContext.accessibleName = message("settings.indicator.source")
@@ -52,6 +56,12 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
                 }
             addActionListener { updateSource() }
         }
+    private val compactChecks =
+        QuotaProviderRegistry.defaultProviderOrder().associate { type ->
+            type.id to JBCheckBox(type.displayName).apply { addActionListener { updateSource() } }
+        }
+    private val manage = ActionLink(message("settings.accounts.manage")) { openAccounts() }
+    private val controls = WrappingChoices()
     private val hint = JBLabel().apply { foreground = UIUtil.getContextHelpForeground() }
 
     val component = panel {
@@ -66,14 +76,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
         group(message("settings.indicator.source"), indent = false) {
-            row {
-                val controls =
-                    WrappingChoices().apply {
-                        add(source)
-                        add(ActionLink(message("settings.accounts.manage")) { openAccounts() })
-                    }
-                cell(controls).align(AlignX.FILL).resizableColumn()
-            }
+            row { cell(controls).align(AlignX.FILL).resizableColumn() }
             indent { row { statusCell(hint) } }
         }
     }
@@ -82,6 +85,9 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         location = state.location()
         locationButtons.getValue(location).isSelected = true
         preferredMode = state.displayMode()
+        compactChecks.forEach { (id, box) ->
+            box.isSelected = id in state.compactIndicatorProviders
+        }
         updateAccounts(state.accounts, state.source())
     }
 
@@ -93,8 +99,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         available =
             accounts
                 .mapNotNull { account ->
-                    val type = account.providerType() ?: return@mapNotNull null
-                    if (!ProviderCatalog.get(type).capabilities.quota) return@mapNotNull null
+                    val type = account.quotaType() ?: return@mapNotNull null
                     QuotaIndicatorSource.forProvider(type) to account
                 }
                 .groupBy({ it.first }, { it.second })
@@ -105,11 +110,20 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         source.prototypeDisplayValue = selected.takeUnless { it in choices }
         source.isEnabled = available.isNotEmpty()
         updateDisplay()
-        updateSource()
     }
 
     private fun updateDisplay() {
         styles.showSelection(location, displayMode, apiOnly)
+        controls.removeAll()
+        if (displayMode == QuotaDisplayMode.COMPACT_BARS && !apiOnly) {
+            available.keys.forEach { controls.add(compactChecks.getValue(it.storageId)) }
+        } else {
+            controls.add(source)
+        }
+        controls.add(manage)
+        controls.revalidate()
+        controls.repaint()
+        updateSource()
     }
 
     private fun updateSource() {
@@ -120,6 +134,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             when {
                 apiOnly -> message("settings.indicator.apiOnly")
                 available.isEmpty() -> message("settings.indicator.empty")
+                displayMode == QuotaDisplayMode.COMPACT_BARS ->
+                    if (available.keys.any { compactChecks.getValue(it.storageId).isSelected })
+                        message("settings.indicator.compact.source")
+                    else message("settings.indicator.compact.empty")
                 selected == QuotaIndicatorSource.LAST_USED ->
                     message(
                         "settings.indicator.lastUsed.help",
@@ -137,15 +155,19 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         source.accessibleContext.accessibleDescription = description
     }
 
+    private fun compactProviders() = compactChecks.filterValues { it.isSelected }.keys.toList()
+
     fun isModified(state: QuotaSettingsState): Boolean =
         location != state.location() ||
             displayMode != state.displayMode() ||
-            source.item != state.source()
+            source.item != state.source() ||
+            compactProviders() != state.compactIndicatorProviders
 
     fun applyTo(draft: QuotaSettingsState) {
         draft.setLocation(location)
         draft.setDisplayMode(displayMode)
         draft.setSource(source.item)
+        draft.compactIndicatorProviders = compactProviders().toMutableList()
     }
 
     fun dispose() = styles.dispose()

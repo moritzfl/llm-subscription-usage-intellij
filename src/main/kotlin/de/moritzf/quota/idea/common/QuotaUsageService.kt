@@ -178,10 +178,7 @@ class QuotaUsageService(
             configured.providerType
                 ?: settings?.lastUsedSource()?.providerType
                 ?: QuotaProviderType.OPEN_AI
-        val quotaTypes =
-            settings?.accounts.orEmpty().mapNotNull { account ->
-                account.providerType()?.takeIf { ProviderCatalog.get(it).capabilities.quota }
-            }
+        val quotaTypes = settings?.accounts.orEmpty().mapNotNull { it.quotaType() }
         val type =
             if (quotaTypes.isEmpty() || requestedType in quotaTypes) requestedType
             else quotaTypes.first()
@@ -193,6 +190,20 @@ class QuotaUsageService(
                         ?: type.id
                 else -> settings?.defaultAccount(type)?.id ?: type.id
             }
+        return indicatorData(type, accountId)
+    }
+
+    /** One bar per provider, in Accounts order, even when its default login comes later. */
+    internal fun getCompactIndicatorData(): List<QuotaIndicatorData> {
+        val settings = settingsProvider() ?: return emptyList()
+        return settings.accounts
+            .mapNotNull { it.quotaType() }
+            .distinct()
+            .filter { it.id in settings.compactIndicatorProviders }
+            .map { type -> indicatorData(type, settings.defaultAccount(type)?.id ?: type.id) }
+    }
+
+    private fun indicatorData(type: QuotaProviderType, accountId: String): QuotaIndicatorData {
         val accountProvider = providerForAccount(accountId)
         return QuotaIndicatorData(
             type,
