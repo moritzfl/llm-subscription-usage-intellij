@@ -38,6 +38,7 @@ import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.event.ActionEvent
+import java.awt.event.HierarchyEvent
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicLong
@@ -87,9 +88,19 @@ internal class SubscriptionProxySettingsPanel(
         }
     private val hiddenProxyApiKeyEchoChar = proxyApiKeyField.echoChar
     private val toggleProxyApiKeyVisibilityButton =
-        JToggleButton(AllIcons.Actions.Show).apply {
-            toolTipText = message("settings.proxy.key.show")
-            accessibleContext.accessibleName = toolTipText
+        JToggleButton(message("settings.hide"), AllIcons.Actions.Show).apply {
+            selectedIcon =
+                IconLoader.getIcon(
+                    "/icons/hidePassword.svg",
+                    SubscriptionProxySettingsPanel::class.java,
+                )
+            // Reserve the larger localized label so Copy and Generate stay put.
+            val hide = preferredSize
+            text = message("settings.show")
+            val show = preferredSize
+            preferredSize =
+                Dimension(maxOf(show.width, hide.width), maxOf(show.height, hide.height))
+            minimumSize = preferredSize
         }
     private val copyProxyBaseUrlButton =
         CopyButton(message("settings.proxy.url.copy"), message("settings.copy")) { draftBaseUrl() }
@@ -183,7 +194,16 @@ internal class SubscriptionProxySettingsPanel(
         generateProxyApiKeyButton.addActionListener {
             setProxyApiKeyText(OpenAiProxyApiKeyStore.getInstance().generateApiKeyForEditing())
         }
-        toggleProxyApiKeyVisibilityButton.addActionListener { updateProxyApiKeyVisibility() }
+        toggleProxyApiKeyVisibilityButton.addItemListener { updateProxyApiKeyVisibility() }
+        updateProxyApiKeyVisibility()
+        proxyApiKeyField.addHierarchyListener { event ->
+            if (
+                event.changeFlags and HierarchyEvent.SHOWING_CHANGED.toLong() != 0L &&
+                    !proxyApiKeyField.isShowing
+            ) {
+                toggleProxyApiKeyVisibilityButton.isSelected = false
+            }
+        }
         showLogsButton.addActionListener { openRequestLogs() }
         testFimButton.addActionListener { testFim() }
         completionsPriorityCheckBox.addItemListener { updateProxyStatus() }
@@ -357,8 +377,6 @@ internal class SubscriptionProxySettingsPanel(
         val settings = QuotaSettingsState.getInstance()
         proxyEnabledCheckBox.isSelected = settings.openAiProxyEnabled
         proxyLogRequestsCheckBox.isSelected = settings.openAiProxyLogRequests
-        toggleProxyApiKeyVisibilityButton.isSelected = false
-        updateProxyApiKeyVisibility()
         resetCompletionLimits(settings)
         val selected = savedCompletionsModel(settings)
         completionsModelCombo.model =
@@ -390,6 +408,7 @@ internal class SubscriptionProxySettingsPanel(
     }
 
     fun refreshAfterApply() {
+        toggleProxyApiKeyVisibilityButton.isSelected = false
         val settings = QuotaSettingsState.getInstance()
         proxyPortField.text = settings.openAiProxyPort.toString()
         resetCompletionLimits(settings)
@@ -535,6 +554,7 @@ internal class SubscriptionProxySettingsPanel(
     private fun updateProxyControlsEnabled() {
         copyProxyBaseUrlButton.isEnabled = proxyPortField.number != null
         copyProxyApiKeyButton.isEnabled = proxyApiKey() != null
+        if (!copyProxyApiKeyButton.isEnabled) toggleProxyApiKeyVisibilityButton.isSelected = false
         toggleProxyApiKeyVisibilityButton.isEnabled = copyProxyApiKeyButton.isEnabled
         val completionsEnabled = selectedCompletionsModelId().isNotBlank()
         fimOptions.isVisible = completionsEnabled
@@ -716,6 +736,7 @@ internal class SubscriptionProxySettingsPanel(
     }
 
     private fun setProxyApiKeyText(apiKey: String?) {
+        toggleProxyApiKeyVisibilityButton.isSelected = false
         proxyApiKeyField.text = apiKey.orEmpty()
     }
 
@@ -731,10 +752,13 @@ internal class SubscriptionProxySettingsPanel(
     private fun updateProxyApiKeyVisibility() {
         val visible = toggleProxyApiKeyVisibilityButton.isSelected
         proxyApiKeyField.echoChar = if (visible) 0.toChar() else hiddenProxyApiKeyEchoChar
-        val action =
-            if (visible) message("settings.proxy.key.hide") else message("settings.proxy.key.show")
-        toggleProxyApiKeyVisibilityButton.toolTipText = action
-        toggleProxyApiKeyVisibilityButton.accessibleContext.accessibleName = action
+        toggleProxyApiKeyVisibilityButton.apply {
+            text = if (visible) message("settings.hide") else message("settings.show")
+            toolTipText =
+                if (visible) message("settings.proxy.key.hide")
+                else message("settings.proxy.key.show")
+            accessibleContext.accessibleName = toolTipText
+        }
     }
 
     private fun updateProxyApiKeyHint() {

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The proxy API key’s **Show** and **Hide** button switches eye icons without moving neighboring controls. The key is hidden again when you leave the tab, apply settings or generate a new key.
+
 ## [1.32.0] - 2026-12-16
 
 - Use **Accounts** to set up logins and choose which ones appear in the popup, even in API-only setups. Settings flag blank or duplicate names as you type and open the affected account if validation fails.

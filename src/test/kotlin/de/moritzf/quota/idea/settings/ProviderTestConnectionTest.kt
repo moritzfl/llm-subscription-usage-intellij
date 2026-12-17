@@ -20,6 +20,7 @@ import javax.swing.JComboBox
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
 import javax.swing.JTextField
+import javax.swing.JToggleButton
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -83,6 +84,70 @@ class ProviderTestConnectionTest {
         assertEquals(45678, draft.openAiProxyPort)
         assertEquals(OpenAiProxyService.DEFAULT_PORT, settings.openAiProxyPort)
         proxy.dispose()
+    }
+
+    @Test
+    fun proxyKeyVisibilityKeepsTheRowStillAndRemasksOnTabChangeAndReplacement() = onFormEdt {
+        registerService(QuotaSettingsState::class.java, QuotaSettingsState())
+        registerService(OpenAiProxyApiKeyStore::class.java, OpenAiProxyApiKeyStore())
+        val panel = SubscriptionProxySettingsPanel()
+        val tabs =
+            JTabbedPane().apply {
+                addTab("Proxy", panel)
+                addTab("Accounts", JPanel())
+            }
+        val field = fields(panel).single()
+        val toggle =
+            panel.descendants().filterIsInstance<JToggleButton>().single {
+                it.toolTipText == message("settings.proxy.key.show")
+            }
+        val generate =
+            panel.descendants().filterIsInstance<JButton>().single {
+                it.text == message("settings.proxy.key.generate")
+            }
+        fun bounds() =
+            listOf(field.bounds, toggle.parent.bounds) + toggle.parent.components.map { it.bounds }
+        tabs.addNotify()
+        try {
+            field.text = "example"
+            for (width in listOf(520, 800)) {
+                panel.setSize(width, 1200)
+                layoutHeadless(panel)
+                assertTrue(field.echoCharIsSet())
+                assertEquals(message("settings.show"), toggle.text)
+                val masked = bounds()
+                val minimum = toggle.parent.minimumSize
+                toggle.doClick(0)
+                layoutHeadless(panel)
+                assertFalse(field.echoCharIsSet())
+                assertEquals(message("settings.hide"), toggle.text)
+                assertEquals(
+                    message("settings.proxy.key.hide"),
+                    toggle.accessibleContext.accessibleName,
+                )
+                assertTrue(toggle.selectedIcon != null && toggle.selectedIcon != toggle.icon)
+                assertEquals(masked, bounds())
+                assertEquals(minimum, toggle.parent.minimumSize)
+                toggle.doClick(0)
+                layoutHeadless(panel)
+                assertEquals(masked, bounds())
+            }
+            toggle.doClick(0)
+            tabs.selectedIndex = 1
+            tabs.selectedIndex = 0
+            assertTrue(field.echoCharIsSet())
+            assertEquals(message("settings.show"), toggle.text)
+            toggle.doClick(0)
+            generate.doClick(0)
+            assertTrue(field.echoCharIsSet())
+            assertTrue(panel.isProxyApiKeyModified())
+            toggle.doClick(0)
+            field.text = ""
+            assertTrue(field.echoCharIsSet())
+            assertFalse(toggle.isEnabled)
+        } finally {
+            tabs.removeNotify()
+        }
     }
 
     @Test
