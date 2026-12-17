@@ -42,6 +42,9 @@ internal class IndicatorStyleChoices(
     private val cake = JBLabel()
     // Pick once per settings dialog. A change of tab, style or usage must not shuffle the badge.
     private val sampleProvider = QuotaProviderRegistry.defaultProviderOrder().random()
+    private val singleBar = JBLabel()
+    private val multipleBars = compactPreview()
+    private val compact = JPanel(GridBagLayout()).apply { isOpaque = false }
     private var percent = 40
     private val visibility = HierarchyListener { updateAnimation() }
     private val group = ButtonGroup()
@@ -51,7 +54,7 @@ internal class IndicatorStyleChoices(
                 when (mode) {
                     QuotaDisplayMode.ICON_ONLY -> JBLabel(QuotaIcons.STATUS)
                     QuotaDisplayMode.PERCENTAGE_BAR -> bar
-                    QuotaDisplayMode.COMPACT_BARS -> compactPreview()
+                    QuotaDisplayMode.COMPACT_BARS -> compact
                     QuotaDisplayMode.CAKE_DIAGRAM -> cake
                 }
             StyleCard(mode, preview).apply {
@@ -81,7 +84,9 @@ internal class IndicatorStyleChoices(
     }
 
     fun showSource(type: QuotaProviderType?) {
-        bar.setProviderIcon(ProviderUiRegistry.forType(type ?: sampleProvider).icon)
+        val badge = ProviderUiRegistry.forType(type ?: sampleProvider).icon
+        bar.setProviderIcon(badge)
+        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75)
     }
 
     private fun compactPreview() =
@@ -111,6 +116,14 @@ internal class IndicatorStyleChoices(
         isEnabled = !apiOnly
         updateAnimation()
         val supported = QuotaDisplayMode.supportedFor(location)
+        val preview =
+            if (location == QuotaIndicatorLocation.MAIN_TOOLBAR) singleBar else multipleBars
+        if (preview.parent !== compact) {
+            compact.removeAll()
+            compact.add(preview)
+            compact.revalidate()
+            compact.repaint()
+        }
         cards.forEach { (style, card) ->
             val description =
                 when {
@@ -121,6 +134,9 @@ internal class IndicatorStyleChoices(
                     style == QuotaDisplayMode.ICON_ONLY -> message("settings.indicator.icon.help")
                     style == QuotaDisplayMode.PERCENTAGE_BAR ->
                         message("settings.indicator.bar.help")
+                    style == QuotaDisplayMode.COMPACT_BARS &&
+                        location == QuotaIndicatorLocation.MAIN_TOOLBAR ->
+                        message("settings.indicator.compact.toolbar")
                     style == QuotaDisplayMode.COMPACT_BARS ->
                         message("settings.indicator.compact.help")
                     else -> message("settings.indicator.cake.help")

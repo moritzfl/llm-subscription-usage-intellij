@@ -129,9 +129,15 @@ class IndicatorSettingsPanelTest {
         assertTrue(panel.component.descendants().none { it is JComboBox<*> })
         checks().first().doClick(0)
         panel.option(QuotaIndicatorLocation.MAIN_TOOLBAR).doClick(0)
-        assertFalse(compact.isEnabled)
+        assertTrue(compact.isEnabled && compact.isSelected)
         assertTrue(checks().isEmpty())
         assertEquals(QuotaIndicatorSource.LAST_USED, panel.source().selectedItem)
+        assertTrue(panel.shows(message("settings.indicator.lastUsed.help", 0.5)))
+        panel.source().selectedItem = QuotaIndicatorSource.GITHUB
+        val toolbar = state.state
+        panel.applyTo(toolbar)
+        assertEquals(QuotaDisplayMode.COMPACT_BARS, toolbar.displayMode())
+        assertEquals(QuotaIndicatorSource.GITHUB, toolbar.source())
         panel.option(QuotaIndicatorLocation.STATUS_BAR).doClick(0)
         assertTrue(compact.isSelected)
         panel.updateAccounts(state.accounts.reversed())

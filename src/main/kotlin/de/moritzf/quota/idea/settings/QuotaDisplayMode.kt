@@ -23,7 +23,7 @@ enum class QuotaDisplayMode {
         fun supportedFor(location: QuotaIndicatorLocation): List<QuotaDisplayMode> {
             return when (location) {
                 QuotaIndicatorLocation.STATUS_BAR -> entries
-                QuotaIndicatorLocation.MAIN_TOOLBAR -> listOf(ICON_ONLY, CAKE_DIAGRAM)
+                QuotaIndicatorLocation.MAIN_TOOLBAR -> listOf(ICON_ONLY, COMPACT_BARS, CAKE_DIAGRAM)
             }
         }
 

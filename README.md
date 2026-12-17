@@ -81,7 +81,7 @@ To see several providers at once, choose **Indicator → Status bar → Compact 
 
 <img src="docs/indicator-settings.png" alt="Indicator settings with Compact bars selected for OpenAI, Claude and GitHub Copilot" width="760" />
 
-For a single account, choose **Icon only**, **Percentage bar** (status bar only) or **Cake diagram**. The percentage bar and cake diagram previews cycle through 0–100% using sample data. Under **Quota source**, choose what to track:
+For a single account, choose **Icon only**, **Percentage bar** (status bar only), **Compact bars** (one vertical bar on the main toolbar) or **Cake diagram**. The percentage bar and cake diagram previews cycle through 0–100% using sample data. Under **Quota source**, choose what to track:
 
 - **Last used** follows the account where a quota refresh most recently detected increased usage. Each limit is checked separately. For example, if weekly usage rises from 40% to 40.2% to 40.6%, the third reading crosses the **0.5 percentage point** threshold. Until the first detected increase, the indicator shows the default account of the last provider to refresh successfully. The preview picks a random provider icon each time you open settings.
 - **A specific provider** shows its default account and uses that provider’s icon in the preview.

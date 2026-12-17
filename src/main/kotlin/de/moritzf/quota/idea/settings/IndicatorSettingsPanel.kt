@@ -28,6 +28,11 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     private val displayMode: QuotaDisplayMode
         get() = QuotaDisplayMode.sanitizeFor(location, preferredMode)
 
+    private val multipleProviders: Boolean
+        get() =
+            location == QuotaIndicatorLocation.STATUS_BAR &&
+                displayMode == QuotaDisplayMode.COMPACT_BARS
+
     private val locations = WrappingChoices()
     private val locationGroup = ButtonGroup()
     private val locationButtons =
@@ -115,7 +120,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     private fun updateDisplay() {
         styles.showSelection(location, displayMode, apiOnly)
         controls.removeAll()
-        if (displayMode == QuotaDisplayMode.COMPACT_BARS && !apiOnly) {
+        if (multipleProviders && !apiOnly) {
             available.keys.forEach { controls.add(compactChecks.getValue(it.storageId)) }
         } else {
             controls.add(source)
@@ -134,7 +139,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             when {
                 apiOnly -> message("settings.indicator.apiOnly")
                 available.isEmpty() -> message("settings.indicator.empty")
-                displayMode == QuotaDisplayMode.COMPACT_BARS ->
+                multipleProviders ->
                     if (available.keys.any { compactChecks.getValue(it.storageId).isSelected })
                         message("settings.indicator.compact.source")
                     else message("settings.indicator.compact.empty")
