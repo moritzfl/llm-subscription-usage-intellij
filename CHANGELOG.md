@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Indicator settings label the **Main toolbar** (top right) and **Status bar** (bottom of window). The toolbar indicator updates while idle, and the popup stays on screen as quota details load. You can also open it from the toolbar overflow menu.
 - Choose **Indicator → Compact bars** for vertical usage bars. On the main toolbar, track one provider or choose **Last used**. On the status bar, show a bar for each selected provider’s default account. Hover for a summary or click any bar to open the full popup.
 - The quota popup opens without highlighting the Settings gear. Press **Tab** to reach the gear and any available reset actions.
 - The proxy API key’s **Show** and **Hide** button switches eye icons without moving neighboring controls. The key is hidden again when you leave the tab, apply settings or generate a new key.

@@ -164,10 +164,14 @@ internal class QuotaIndicatorComponent(
     }
 
     private fun createStatusIconLabel(): JBLabel {
-        return JBLabel().apply {
-            horizontalAlignment = SwingConstants.CENTER
-            verticalAlignment = SwingConstants.CENTER
-        }
+        return object : JBLabel() {
+                // Title-bar hit testing must find the button even directly over the painted icon.
+                override fun contains(x: Int, y: Int) = false
+            }
+            .apply {
+                horizontalAlignment = SwingConstants.CENTER
+                verticalAlignment = SwingConstants.CENTER
+            }
     }
 }
 

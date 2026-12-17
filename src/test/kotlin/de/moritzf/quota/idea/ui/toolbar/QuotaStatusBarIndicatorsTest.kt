@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.ui.toolbar
 
+import com.intellij.openapi.actionSystem.Presentation
 import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
@@ -10,12 +11,15 @@ import de.moritzf.quota.idea.settings.layoutHeadless
 import de.moritzf.quota.idea.ui.indicator.CompactQuotaIcon
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorComponent
+import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.litellm.LiteLlmQuota
+import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import javax.swing.JLabel
+import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -23,6 +27,46 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class QuotaStatusBarIndicatorsTest {
+    @Test
+    fun toolbarIconAndPaddingBothActivateTheButtonAcrossUpdates() = onFormEdt {
+        val settings = QuotaSettingsState()
+        settings.setLocation(QuotaIndicatorLocation.MAIN_TOOLBAR)
+        settings.addAccount(QuotaProviderType.LITELLM)
+        registerService(QuotaSettingsState::class.java, settings)
+        registerService(
+            QuotaUsageService::class.java,
+            QuotaUsageService(emptyList(), { settings }, scheduleOnInit = false),
+        )
+        val action = QuotaMainToolbarAction()
+        val presentation = Presentation()
+        val button =
+            assertIs<QuotaIndicatorComponent>(
+                action.createCustomComponent(presentation, "MainToolbar"),
+            )
+        var clicks = 0
+        button.addActionListener { clicks++ }
+        for (mode in QuotaDisplayMode.supportedFor(QuotaIndicatorLocation.MAIN_TOOLBAR)) {
+            settings.setDisplayMode(mode)
+            action.updateCustomComponent(button, presentation)
+            button.size = button.preferredSize
+            layoutHeadless(button)
+            assertTrue(button.height >= JBUI.scale(28))
+            val before = clicks
+            for (x in listOf(1, button.width / 2)) {
+                val y = button.height / 2
+                val target = SwingUtilities.getDeepestComponentAt(button, x, y)
+                assertSame(button, target)
+                for (id in listOf(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED)) {
+                    target.dispatchEvent(
+                        MouseEvent(target, id, 0, 0, x, y, 1, false, MouseEvent.BUTTON1),
+                    )
+                    action.updateCustomComponent(button, presentation)
+                }
+            }
+            assertEquals(before + 2, clicks)
+        }
+    }
+
     @Test
     fun compactButtonsFollowProviderOrderAndDefaultLoginsIndependentlyOfLastUsed() = onFormEdt {
         val settings = QuotaSettingsState()

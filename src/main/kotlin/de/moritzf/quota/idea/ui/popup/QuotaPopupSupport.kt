@@ -6,7 +6,6 @@ import com.intellij.openapi.ui.VerticalFlowLayout
 import com.intellij.openapi.ui.popup.JBPopup
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.Disposer
-import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -48,6 +47,46 @@ internal const val POPUP_SIDE_INSET = 8
 internal enum class QuotaPopupLocation {
     ABOVE,
     BELOW,
+    WINDOW_TOP,
+}
+
+internal class QuotaPopupAnchor(
+    private val bounds: Rectangle,
+    private val screen: Rectangle,
+    private val location: QuotaPopupLocation,
+    private val gap: Int,
+) {
+    private val below =
+        if (location == QuotaPopupLocation.WINDOW_TOP) bounds.y else bounds.y + bounds.height
+    private val aboveSpace = bounds.y - screen.y
+    private val belowSpace = screen.y + screen.height - below
+    private val above =
+        location == QuotaPopupLocation.ABOVE ||
+            (location == QuotaPopupLocation.BELOW &&
+                belowSpace < JBUI.scale(120) &&
+                aboveSpace > belowSpace)
+    val maxHeight = ((if (above) aboveSpace else belowSpace) - 2 * gap).coerceAtLeast(1)
+
+    fun point(size: Dimension): Point {
+        val x = bounds.x + (bounds.width - size.width) / 2
+        val y = if (above) bounds.y - size.height - gap else below + gap
+        val left = screen.x + gap
+        val top = screen.y + gap
+        return Point(
+            x.coerceIn(left, maxOf(left, screen.x + screen.width - size.width - gap)),
+            y.coerceIn(top, maxOf(top, screen.y + screen.height - size.height - gap)),
+        )
+    }
+}
+
+private fun Component.popupAnchor(location: QuotaPopupLocation): QuotaPopupAnchor {
+    val screen = Rectangle(graphicsConfiguration.bounds)
+    val insets = Toolkit.getDefaultToolkit().getScreenInsets(graphicsConfiguration)
+    screen.x += insets.left
+    screen.y += insets.top
+    screen.width -= insets.left + insets.right
+    screen.height -= insets.top + insets.bottom
+    return QuotaPopupAnchor(Rectangle(locationOnScreen, size), screen, location, JBUI.scale(4))
 }
 
 internal object QuotaPopupSupport {
@@ -56,7 +95,7 @@ internal object QuotaPopupSupport {
         component: Component,
         location: QuotaPopupLocation,
     ) {
-        if (project.isDisposed) {
+        if (project.isDisposed || !component.isShowing) {
             return
         }
 
@@ -69,10 +108,11 @@ internal object QuotaPopupSupport {
                 openSettings(project, component) { popup?.cancel() }
             }
         val scrollPane = QuotaPopupScrollPane(contentPanel)
+        var anchor = component.popupAnchor(location)
         val content =
             RefreshablePopupPanel<QuotaUsageSnapshot>(scrollPane) { state ->
                 contentPanel.update(state)
-                scrollPane.fitHeight(availablePopupHeight(component, location))
+                scrollPane.fitHeight(anchor.maxHeight)
             }
         content.refresh(service.currentSnapshot())
 
@@ -96,7 +136,16 @@ internal object QuotaPopupSupport {
             refreshScheduled = true
             ApplicationManager.getApplication().invokeLater {
                 refreshScheduled = false
-                refreshPopup(currentPopup, content, component, location, service.currentSnapshot())
+                if (currentPopup.isDisposed || !currentPopup.isVisible) return@invokeLater
+                // A toolbar rebuild may detach the original button while the popup is open.
+                if (component.isShowing) anchor = component.popupAnchor(location)
+                val oldSize = content.preferredSize
+                content.refresh(service.currentSnapshot())
+                val size = content.preferredSize
+                if (oldSize != size) {
+                    currentPopup.size = size
+                    currentPopup.setLocation(anchor.point(size))
+                }
             }
         }
         popupConnection.subscribe(
@@ -126,59 +175,7 @@ internal object QuotaPopupSupport {
         Disposer.register(currentPopup) { timer.stop() }
         timer.start()
 
-        content.refresh(service.currentSnapshot())
-        popup.show(RelativePoint(component, popupPoint(component, content, location)))
-    }
-
-    private fun refreshPopup(
-        currentPopup: JBPopup,
-        content: RefreshablePopupPanel<QuotaUsageSnapshot>,
-        component: Component,
-        location: QuotaPopupLocation,
-        state: QuotaUsageSnapshot,
-    ) {
-        if (currentPopup.isDisposed || !currentPopup.isVisible) {
-            return
-        }
-        val oldHeight = content.preferredSize.height
-        content.refresh(state)
-        val newHeight = content.preferredSize.height
-        if (oldHeight != newHeight) {
-            currentPopup.size = Dimension(JBUI.scale(POPUP_WIDTH), newHeight)
-            val newPoint = popupPoint(component, content, location)
-            val screenPoint = RelativePoint(component, newPoint).getScreenPoint()
-            currentPopup.setLocation(screenPoint)
-        }
-    }
-
-    private fun popupPoint(
-        component: Component,
-        content: JComponent,
-        location: QuotaPopupLocation,
-    ): Point {
-        val popupSize = content.preferredSize
-        val x = (component.width - popupSize.width) / 2
-        val gap = JBUI.scale(4)
-        val y =
-            when (location) {
-                QuotaPopupLocation.ABOVE -> -popupSize.height - gap
-                QuotaPopupLocation.BELOW -> component.height + gap
-            }
-        return Point(x, y)
-    }
-
-    private fun availablePopupHeight(component: Component, location: QuotaPopupLocation): Int {
-        val screen = component.graphicsConfiguration.bounds
-        val insets = Toolkit.getDefaultToolkit().getScreenInsets(component.graphicsConfiguration)
-        val anchor = component.locationOnScreen
-        val gap = JBUI.scale(4)
-        val height =
-            when (location) {
-                QuotaPopupLocation.ABOVE -> anchor.y - (screen.y + insets.top) - gap
-                QuotaPopupLocation.BELOW ->
-                    screen.y + screen.height - insets.bottom - (anchor.y + component.height) - gap
-            }
-        return (height - JBUI.scale(4)).coerceAtLeast(1)
+        popup.showInScreenCoordinates(component, anchor.point(content.preferredSize))
     }
 }
 
