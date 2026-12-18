@@ -2,7 +2,12 @@ package de.moritzf.quota.idea
 
 import de.moritzf.quota.idea.common.*
 import de.moritzf.quota.idea.settings.QuotaSettingsState
+import de.moritzf.quota.idea.ui.indicator.MistralUi
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
+import de.moritzf.quota.idea.ui.indicator.mistralBarDisplayText
+import de.moritzf.quota.mistral.MistralApiUsage
+import de.moritzf.quota.mistral.MistralQuota
+import de.moritzf.quota.mistral.MistralUsageWindow
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.OpenAiCodexQuotaException
 import de.moritzf.quota.openai.UsageWindow
@@ -816,6 +821,176 @@ class QuotaUsageServiceTest {
             service.refreshNowBlocking()
 
             assertEquals(QuotaProviderType.OPEN_AI, settings.lastActiveProvider())
+        } finally {
+            service.dispose()
+        }
+    }
+
+    @Test
+    fun mistralLastUsedFollowsLatestWindowInsteadOfHighestUsage() {
+        val settings = QuotaSettingsState()
+        val account = settings.addAccount(QuotaProviderType.MISTRAL)
+        settings.setSource(QuotaIndicatorSource.LAST_USED)
+        settings.compactIndicatorProviders = mutableListOf(QuotaProviderType.MISTRAL.id)
+        var apiPercent = 90.0
+        var vibePercent = 10.0
+        var tokenPercent = 5.0
+        var requestPercent = 5.0
+        var reading = MistralQuota()
+        val provider =
+            object : QuotaProvider {
+                override val type = QuotaProviderType.MISTRAL
+                override val accountId = account.id
+
+                override fun refresh() {
+                    reading =
+                        MistralQuota(
+                            monthlyUsage = MistralUsageWindow(usagePercent = vibePercent),
+                            includedApiUsage = MistralUsageWindow(usagePercent = apiPercent),
+                            tokenUsage = MistralUsageWindow(usagePercent = tokenPercent),
+                            requestUsage = MistralUsageWindow(usagePercent = requestPercent),
+                            apiUsage = MistralApiUsage(tokens = 100),
+                            fetchedAt = Clock.System.now(),
+                        )
+                }
+
+                override fun getLastQuota() = reading
+
+                override fun currentActivityWindows() = reading.activityWindows()
+
+                override fun clearData(error: String?) = Unit
+            }
+        val service =
+            QuotaUsageService(
+                providers = listOf(provider),
+                settingsProvider = { settings },
+                scheduleOnInit = false,
+            )
+
+        try {
+            service.refreshNowBlocking()
+            fun displayedPercent(): Double =
+                (service.getEffectiveIndicatorData().quota as MistralQuota)
+                    .displayWindow()!!
+                    .usagePercent
+
+            // No window history yet: retain the existing highest-usage fallback.
+            assertEquals(90.0, displayedPercent())
+
+            vibePercent = 20.0
+            tokenPercent = 10.0
+            requestPercent = 10.0
+            service.refreshNowBlocking()
+            assertEquals("monthly", settings.lastActiveWindow(account.id))
+            assertEquals(20.0, displayedPercent(), "latest Vibe wins although API is higher")
+            val rawAfterVibe = reading
+            assertEquals(90.0, rawAfterVibe.displayWindow()!!.usagePercent)
+            assertNotNull(rawAfterVibe.includedApiUsage)
+
+            settings.setSource(QuotaIndicatorSource.MISTRAL)
+            assertSame(rawAfterVibe, service.getEffectiveIndicatorData().quota)
+            settings.setSource(QuotaIndicatorSource.LAST_USED)
+            assertSame(rawAfterVibe, service.getCompactIndicatorData().single().quota)
+
+            vibePercent = 95.0
+            service.refreshNowBlocking()
+            assertEquals(95.0, displayedPercent())
+
+            apiPercent = 91.0
+            tokenPercent = 15.0
+            requestPercent = 15.0
+            service.refreshNowBlocking()
+            assertEquals("includedApi", settings.lastActiveWindow(account.id))
+            assertEquals(91.0, displayedPercent(), "latest API wins although Vibe is higher")
+            val rawAfterApi = reading
+            assertEquals(95.0, rawAfterApi.displayWindow()!!.usagePercent)
+            assertNotNull(rawAfterApi.monthlyUsage)
+            assertNotNull(rawAfterApi.includedApiUsage)
+
+            val reloaded = QuotaSettingsState().apply { loadState(settings.state) }
+            assertEquals("includedApi", reloaded.lastActiveWindow(account.id))
+
+            apiPercent = 92.0
+            vibePercent = 96.0
+            tokenPercent = 20.0
+            requestPercent = 20.0
+            service.refreshNowBlocking()
+            assertEquals(
+                "includedApi",
+                settings.lastActiveWindow(account.id),
+                "same-poll growth has no ordering; preserve the previous window",
+            )
+            assertEquals(92.0, displayedPercent())
+
+            vibePercent = 97.0
+            service.refreshNowBlocking()
+            assertEquals("monthly", settings.lastActiveWindow(account.id))
+            assertEquals(97.0, displayedPercent())
+
+            vibePercent = 0.0
+            service.refreshNowBlocking()
+            val projected = service.getEffectiveIndicatorData().quota as MistralQuota
+            assertEquals(0.0, projected.displayWindow()!!.usagePercent)
+            assertEquals(0, MistralUi.displayPercent(projected, null))
+            assertTrue(mistralBarDisplayText(projected, null).startsWith("0%"))
+            assertNull(projected.apiUsage)
+            assertNotNull(reading.apiUsage)
+        } finally {
+            service.dispose()
+        }
+    }
+
+    @Test
+    fun activityGapDoesNotFabricateMistralWindowIncrease() {
+        val settings = QuotaSettingsState()
+        val account = settings.addAccount(QuotaProviderType.MISTRAL)
+        settings.setSource(QuotaIndicatorSource.LAST_USED)
+        var stage = 0
+        var reading = MistralQuota()
+        val provider =
+            object : QuotaProvider {
+                override val type = QuotaProviderType.MISTRAL
+                override val accountId = account.id
+
+                override fun refresh() {
+                    reading =
+                        when (stage) {
+                            0 ->
+                                MistralQuota(
+                                    monthlyUsage = MistralUsageWindow(usagePercent = 10.0),
+                                    includedApiUsage = MistralUsageWindow(usagePercent = 20.0),
+                                    fetchedAt = Clock.System.now(),
+                                )
+                            1 -> MistralQuota(fetchedAt = Clock.System.now())
+                            else ->
+                                MistralQuota(
+                                    monthlyUsage = MistralUsageWindow(usagePercent = 90.0),
+                                    fetchedAt = Clock.System.now(),
+                                )
+                        }
+                    stage++
+                }
+
+                override fun getLastQuota() = reading
+
+                override fun currentActivityWindows() = reading.activityWindows()
+
+                override fun clearData(error: String?) = Unit
+            }
+        val service =
+            QuotaUsageService(
+                providers = listOf(provider),
+                settingsProvider = { settings },
+                scheduleOnInit = false,
+            )
+
+        try {
+            service.refreshNowBlocking()
+            settings.setLastActiveAccount(account.id, "includedApi")
+            service.refreshNowBlocking() // Empty activity clears the baseline.
+            service.refreshNowBlocking() // Reappearing windows only seed; they are not an increase.
+
+            assertEquals("includedApi", settings.lastActiveWindow(account.id))
         } finally {
             service.dispose()
         }

@@ -13,6 +13,7 @@ import de.moritzf.quota.idea.settings.AccountResolver
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorData
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
+import de.moritzf.quota.mistral.MistralQuota
 import de.moritzf.quota.shared.ProviderQuota
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -190,7 +191,13 @@ class QuotaUsageService(
                         ?: type.id
                 else -> settings?.defaultAccount(type)?.id ?: type.id
             }
-        return indicatorData(type, accountId)
+        val lastUsedWindow =
+            if (configured == QuotaIndicatorSource.LAST_USED) {
+                settings?.lastActiveWindow(accountId)
+            } else {
+                null
+            }
+        return indicatorData(type, accountId, lastUsedWindow)
     }
 
     /** One bar per provider, in Accounts order, even when its default login comes later. */
@@ -203,14 +210,39 @@ class QuotaUsageService(
             .map { type -> indicatorData(type, settings.defaultAccount(type)?.id ?: type.id) }
     }
 
-    private fun indicatorData(type: QuotaProviderType, accountId: String): QuotaIndicatorData {
+    private fun indicatorData(
+        type: QuotaProviderType,
+        accountId: String,
+        lastUsedWindow: String? = null,
+    ): QuotaIndicatorData {
         val accountProvider = providerForAccount(accountId)
         return QuotaIndicatorData(
             type,
-            accountProvider?.getLastQuota(),
+            projectLastUsedWindow(type, accountProvider?.getLastQuota(), lastUsedWindow),
             accountProvider?.let(::displayError),
             accountId,
         )
+    }
+
+    private fun projectLastUsedWindow(
+        type: QuotaProviderType,
+        quota: ProviderQuota?,
+        window: String?,
+    ): ProviderQuota? {
+        if (type != QuotaProviderType.MISTRAL || window == null) return quota
+        val reading = quota as? MistralQuota ?: return quota
+        return when (window) {
+            MISTRAL_MONTHLY_WINDOW ->
+                reading
+                    .takeIf { it.monthlyUsage != null }
+                    ?.copy(
+                        includedApiUsage = null,
+                        apiUsage = null,
+                    ) ?: reading
+            MISTRAL_INCLUDED_API_WINDOW ->
+                reading.takeIf { it.includedApiUsage != null }?.copy(monthlyUsage = null) ?: reading
+            else -> reading
+        }
     }
 
     fun refreshNowAsync() {
@@ -481,7 +513,11 @@ class QuotaUsageService(
     ) {
         if (settings == null) return
         val current = provider.currentActivityWindows()
-        if (current.isEmpty()) return
+        if (current.isEmpty()) {
+            // A gap must not compare the next reading with stale pre-gap baselines.
+            activityBaselines[accountId] = emptyMap()
+            return
+        }
 
         val previous =
             activityBaselines[accountId]
@@ -491,7 +527,8 @@ class QuotaUsageService(
             return
         }
 
-        var sawIncrease = false
+        var lastIncreasedWindow: String? = null
+        val increasedMistralAllowances = mutableSetOf<String>()
         val nextBaseline = LinkedHashMap<String, Double>(current.size)
         for ((name, newValue) in current) {
             val oldValue = previous[name]
@@ -504,7 +541,13 @@ class QuotaUsageService(
             val delta = newValue - oldValue
             when {
                 delta >= MIN_USAGE_INCREASE -> {
-                    sawIncrease = true
+                    lastIncreasedWindow = name
+                    if (
+                        provider.type == QuotaProviderType.MISTRAL &&
+                            (name == MISTRAL_MONTHLY_WINDOW || name == MISTRAL_INCLUDED_API_WINDOW)
+                    ) {
+                        increasedMistralAllowances += name
+                    }
                     nextBaseline[name] = newValue
                 }
                 delta <= -MIN_USAGE_INCREASE -> {
@@ -519,8 +562,18 @@ class QuotaUsageService(
         }
         // Drop baselines for windows that disappeared from the payload.
         activityBaselines[accountId] = nextBaseline
-        if (sawIncrease) {
-            settings.setLastActiveAccount(accountId)
+        when {
+            provider.type != QuotaProviderType.MISTRAL -> {
+                if (lastIncreasedWindow != null) settings.setLastActiveAccount(accountId)
+            }
+            increasedMistralAllowances.size == 1 -> {
+                settings.setLastActiveAccount(accountId, increasedMistralAllowances.first())
+            }
+            lastIncreasedWindow != null -> {
+                // Per-minute activity cannot erase the allowance choice. If both allowances grew
+                // in one poll there is no ordering information, so preserve the previous choice.
+                settings.setLastActiveAccount(accountId)
+            }
         }
     }
 
@@ -539,6 +592,8 @@ class QuotaUsageService(
     companion object {
         private val LOG = Logger.getInstance(QuotaUsageService::class.java)
         internal const val MIN_USAGE_INCREASE = 0.005
+        private const val MISTRAL_MONTHLY_WINDOW = "monthly"
+        private const val MISTRAL_INCLUDED_API_WINDOW = "includedApi"
         private const val SUPERGROK_RESET_PROPAGATION_MS = 2_000L
 
         @JvmStatic

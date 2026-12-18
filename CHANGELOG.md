@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Add **Indicator → Show remaining quota** to count down from 100% instead of up from 0%. Popup bars, the percentage bar, compact bars, and the cake diagram follow the setting; colors turn from green to red as the remaining quota runs low. Missing or unreliable provider percentages stay unavailable instead of being treated as zero.
+- **Indicator → Last used** now follows the most recently used Mistral allowance (Vibe or included API), even when the other allowance has higher usage. The window choice persists across restarts, and same-poll ties keep the previous choice; pinning Mistral keeps the existing selection.
+
 ## [1.33.0] - 2026-12-17
 
 - Indicator settings label the **Main toolbar** (top right) and **Status bar** (bottom of window). The toolbar indicator updates while idle, and the popup stays on screen as quota details load. You can also open it from the toolbar overflow menu.

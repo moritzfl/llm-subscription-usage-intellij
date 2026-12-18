@@ -77,7 +77,7 @@ Hover over the indicator for a summary. Click it or press **Enter** or **Space**
 
 The **Refresh** row follows the account order in the popup. A yellow dot under an icon means a refresh is in progress. A red line means the refresh failed. Successful refreshes leave the icon unmarked. Hover over an icon or **+N** to see account names, the last successful update and any errors.
 
-To see several providers at once, choose **Indicator → Status bar → Compact bars**. Under **Quota source**, select the providers to show. Each icon has a vertical bar that fills from the bottom as the provider’s default account uses quota. A dashed bar means no percentage is available. The bars follow the order in **Accounts**. Hover over a bar for a summary or click it to open the full popup.
+To see several providers at once, choose **Indicator → Status bar → Compact bars**. Under **Quota source**, select the providers to show. Each icon has a vertical bar that shows the provider’s default account quota. A dashed bar means no percentage is available. The bars follow the order in **Accounts**. Hover over a bar for a summary or click it to open the full popup.
 
 <img src="docs/indicator-settings.png" alt="Indicator settings with Compact bars selected for OpenAI, Claude and GitHub Copilot" width="760" />
 
@@ -85,6 +85,10 @@ For a single account, choose **Icon only**, **Percentage bar** (status bar only)
 
 - **Last used** follows the account where a quota refresh most recently detected increased usage. Each limit is checked separately. For example, if weekly usage rises from 40% to 40.2% to 40.6%, the third reading crosses the **0.5 percentage point** threshold. Until the first detected increase, the indicator shows the default account of the last provider to refresh successfully. The preview picks a random provider icon each time you open settings.
 - **A specific provider** shows its default account and uses that provider’s icon in the preview.
+
+For Mistral, **Last used** follows whichever of Vibe or included API recorded the latest usage increase, even when the other allowance has higher usage. The choice persists across restarts. If both increase in one refresh, the previous choice is kept because that poll cannot order them. Pinning Mistral directly keeps the existing highest-usage/exhaustion selection.
+
+Choose **Indicator → Show remaining quota** to show remaining quota instead of used quota in the popup, percentage bar, compact bars, and cake diagram. The displays start at 100% and count down as quota is consumed. Colors turn from green to red as the remaining quota runs low. Leave the setting off to show used quota.
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 
