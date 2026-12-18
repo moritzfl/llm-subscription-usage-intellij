@@ -126,7 +126,8 @@ class IndicatorSettingsPanelTest {
         compact.doClick(0)
         fun checks() =
             panel.component.descendants().filterIsInstance<JBCheckBox>().filter {
-                it.text != message("settings.indicator.remaining")
+                it.text != message("settings.indicator.remaining") &&
+                    it.text != message("settings.indicator.monochrome")
             }
         assertEquals(listOf("GitHub Copilot", "OpenAI"), checks().map { it.text })
         assertTrue(checks().all { it.isSelected })
@@ -162,13 +163,17 @@ class IndicatorSettingsPanelTest {
     }
 
     @Test
-    fun remainingQuotaToggleUpdatesPreviewAndSurvivesApplyAndReset() = onFormEdt {
+    fun remainingAndMonochromeTogglesUpdatePreviewAndSurviveApplyAndReset() = onFormEdt {
         val state = QuotaSettingsState()
         val panel = IndicatorSettingsPanel {}
         panel.reset(state)
         val toggle =
             panel.component.descendants().filterIsInstance<JBCheckBox>().single {
                 it.text == message("settings.indicator.remaining")
+            }
+        val monochromeToggle =
+            panel.component.descendants().filterIsInstance<JBCheckBox>().single {
+                it.text == message("settings.indicator.monochrome")
             }
         val styles =
             panel.component.descendants().filterIsInstance<IndicatorStyleChoices>().single()
@@ -190,25 +195,37 @@ class IndicatorSettingsPanelTest {
         }
 
         assertFalse(toggle.isSelected)
+        assertFalse(monochromeToggle.isSelected)
         assertEquals(message("settings.indicator.bar.sample", 40), text.text)
-        assertEquals(scaledCakeIcon(40, cake), cake.icon)
+        assertEquals(pixels(scaledCakeIcon(40, cake, usedPercent = 40)), pixels(cake.icon))
 
         toggle.doClick(0)
         assertTrue(panel.isModified(state))
         assertEquals(message("settings.indicator.bar.sample", 60), text.text)
         assertEquals(pixels(scaledCakeIcon(60, cake, usedPercent = 40)), pixels(cake.icon))
 
+        monochromeToggle.doClick(0)
+        assertEquals(pixels(scaledCakeIcon(60, cake)), pixels(cake.icon))
         val draft = state.state
         panel.applyTo(draft)
         assertTrue(draft.showRemainingQuota)
+        assertTrue(draft.monochromeQuotaDisplay)
         assertFalse(state.showRemainingQuota)
+        assertFalse(state.monochromeQuotaDisplay)
         QuotaSettingsDraft.from(draft).applyTo(state)
         val reloaded = QuotaSettingsState().apply { loadState(state.state) }
         assertTrue(reloaded.showRemainingQuota)
+        assertTrue(reloaded.monochromeQuotaDisplay)
 
         panel.reset(reloaded)
         assertTrue(toggle.isSelected)
+        assertTrue(monochromeToggle.isSelected)
         assertFalse(panel.isModified(reloaded))
+        monochromeToggle.doClick(0)
+        assertTrue(panel.isModified(reloaded))
+        assertEquals(pixels(scaledCakeIcon(60, cake, usedPercent = 40)), pixels(cake.icon))
+        panel.reset(reloaded)
+        assertTrue(monochromeToggle.isSelected)
         toggle.doClick(0)
         assertTrue(panel.isModified(reloaded))
         panel.reset(reloaded)
@@ -228,6 +245,7 @@ class IndicatorSettingsPanelTest {
             )
         configure(false)
         styles.showSource(null)
+        styles.showMonochromeQuota(true)
         val bar = styles.descendants().filterIsInstance<QuotaPercentageBar>().single()
         val badge = bar.descendants().filterIsInstance<JLabel>().single { it.icon != null }
         val initial = badge.icon

@@ -54,6 +54,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         JBCheckBox(message("settings.indicator.remaining")).apply {
             addActionListener { styles.showRemainingQuota(isSelected) }
         }
+    private val monochromeQuota =
+        JBCheckBox(message("settings.indicator.monochrome")).apply {
+            addActionListener { styles.showMonochromeQuota(isSelected) }
+        }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
             accessibleContext.accessibleName = message("settings.indicator.source")
@@ -86,6 +90,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             row {
                 comment(message("settings.indicator.remaining.help"), MAX_LINE_LENGTH_WORD_WRAP)
             }
+            row { cell(monochromeQuota) }
+            row {
+                comment(message("settings.indicator.monochrome.help"), MAX_LINE_LENGTH_WORD_WRAP)
+            }
             row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
         group(message("settings.indicator.source"), indent = false) {
@@ -99,7 +107,9 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         locationButtons.getValue(location).isSelected = true
         preferredMode = state.displayMode()
         remainingQuota.isSelected = state.showRemainingQuota
+        monochromeQuota.isSelected = state.monochromeQuotaDisplay
         styles.showRemainingQuota(state.showRemainingQuota)
+        styles.showMonochromeQuota(state.monochromeQuotaDisplay)
         compactChecks.forEach { (id, box) ->
             box.isSelected = id in state.compactIndicatorProviders
         }
@@ -176,6 +186,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         location != state.location() ||
             displayMode != state.displayMode() ||
             remainingQuota.isSelected != state.showRemainingQuota ||
+            monochromeQuota.isSelected != state.monochromeQuotaDisplay ||
             source.item != state.source() ||
             compactProviders() != state.compactIndicatorProviders
 
@@ -183,6 +194,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         draft.setLocation(location)
         draft.setDisplayMode(displayMode)
         draft.showRemainingQuota = remainingQuota.isSelected
+        draft.monochromeQuotaDisplay = monochromeQuota.isSelected
         draft.setSource(source.item)
         draft.compactIndicatorProviders = compactProviders().toMutableList()
     }

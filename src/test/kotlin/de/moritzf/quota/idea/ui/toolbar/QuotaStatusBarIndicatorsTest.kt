@@ -130,7 +130,7 @@ class QuotaStatusBarIndicatorsTest {
     }
 
     @Test
-    fun remainingSettingUpdatesCakeCompactAndPercentageBar() = onFormEdt {
+    fun remainingAndMonochromeSettingsUpdateIndicators() = onFormEdt {
         val settings = QuotaSettingsState().apply { showRemainingQuota = true }
         registerService(QuotaSettingsState::class.java, settings)
         val indicator = QuotaIndicatorComponent(4) { _, _ -> }
@@ -152,10 +152,18 @@ class QuotaStatusBarIndicatorsTest {
         }
         assertEquals(pixels(scaledCakeIcon(75, label, usedPercent = 25)), pixels(label.icon))
 
+        settings.monochromeQuotaDisplay = true
+        assertEquals(QuotaUsageColors.GRAY, QuotaUsageColors.usageColor(25))
+        assertEquals(QuotaUsageColors.GRAY, QuotaUsageColors.usageColor(95))
+        indicator.updateUsage(data, QuotaDisplayMode.CAKE_DIAGRAM)
+        label = assertIs<JLabel>(indicator.components.single())
+        assertEquals(pixels(scaledCakeIcon(75, label)), pixels(label.icon))
+
         indicator.updateUsage(data, QuotaDisplayMode.COMPACT_BARS)
         label = assertIs<JLabel>(indicator.components.single())
         val actual = assertIs<CompactQuotaIcon>(label.icon)
-        val expected = CompactQuotaIcon(QuotaIcons.LITELLM, label, 25, showRemaining = true)
+        val expected =
+            CompactQuotaIcon(QuotaIcons.LITELLM, label, 25, showRemaining = true, monochrome = true)
         assertEquals(pixels(expected), pixels(actual))
 
         indicator.updateUsage(data, QuotaDisplayMode.PERCENTAGE_BAR)

@@ -68,6 +68,17 @@ class QuotaSettingsStateTest {
     }
 
     @Test
+    fun monochromeQuotaDisplayDefaultsOffAndSurvivesStateRoundTrip() {
+        val state = QuotaSettingsState()
+        assertFalse(state.monochromeQuotaDisplay)
+
+        state.monochromeQuotaDisplay = true
+        val reloaded = QuotaSettingsState().apply { loadState(state.state) }
+
+        assertTrue(reloaded.monochromeQuotaDisplay)
+    }
+
+    @Test
     fun lastActiveWindowSurvivesRoundTripAndIsPrunedWithAccount() {
         val state = QuotaSettingsState()
         val account = state.addAccount(QuotaProviderType.MISTRAL)

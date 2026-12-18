@@ -50,6 +50,7 @@ internal class IndicatorStyleChoices(
     private val compact = JPanel(GridBagLayout()).apply { isOpaque = false }
     private var percent = 40
     private var showRemaining = false
+    private var monochromeQuota = false
     private var sourceType: QuotaProviderType? = null
     private val visibility = HierarchyListener { updateAnimation() }
     private val group = ButtonGroup()
@@ -92,11 +93,17 @@ internal class IndicatorStyleChoices(
         sourceType = type
         val badge = ProviderUiRegistry.forType(type ?: sampleProvider).icon
         bar.setProviderIcon(badge)
-        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining)
+        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining, monochromeQuota)
     }
 
     fun showRemainingQuota(show: Boolean) {
         showRemaining = show
+        showSource(sourceType)
+        updatePreview()
+    }
+
+    fun showMonochromeQuota(show: Boolean) {
+        monochromeQuota = show
         showSource(sourceType)
         updatePreview()
     }
@@ -119,11 +126,12 @@ internal class IndicatorStyleChoices(
             percent,
             periodElapsedFraction = 0.55,
             showRemaining = showRemaining,
+            monochrome = monochromeQuota,
         )
-        cake.icon = scaledCakeIcon(displayedPercent, cake, if (showRemaining) percent else null)
+        cake.icon = scaledCakeIcon(displayedPercent, cake, percent, monochromeQuota)
         multipleBars.components.filterIsInstance<JBLabel>().forEachIndexed { index, label ->
             val (badge, usedPercent) = compactSamples[index]
-            label.icon = CompactQuotaIcon(badge, label, usedPercent, showRemaining)
+            label.icon = CompactQuotaIcon(badge, label, usedPercent, showRemaining, monochromeQuota)
         }
     }
 

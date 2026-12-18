@@ -73,6 +73,12 @@ class RemainingQuotaPopupTest {
         assertTrue(pixels.any { it ushr 24 != 0 }, "empty quota keeps its track visible")
         assertTrue(pixels.none { it == QuotaUsageColors.RED.rgb }, "empty quota has no red bar")
 
+        settings.monochromeQuotaDisplay = true
+        update(95)
+        assertEquals(QuotaUsageColors.GRAY.rgb, progress.foreground.rgb)
+        update(25)
+        assertEquals(QuotaUsageColors.GRAY.rgb, progress.foreground.rgb)
+
         update(null)
         assertFalse(progress.isVisible)
         assertEquals("Usage unavailable", labels[1].text)

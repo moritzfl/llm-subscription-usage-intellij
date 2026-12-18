@@ -6,6 +6,9 @@ import de.moritzf.quota.idea.settings.QuotaSettingsState
 internal fun remainingQuotaEnabled(): Boolean =
     runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.showRemainingQuota == true
 
+internal fun monochromeQuotaDisplayEnabled(): Boolean =
+    runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.monochromeQuotaDisplay == true
+
 internal fun displayQuotaPercent(
     usedPercent: Int,
     showRemaining: Boolean = remainingQuotaEnabled(),

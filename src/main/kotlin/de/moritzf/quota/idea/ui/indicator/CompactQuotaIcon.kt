@@ -17,6 +17,7 @@ internal class CompactQuotaIcon(
     component: JComponent,
     private val usedPercent: Int,
     showRemaining: Boolean = remainingQuotaEnabled(),
+    private val monochrome: Boolean = monochromeQuotaDisplayEnabled(),
 ) : Icon {
     private val percent = displayQuotaPercent(usedPercent, showRemaining)
     private val size = JBUI.scale(14)
@@ -46,7 +47,7 @@ internal class CompactQuotaIcon(
                 return
             }
             bar.fillRoundRect(0, 0, barWidth, iconHeight, barWidth, barWidth)
-            bar.color = QuotaUsageColors.usageColor(usedPercent)
+            bar.color = QuotaUsageColors.usageColor(usedPercent, monochrome)
             if (percent == 0) return
             val fill =
                 if (percent >= 100) iconHeight

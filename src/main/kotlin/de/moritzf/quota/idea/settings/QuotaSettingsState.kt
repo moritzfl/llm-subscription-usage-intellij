@@ -31,6 +31,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     var indicatorLocation: String = QuotaIndicatorLocation.STATUS_BAR.name
     var indicatorSource: String = QuotaIndicatorSource.OPEN_AI.storageId
     var showRemainingQuota: Boolean = false
+    var monochromeQuotaDisplay: Boolean = false
     var compactIndicatorProviders: MutableList<String> =
         QuotaProviderRegistry.defaultProviderOrder().map { it.id }.toMutableList()
     var lastProviderUpdates: MutableMap<String, Long> = mutableMapOf()
@@ -88,6 +89,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         indicatorLocation = QuotaIndicatorLocation.fromStorageValue(state.indicatorLocation).name
         indicatorSource = state.indicatorSource
         showRemainingQuota = state.showRemainingQuota
+        monochromeQuotaDisplay = state.monochromeQuotaDisplay
         compactIndicatorProviders =
             QuotaProviderRegistry.defaultProviderOrder()
                 .map { it.id }

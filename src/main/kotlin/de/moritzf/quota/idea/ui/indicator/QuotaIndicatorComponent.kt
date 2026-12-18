@@ -134,7 +134,7 @@ internal class QuotaIndicatorComponent(
                     scaledCakeIcon(
                         displayQuotaPercent(usedPercent, showRemaining),
                         statusIconLabel,
-                        if (showRemaining) usedPercent else null,
+                        usedPercent,
                     )
                 showContent(statusIconLabel)
             }
@@ -727,10 +727,11 @@ internal fun scaledCakeIcon(
     percent: Int,
     component: JComponent,
     usedPercent: Int? = null,
+    monochrome: Boolean = monochromeQuotaDisplayEnabled(),
 ): Icon {
     val base = QuotaIcons.cake(percent)
     val icon =
-        if (usedPercent == null || usedPercent < 0) base
+        if (usedPercent == null || usedPercent < 0 || monochrome) base
         else tintIcon(base, QuotaUsageColors.usageColor(usedPercent), component)
     return scaleIconToQuotaStatusSize(icon, component)
 }

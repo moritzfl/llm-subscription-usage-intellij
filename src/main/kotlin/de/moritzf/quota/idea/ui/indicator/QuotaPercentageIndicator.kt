@@ -21,7 +21,11 @@ internal object QuotaUsageColors {
     val RED: Color = JBColor(Color(255, 182, 182), Color(180, 70, 70))
     val GRAY: Color = JBColor(Gray._208, Gray._85)
 
-    fun usageColor(percent: Int): Color {
+    fun usageColor(
+        percent: Int,
+        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
+    ): Color {
+        if (monochrome) return GRAY
         return when {
             percent >= 90 -> RED
             percent >= 70 -> YELLOW
@@ -51,6 +55,7 @@ internal class QuotaPercentageBar : BorderLayoutPanel() {
         usedPercent: Int,
         periodElapsedFraction: Double?,
         showRemaining: Boolean = remainingQuotaEnabled(),
+        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
     ) {
         val displayedPercent = displayQuotaPercent(usedPercent, showRemaining)
         indicator.update(
@@ -58,8 +63,9 @@ internal class QuotaPercentageBar : BorderLayoutPanel() {
             fraction = displayedPercent.coerceAtLeast(0) / 100.0,
             fillColor =
                 if (usedPercent < 0) QuotaUsageColors.GRAY
-                else QuotaUsageColors.usageColor(usedPercent),
+                else QuotaUsageColors.usageColor(usedPercent, monochrome),
             periodElapsedFraction = periodElapsedFraction,
+            monochrome = monochrome,
         )
     }
 }
@@ -79,6 +85,7 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
     private var usageFraction = 0.0
     private var usageColor: Color = QuotaUsageColors.GRAY
     private var periodFraction: Double? = null
+    private var periodColor: Color = PERIOD_ELAPSED_FILL
 
     init {
         layout = null
@@ -90,11 +97,13 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
         fraction: Double,
         fillColor: Color,
         periodElapsedFraction: Double? = null,
+        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
     ) {
         textLabel.text = text
         usageFraction = fraction.coerceIn(0.0, 1.0)
         usageColor = fillColor
         periodFraction = periodElapsedFraction?.coerceIn(0.0, 1.0)
+        periodColor = if (monochrome) QuotaUsageColors.GRAY else PERIOD_ELAPSED_FILL
         revalidate()
         repaint()
     }
@@ -159,7 +168,7 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
                     top + usageHeight + gap,
                     periodHeight,
                     elapsed,
-                    PERIOD_ELAPSED_FILL,
+                    periodColor,
                     PERIOD_TRACK_BACKGROUND,
                 )
             }

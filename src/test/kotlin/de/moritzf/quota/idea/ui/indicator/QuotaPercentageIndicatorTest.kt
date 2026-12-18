@@ -92,6 +92,31 @@ class QuotaPercentageIndicatorTest {
         assertTrue(coloredX(100, QuotaUsageColors.RED).isEmpty(), "zero remaining stays empty")
     }
 
+    @Test
+    fun monochromeNeutralizesUsageAndPeriodTracks() = SwingUtilities.invokeAndWait {
+        val indicator = QuotaPercentageIndicator()
+        indicator.update(
+            text = "50%",
+            fraction = 0.5,
+            fillColor = QuotaUsageColors.GRAY,
+            periodElapsedFraction = 0.5,
+            monochrome = true,
+        )
+        indicator.setSize(indicator.preferredSize)
+        indicator.doLayout()
+        val image = BufferedImage(indicator.width, indicator.height, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        try {
+            indicator.paint(graphics)
+        } finally {
+            graphics.dispose()
+        }
+        val label = indicator.getComponent(0) as JLabel
+        val trackTop = label.y + label.height
+        assertEquals(QuotaUsageColors.GRAY.rgb, image.getRGB(2, trackTop + 1))
+        assertEquals(QuotaUsageColors.GRAY.rgb, image.getRGB(2, indicator.height - 2))
+    }
+
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {
         val image = BufferedImage(indicator.width, indicator.height, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()
