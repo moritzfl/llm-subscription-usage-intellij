@@ -162,15 +162,21 @@ class KimiQuotaClientTest {
     }
 
     @Test
-    fun countersPreferUsedAndTreatUnreadableCountsAsNoUsage() {
+    fun countersPreferUsedAndMarkUnreadableCountsUnreported() {
         val usedOnly = KimiQuotaClient.parseQuota("""{"usage":{"limit":"100","used":"19"}}""")
         val numeric = KimiQuotaClient.parseQuota("""{"usage":{"limit":200,"remaining":50}}""")
         val unreadable = KimiQuotaClient.parseQuota("""{"usage":{"limit":"100"}}""")
+        val validZero =
+            KimiQuotaClient.parseQuota("""{"usage":{"limit":"100","remaining":"100"}}""")
 
         assertEquals(19.0, usedOnly.totalUsage?.usagePercent)
+        assertEquals(true, usedOnly.totalUsage?.reported)
         assertEquals(150, numeric.totalUsage?.used)
         assertEquals(75.0, numeric.totalUsage?.usagePercent)
         assertEquals(0.0, unreadable.totalUsage?.usagePercent)
+        assertEquals(false, unreadable.totalUsage?.reported)
+        assertEquals(0.0, validZero.totalUsage?.usagePercent)
+        assertEquals(true, validZero.totalUsage?.reported)
     }
 
     @Test

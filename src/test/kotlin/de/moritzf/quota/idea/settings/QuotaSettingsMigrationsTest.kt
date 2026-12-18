@@ -149,6 +149,31 @@ class QuotaSettingsMigrationsTest {
     }
 
     @Test
+    fun dropUnknownPercentageCachesOnlyAffectedProviders() {
+        val state = QuotaSettingsState()
+        val affected =
+            listOf(
+                    QuotaProviderType.KIMI,
+                    QuotaProviderType.MINIMAX,
+                    QuotaProviderType.ZAI,
+                    QuotaProviderType.GITHUB,
+                    QuotaProviderType.SUPERGROK,
+                )
+                .map { state.addAccount(it) }
+        val unrelated = state.addAccount(QuotaProviderType.OPEN_AI)
+        (affected + unrelated).forEach { state.setCachedQuotaJson(it.id, "{\"quota\":1}") }
+        state.setCachedQuotaJson(QuotaProviderType.KIMI, "legacy")
+        state.setCachedQuotaJson(QuotaProviderType.SUPERGROK, "legacy-supergrok")
+
+        DropUnknownPercentageQuotaCaches.apply(state)
+
+        affected.forEach { assertNull(state.cachedQuotaJson(it.id)) }
+        assertNull(state.cachedQuotaJson(QuotaProviderType.KIMI))
+        assertNull(state.cachedQuotaJson(QuotaProviderType.SUPERGROK))
+        assertEquals("{\"quota\":1}", state.cachedQuotaJson(unrelated.id))
+    }
+
+    @Test
     fun normalizeIndicatorSourceStorageIdsRewritesEnumNamesToProviderIds() {
         val state =
             QuotaSettingsState().apply {

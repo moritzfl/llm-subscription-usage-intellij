@@ -32,13 +32,14 @@ internal interface QuotaSettingsMigration {
  */
 internal object QuotaSettingsMigrations {
     /** Raise by one whenever a migration is added, and tag the new migration with that value. */
-    const val CURRENT_VERSION: Int = 3
+    const val CURRENT_VERSION: Int = 4
 
     val ALL: List<QuotaSettingsMigration> =
         listOf(
             DropOllamaSessionCookieCredentials,
             NormalizeIndicatorSourceStorageIds,
             CreateProviderAccounts,
+            DropUnknownPercentageQuotaCaches,
         )
 
     fun run(state: QuotaSettingsState, migrations: List<QuotaSettingsMigration> = ALL) {
@@ -173,5 +174,28 @@ internal object CreateProviderAccounts : QuotaSettingsMigration {
                 }
                 .toMutableList()
         state.hiddenFromQuotaPopup.clear()
+    }
+}
+
+/** Old snapshots may contain synthetic 0% values where the provider gave no usable percentage. */
+internal object DropUnknownPercentageQuotaCaches : QuotaSettingsMigration {
+    override val id = "drop-unknown-percentage-quota-caches"
+    override val version = 4
+
+    private val affectedProviderIds =
+        setOf(
+            QuotaProviderType.KIMI.id,
+            QuotaProviderType.MINIMAX.id,
+            QuotaProviderType.ZAI.id,
+            QuotaProviderType.GITHUB.id,
+            QuotaProviderType.SUPERGROK.id,
+        )
+
+    override fun apply(state: QuotaSettingsState) {
+        val affectedAccountIds =
+            state.accounts.filter { it.typeId in affectedProviderIds }.map { it.id }.toSet()
+        state.cachedQuotaJsons.keys
+            .filter { it in affectedProviderIds || it in affectedAccountIds }
+            .forEach { state.cachedQuotaJsons.remove(it) }
     }
 }

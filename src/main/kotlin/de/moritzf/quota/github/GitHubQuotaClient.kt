@@ -213,13 +213,22 @@ open class GitHubQuotaClient(
             resetsAt: Instant?,
         ): GitHubUsageWindow? {
             val total = monthlyMaximum ?: return null
+            if (total <= 0) {
+                return GitHubUsageWindow(
+                    label = label,
+                    limit = total.toDouble(),
+                    reported = false,
+                    resetsAt = resetsAt,
+                    periodDurationMs = MONTH_DURATION_MS,
+                )
+            }
             val remaining = coerceAtLeast(0)
             val used = (total - remaining).coerceAtLeast(0)
             return GitHubUsageWindow(
                 label = label,
                 used = used.toDouble(),
                 limit = total.toDouble(),
-                usagePercent = if (total > 0) used.toDouble() / total.toDouble() * 100.0 else 0.0,
+                usagePercent = used.toDouble() / total.toDouble() * 100.0,
                 resetsAt = resetsAt,
                 periodDurationMs = MONTH_DURATION_MS,
             )

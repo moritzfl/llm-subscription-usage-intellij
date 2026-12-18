@@ -16,6 +16,7 @@ import javax.net.ssl.SSLSession
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -137,6 +138,43 @@ class SuperGrokQuotaClientTest {
 
         assertEquals(6.0, quota.creditUsage?.usagePercent)
         assertEquals(2, quota.productUsage.size)
+    }
+
+    @Test
+    fun incompleteProductSharesDoNotBecomeReportedZero() {
+        val quota =
+            SuperGrokQuotaClient.parseQuota(
+                """{"config":{"currentPeriod":{"type":"USAGE_PERIOD_TYPE_WEEKLY","start":"2026-09-20T18:42:45.537749+00:00","end":"2026-09-27T18:42:45.537749+00:00"},
+                "productUsage":[{"product":"GrokChat","usagePercent":4.0},{"product":"GrokBuild"}]}}""",
+            )
+
+        assertEquals(false, quota.creditUsage?.reported)
+        assertTrue(quota.productUsage.isEmpty())
+        assertNull(quota.usageFraction())
+    }
+
+    @Test
+    fun missingUsedIsUnreportedAndBadSharesFallBackToValidCounts() {
+        val missing =
+            SuperGrokQuotaClient.parseQuota(
+                """{"config":{"currentPeriod":{"end":"2026-09-27T18:42:45.537749+00:00"},"monthlyLimit":100}}""",
+            )
+        val explicitZero =
+            SuperGrokQuotaClient.parseQuota(
+                """{"config":{"used":0,"monthlyLimit":100}}""",
+            )
+        val countFallback =
+            SuperGrokQuotaClient.parseQuota(
+                """{"config":{"used":25,"monthlyLimit":100,"productUsage":[{"product":"GrokChat"}]}}""",
+            )
+
+        assertEquals(false, missing.creditUsage?.reported)
+        assertNull(missing.usageFraction())
+        assertEquals(true, explicitZero.creditUsage?.reported)
+        assertEquals(0.0, explicitZero.creditUsage?.usagePercent)
+        assertEquals(true, countFallback.creditUsage?.reported)
+        assertEquals(25.0, countFallback.creditUsage?.usagePercent)
+        assertTrue(countFallback.productUsage.isEmpty())
     }
 
     @Test

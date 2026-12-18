@@ -24,7 +24,7 @@ data class KimiQuota(
         listOfNotNull(sessionUsage, weeklyUsage, monthlyUsage, totalUsage)
 
     fun primaryWindow(): KimiUsageWindow? {
-        val windows = windows()
+        val windows = windows().filter { it.reported }
         return windows
             .filter { it.usagePercent >= 100.0 }
             .maxByOrNull { it.resetsAt?.toEpochMilliseconds() ?: Long.MIN_VALUE }
@@ -34,14 +34,14 @@ data class KimiQuota(
     override fun hasUsageState(): Boolean = windows().isNotEmpty()
 
     override fun usageFraction(): Double? {
-        return windows().maxOfOrNull { it.usagePercent }?.let { it / 100.0 }
+        return windows().filter { it.reported }.maxOfOrNull { it.usagePercent }?.let { it / 100.0 }
     }
 
     override fun activityWindows(): Map<String, Double> = buildMap {
-        sessionUsage?.usagePercent?.let { put("session", it / 100.0) }
-        totalUsage?.usagePercent?.let { put("total", it / 100.0) }
-        weeklyUsage?.usagePercent?.let { put("weekly", it / 100.0) }
-        monthlyUsage?.usagePercent?.let { put("monthly", it / 100.0) }
+        sessionUsage?.takeIf { it.reported }?.usagePercent?.let { put("session", it / 100.0) }
+        totalUsage?.takeIf { it.reported }?.usagePercent?.let { put("total", it / 100.0) }
+        weeklyUsage?.takeIf { it.reported }?.usagePercent?.let { put("weekly", it / 100.0) }
+        monthlyUsage?.takeIf { it.reported }?.usagePercent?.let { put("monthly", it / 100.0) }
     }
 }
 
@@ -52,6 +52,8 @@ data class KimiUsageWindow(
     val usagePercent: Double = 0.0,
     val resetsAt: Instant? = null,
     val periodDurationMs: Long? = null,
+    /** False when the counts needed for this percentage were missing or unreliable. */
+    val reported: Boolean = true,
 ) {
     @Transient val periodDuration: Duration? = periodDurationMs?.let(Duration::ofMillis)
 }

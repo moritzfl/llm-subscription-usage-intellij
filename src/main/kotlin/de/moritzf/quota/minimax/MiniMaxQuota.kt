@@ -40,15 +40,24 @@ data class MiniMaxQuota(
             videoUsage != null
 
     override fun usageFraction(): Double? {
-        val windows = listOfNotNull(sessionUsage?.usagePercent, weeklyUsage?.usagePercent)
+        val windows =
+            listOfNotNull(
+                sessionUsage?.takeIf { it.reported }?.usagePercent,
+                weeklyUsage?.takeIf { it.reported }?.usagePercent,
+            )
         return windows.maxOrNull()?.let { it / 100.0 }
     }
 
     override fun activityWindows(): Map<String, Double> = buildMap {
-        sessionUsage?.usagePercent?.let { put("session", it / 100.0) }
-        weeklyUsage?.usagePercent?.let { put("weekly", it / 100.0) }
-        videoUsage?.usagePercent?.let { put("video", it / 100.0) }
-        videoWeeklyUsage?.usagePercent?.let { put("videoWeekly", it / 100.0) }
+        sessionUsage?.takeIf { it.reported }?.usagePercent?.let { put("session", it / 100.0) }
+        weeklyUsage?.takeIf { it.reported }?.usagePercent?.let { put("weekly", it / 100.0) }
+        videoUsage?.takeIf { it.reported }?.usagePercent?.let { put("video", it / 100.0) }
+        videoWeeklyUsage
+            ?.takeIf { it.reported }
+            ?.usagePercent
+            ?.let {
+                put("videoWeekly", it / 100.0)
+            }
     }
 }
 
@@ -67,6 +76,8 @@ data class MiniMaxUsageWindow(
     val usagePercent: Double = 0.0,
     val resetsAt: Instant? = null,
     val periodDurationMs: Long? = null,
+    /** False when the provider supplied no usable percentage or counts. */
+    val reported: Boolean = true,
 ) {
     @Transient val periodDuration: Duration? = periodDurationMs?.let(Duration::ofMillis)
 }

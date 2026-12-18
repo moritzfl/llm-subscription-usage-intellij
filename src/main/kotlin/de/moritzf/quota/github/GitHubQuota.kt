@@ -35,12 +35,12 @@ data class GitHubQuota(
 
     override fun activityWindows(): Map<String, Double> = buildMap {
         premiumInteractions
-            ?.takeUnless { it.unlimited }
+            ?.takeIf { !it.unlimited && it.reported }
             ?.usagePercent
             ?.let { put("premium", it / 100.0) }
-        chat?.takeUnless { it.unlimited }?.usagePercent?.let { put("chat", it / 100.0) }
+        chat?.takeIf { !it.unlimited && it.reported }?.usagePercent?.let { put("chat", it / 100.0) }
         completions
-            ?.takeUnless { it.unlimited }
+            ?.takeIf { !it.unlimited && it.reported }
             ?.usagePercent
             ?.let { put("completions", it / 100.0) }
     }
@@ -52,7 +52,9 @@ data class GitHubQuota(
 
     /** Windows in display priority order, limited ones first. */
     fun limitedWindows(): List<GitHubUsageWindow> =
-        listOfNotNull(premiumInteractions, chat, completions).filterNot { it.unlimited }
+        listOfNotNull(premiumInteractions, chat, completions).filter {
+            !it.unlimited && it.reported
+        }
 }
 
 @Serializable
@@ -77,6 +79,8 @@ data class GitHubUsageWindow(
     val overageUsed: Double? = null,
     /** The additional budget; null or 0 when the server sets no cap. */
     val overageLimit: Double? = null,
+    /** False when no usable maximum was supplied for calculating this percentage. */
+    val reported: Boolean = true,
 ) {
     @Transient val periodDuration: Duration? = periodDurationMs?.let(Duration::ofMillis)
 

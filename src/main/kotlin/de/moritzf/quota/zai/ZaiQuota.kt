@@ -23,17 +23,22 @@ data class ZaiQuota(
     override fun usageFraction(): Double? {
         val windows =
             listOfNotNull(
-                sessionUsage?.usagePercent,
-                weeklyUsage?.usagePercent,
-                webSearchUsage?.usagePercent,
+                sessionUsage?.takeIf { it.reported }?.usagePercent,
+                weeklyUsage?.takeIf { it.reported }?.usagePercent,
+                webSearchUsage?.takeIf { it.reported }?.usagePercent,
             )
         return windows.maxOrNull()?.let { it / 100.0 }
     }
 
     override fun activityWindows(): Map<String, Double> = buildMap {
-        sessionUsage?.usagePercent?.let { put("session", it / 100.0) }
-        weeklyUsage?.usagePercent?.let { put("weekly", it / 100.0) }
-        webSearchUsage?.usagePercent?.let { put("webSearch", it / 100.0) }
+        sessionUsage?.takeIf { it.reported }?.usagePercent?.let { put("session", it / 100.0) }
+        weeklyUsage?.takeIf { it.reported }?.usagePercent?.let { put("weekly", it / 100.0) }
+        webSearchUsage
+            ?.takeIf { it.reported }
+            ?.usagePercent
+            ?.let {
+                put("webSearch", it / 100.0)
+            }
     }
 }
 
@@ -42,6 +47,8 @@ data class ZaiUsageWindow(
     val usagePercent: Double = 0.0,
     val resetsAt: Instant? = null,
     val periodDurationMs: Long? = null,
+    /** False when neither an explicit percentage nor usable counters were supplied. */
+    val reported: Boolean = true,
 ) {
     @Transient val periodDuration: Duration? = periodDurationMs?.let(Duration::ofMillis)
 }
@@ -55,6 +62,8 @@ data class ZaiCountUsageWindow(
     val periodDurationMs: Long? = null,
     /** Calls per MCP tool, such as `search-prime` or `web-reader`. */
     val tools: Map<String, Long> = emptyMap(),
+    /** False when neither an explicit percentage nor usable counters were supplied. */
+    val reported: Boolean = true,
 ) {
     @Transient val periodDuration: Duration? = periodDurationMs?.let(Duration::ofMillis)
 }

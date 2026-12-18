@@ -193,15 +193,17 @@ open class KimiQuotaClient(
             return if (cents > 0 && cents < 1) 1 else kotlin.math.round(cents).toLong()
         }
 
-        /** A counted window, and whether its counts could be read. */
-        private data class Counter(val window: KimiUsageWindow, val reliable: Boolean)
+        /**
+         * A counted window; [KimiUsageWindow.reported] records whether its counts were readable.
+         */
+        private data class Counter(val window: KimiUsageWindow)
 
         /**
          * The counter replaces the ratio only for the same window: equal length, readable counts, a
          * higher percentage, and resets at most two seconds apart.
          */
         private fun reconcile(ratio: KimiUsageWindow?, counter: Counter?): KimiUsageWindow? {
-            if (ratio == null || counter == null || !counter.reliable) return ratio
+            if (ratio == null || counter == null || !counter.window.reported) return ratio
             val counted = counter.window
             if (counted.periodDurationMs != ratio.periodDurationMs) return ratio
             if (counted.usagePercent.coerceIn(0.0, 100.0) <= ratio.usagePercent) return ratio
@@ -219,7 +221,7 @@ open class KimiQuotaClient(
             val limitValue = limit?.lenientDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }
             val resetsAt = parseInstant(resetTime ?: resetAt ?: resetTimeSnake ?: resetAtSnake)
             if (limitValue == null) {
-                return Counter(KimiUsageWindow(resetsAt = resetsAt), reliable = false)
+                return Counter(KimiUsageWindow(resetsAt = resetsAt, reported = false))
             }
             val usedValue =
                 used?.lenientDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
@@ -228,8 +230,11 @@ open class KimiQuotaClient(
                         ?.takeIf { it.isFinite() && it in 0.0..limitValue }
                         ?.let { limitValue - it }
                     ?: return Counter(
-                        KimiUsageWindow(limit = limitValue.toLong(), resetsAt = resetsAt),
-                        reliable = false,
+                        KimiUsageWindow(
+                            limit = limitValue.toLong(),
+                            resetsAt = resetsAt,
+                            reported = false,
+                        ),
                     )
             return Counter(
                 KimiUsageWindow(
@@ -239,7 +244,6 @@ open class KimiQuotaClient(
                     resetsAt = resetsAt,
                     periodDurationMs = durationMs,
                 ),
-                reliable = true,
             )
         }
 

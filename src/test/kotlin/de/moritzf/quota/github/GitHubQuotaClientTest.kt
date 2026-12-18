@@ -209,6 +209,33 @@ class GitHubQuotaClientTest {
     }
 
     @Test
+    fun parseQuotaDistinguishesZeroMaximumFromFullRemainingQuota() {
+        val unknown =
+            GitHubQuotaClient.parseQuota(
+                """{
+              "copilot_plan":"free",
+              "limited_user_quotas":{"chat":0},
+              "monthly_quotas":{"chat":0}
+            }""",
+            )
+        val validZero =
+            GitHubQuotaClient.parseQuota(
+                """{
+              "copilot_plan":"free",
+              "limited_user_quotas":{"chat":50},
+              "monthly_quotas":{"chat":50}
+            }""",
+            )
+
+        assertFalse(assertNotNull(unknown.chat).reported)
+        assertNull(unknown.usageFraction())
+        assertTrue(unknown.activityWindows().isEmpty())
+        assertTrue(assertNotNull(validZero.chat).reported)
+        assertEquals(0.0, validZero.chat?.usagePercent)
+        assertEquals(0.0, validZero.usageFraction())
+    }
+
+    @Test
     fun parseQuotaMarksSubscriptionEndedAccount() {
         val body =
             """

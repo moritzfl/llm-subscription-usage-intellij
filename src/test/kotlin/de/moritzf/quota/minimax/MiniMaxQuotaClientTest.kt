@@ -57,6 +57,25 @@ class MiniMaxQuotaClientTest {
         assertEquals(0, session.used)
         assertEquals(5, session.limit)
         assertEquals(0.0, session.usagePercent)
+        assertTrue(session.reported)
+    }
+
+    @Test
+    fun parseQuotaMarksStatusAndResetOnlyWindowUnreported() {
+        val quota =
+            MiniMaxQuotaClient.parseQuota(
+                """{"model_remains":[{
+              "current_interval_status":1,"end_time":1770018000
+            }]}""",
+                MiniMaxRegion.GLOBAL,
+            )
+
+        val session = assertNotNull(quota.sessionUsage)
+        assertFalse(session.reported)
+        assertEquals(0.0, session.usagePercent)
+        assertEquals(1_770_018_000_000, session.resetsAt?.toEpochMilliseconds())
+        assertNull(quota.usageFraction())
+        assertTrue(quota.activityWindows().isEmpty())
     }
 
     @Test

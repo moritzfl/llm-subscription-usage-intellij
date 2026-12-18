@@ -27,7 +27,8 @@ data class SuperGrokQuota(
 ) : ProviderQuota {
     override fun hasUsageState(): Boolean = creditUsage != null
 
-    override fun usageFraction(): Double? = creditUsage?.usagePercent?.let { it / 100.0 }
+    override fun usageFraction(): Double? =
+        creditUsage?.takeIf { it.reported }?.usagePercent?.let { it / 100.0 }
 }
 
 @Serializable data class SuperGrokProductUsage(val product: String, val usagePercent: Double)
@@ -57,6 +58,7 @@ data class SuperGrokUsageWindow(
      * Unified weekly billing only sets percent (used/limit stay 0); do not treat 0/0 as exhausted.
      */
     fun isExhausted(): Boolean {
+        if (!reported) return false
         if (usagePercent >= 100.0) return true
         return limit > 0 && used >= limit
     }

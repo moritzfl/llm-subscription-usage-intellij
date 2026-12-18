@@ -3,8 +3,10 @@ package de.moritzf.quota.zai
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ZaiQuotaClientTest {
     @Test
@@ -194,6 +196,34 @@ class ZaiQuotaClientTest {
         val quota = ZaiQuotaClient.parseQuota(subscriptionJson, quotaJson)
 
         assertEquals(25.0, assertNotNull(quota.sessionUsage).usagePercent)
+    }
+
+    @Test
+    fun parseQuotaDistinguishesMissingCountersFromExplicitZero() {
+        val subscriptionJson = """{"success":true,"data":[]}"""
+        val missing =
+            ZaiQuotaClient.parseQuota(
+                subscriptionJson,
+                """{"success":true,"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"number":5}]}}""",
+            )
+        val explicitZero =
+            ZaiQuotaClient.parseQuota(
+                subscriptionJson,
+                """{"success":true,"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"number":5,"percentage":0}]}}""",
+            )
+        val derivedZero =
+            ZaiQuotaClient.parseQuota(
+                subscriptionJson,
+                """{"success":true,"data":{"limits":[{"type":"TOKENS_LIMIT","unit":3,"number":5,"usage":200,"currentValue":0}]}}""",
+            )
+
+        assertFalse(assertNotNull(missing.sessionUsage).reported)
+        assertNull(missing.usageFraction())
+        assertTrue(missing.activityWindows().isEmpty())
+        assertTrue(assertNotNull(explicitZero.sessionUsage).reported)
+        assertEquals(0.0, explicitZero.sessionUsage?.usagePercent)
+        assertTrue(assertNotNull(derivedZero.sessionUsage).reported)
+        assertEquals(0.0, derivedZero.sessionUsage?.usagePercent)
     }
 
     @Test

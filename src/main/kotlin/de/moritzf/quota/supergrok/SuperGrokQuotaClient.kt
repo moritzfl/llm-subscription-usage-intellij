@@ -268,8 +268,8 @@ open class SuperGrokQuotaClient(
             fetchedAt: Instant = Clock.System.now(),
         ): SuperGrokQuota {
             val config = billingConfig(weeklyBillingJson)
-            val used = config.unitValue("used") ?: 0L
-            val limit = config.unitValue("monthlyLimit") ?: 0L
+            val used = config.unitValue("used")
+            val limit = config.unitValue("monthlyLimit")
             val usagePercent = resolveUsagePercent(config, used, limit)
             val period = config.objectValue("currentPeriod")
             // The credits period supersedes deprecated monthly billing dates.
@@ -283,8 +283,8 @@ open class SuperGrokQuotaClient(
             val periodType = period?.stringValue("type")
             val onDemandCap = config.unitValue("onDemandCap") ?: 0L
             val productUsage = productUsage(config, usagePercent)
-            // Unused/new periods often omit creditUsagePercent entirely. With a known
-            // period window, treat that as 0% used so the UI can show reset timing.
+            // Unused/new periods often omit creditUsagePercent entirely. Keep reset timing,
+            // but mark the synthetic zero as unreported rather than claiming known usage.
             val reported = usagePercent != null
             val effectivePercent =
                 usagePercent ?: if (resetsAt != null || periodDurationMs != null) 0.0 else null
@@ -296,8 +296,8 @@ open class SuperGrokQuotaClient(
                     effectivePercent?.let {
                         SuperGrokUsageWindow(
                             label = if (isUnified) "Weekly credits" else "Credits used",
-                            used = used,
-                            limit = limit,
+                            used = used ?: 0,
+                            limit = limit ?: 0,
                             usagePercent = it.coerceIn(0.0, 100.0),
                             resetsAt = resetsAt,
                             periodDurationMs = periodDurationMs,
@@ -359,33 +359,34 @@ open class SuperGrokQuotaClient(
          * Product shares add up to the total; their sum stands in when the total is missing. The
          * largest share alone under-reports.
          */
-        private fun resolveUsagePercent(config: JsonObject, used: Long, limit: Long): Double? {
+        private fun resolveUsagePercent(config: JsonObject, used: Long?, limit: Long?): Double? {
             config.doubleValue("creditUsagePercent")?.let {
                 return it
             }
-            productShares(config)
-                .takeIf { it.isNotEmpty() }
-                ?.sumOf { it.usagePercent }
-                ?.let {
-                    return it
-                }
-            if (limit > 0) {
+            val shares = productShares(config)
+            if (!shares.isNullOrEmpty()) {
+                return shares.sumOf { it.usagePercent }
+            }
+            if (used != null && limit != null && limit > 0) {
                 return used.toDouble() / limit.toDouble() * 100.0
             }
             return null
         }
 
-        private fun productShares(config: JsonObject): List<SuperGrokProductUsage> =
-            (config["productUsage"] as? JsonArray).orEmpty().mapNotNull { element ->
-                val item = element as? JsonObject ?: return@mapNotNull null
-                val product = item.stringValue("product")?.takeIf { it.isNotBlank() }
-                val percent = item.doubleValue("usagePercent")?.takeIf { it.isFinite() } ?: 0.0
-                product?.let { SuperGrokProductUsage(it, percent) }
+        private fun productShares(config: JsonObject): List<SuperGrokProductUsage>? {
+            val elements = (config["productUsage"] as? JsonArray).orEmpty()
+            return elements.map { element ->
+                val item = element as? JsonObject ?: return null
+                val product = item.stringValue("product")?.takeIf { it.isNotBlank() } ?: return null
+                val percent =
+                    item.doubleValue("usagePercent")?.takeIf { it.isFinite() } ?: return null
+                SuperGrokProductUsage(product, percent)
             }
+        }
 
         /** The breakdown, kept only when its shares add up to the total within a point. */
         private fun productUsage(config: JsonObject, total: Double?): List<SuperGrokProductUsage> {
-            val shares = productShares(config)
+            val shares = productShares(config) ?: return emptyList()
             if (shares.isEmpty() || total == null) return emptyList()
             return shares
                 .takeIf { kotlin.math.abs(it.sumOf { share -> share.usagePercent } - total) <= 1.0 }

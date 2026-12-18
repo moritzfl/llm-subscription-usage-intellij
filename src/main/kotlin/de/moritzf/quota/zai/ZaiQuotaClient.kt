@@ -172,18 +172,22 @@ open class ZaiQuotaClient(
         }
 
         private fun ZaiLimitDto.toUsageWindow(): ZaiUsageWindow {
+            val percent = percentage ?: percentFromValues(currentValue, usage)
             return ZaiUsageWindow(
-                usagePercent = percentage ?: percentFromValues(currentValue, usage),
+                usagePercent = percent ?: 0.0,
+                reported = percent != null,
                 resetsAt = nextResetTime?.let(Instant::fromEpochMilliseconds),
                 periodDurationMs = durationMillis(),
             )
         }
 
         private fun ZaiLimitDto.toCountUsageWindow(resetsAt: Instant?): ZaiCountUsageWindow {
+            val percent = percentage ?: percentFromValues(currentValue, usage)
             return ZaiCountUsageWindow(
                 used = currentValue ?: 0,
                 limit = usage ?: 0,
-                usagePercent = percentage ?: percentFromValues(currentValue, usage),
+                usagePercent = percent ?: 0.0,
+                reported = percent != null,
                 resetsAt = resetsAt,
                 periodDurationMs = durationMillis(),
                 tools =
@@ -209,8 +213,8 @@ open class ZaiQuotaClient(
             }
         }
 
-        private fun percentFromValues(used: Long?, limit: Long?): Double {
-            if (used == null || limit == null || limit <= 0) return 0.0
+        private fun percentFromValues(used: Long?, limit: Long?): Double? {
+            if (used == null || limit == null || limit <= 0) return null
             return used.toDouble() / limit.toDouble() * 100.0
         }
 

@@ -280,6 +280,10 @@ open class MiniMaxQuotaClient(
                     null
                 }
             val percentFromRemaining = remainingPercent?.let { (100.0 - it).coerceAtLeast(0.0) }
+            val reported =
+                status == STATUS_EXHAUSTED ||
+                    percentFromRemaining != null ||
+                    percentFromCounts != null
             val usagePercent =
                 when {
                     status == STATUS_EXHAUSTED -> 100.0
@@ -292,6 +296,7 @@ open class MiniMaxQuotaClient(
                 used = usedFromCounts ?: 0,
                 limit = if (usedFromCounts != null) total ?: 0 else 0,
                 usagePercent = usagePercent,
+                reported = reported,
                 resetsAt = resetsAt,
                 periodDurationMs = periodDurationMs,
             )
