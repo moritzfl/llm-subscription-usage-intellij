@@ -57,11 +57,15 @@ internal class GitHubPopupSection :
         bindWindow(completionsBlock, quota.completions)
         val budget = premium?.overageLimit?.takeIf { premium.overagePermitted && it > 0.0 }
         if (budget != null) {
-            val used = premium.overageUsed ?: 0.0
-            val percent = clampPercent((used / budget * 100.0).roundToInt())
+            val used = premium.overageUsed
+            val percent = used?.let { clampPercent((it / budget * 100.0).roundToInt()) }
             budgetBlock.update(
                 message("quota.extra.title"),
-                message("quota.extra.used", formatAmount(used), formatAmount(budget)),
+                if (used != null) {
+                    message("quota.extra.used", formatAmount(used), formatAmount(budget))
+                } else {
+                    message("quota.extra.limit", formatAmount(budget))
+                },
                 percent,
             )
         } else {
@@ -91,9 +95,9 @@ internal class GitHubPopupSection :
         else String.format(java.util.Locale.ROOT, "%.1f", value)
 
     private fun WindowBlockPanel.updateGitHub(window: GitHubUsageWindow) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(window.label, info, percent)
     }

@@ -85,7 +85,7 @@ internal class OpenCodePopupSection :
     private fun WindowBlockPanel.updateOpenCode(window: OpenCodeUsageWindow, label: String) {
         val percent = clampPercent(window.usagePercent.roundToInt())
         val resetText = QuotaUiUtil.formatResetInSeconds(window.resetInSec)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update("$label limit", info, percent)
     }

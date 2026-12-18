@@ -41,7 +41,7 @@ internal class AntigravityPopupSection :
                     when {
                         window.disabled -> "Unavailable"
                         percent == null -> "Usage unavailable"
-                        else -> "$percent% used"
+                        else -> quotaPercentText(percent)
                     },
                 )
                 QuotaUiUtil.formatReset(window.resetsAt)?.let(::add)

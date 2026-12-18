@@ -87,7 +87,7 @@ internal class MistralPopupSection :
     ) {
         val percent = window.usagePercent.roundToInt()
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(label, info, clampPercent(percent), detailTooltip)
     }

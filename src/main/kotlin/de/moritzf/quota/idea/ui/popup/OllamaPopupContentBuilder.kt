@@ -56,7 +56,7 @@ internal class OllamaPopupSection :
     ) {
         val percent = clampPercent(window.usagePercent.roundToInt())
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         val moneyTooltip =
             if (window.usedAmountUsd != null && window.allowanceUsd != null) {
                 String.format(

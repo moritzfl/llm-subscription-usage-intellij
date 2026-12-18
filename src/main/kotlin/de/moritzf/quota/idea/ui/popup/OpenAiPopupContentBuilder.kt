@@ -121,7 +121,7 @@ internal class OpenAiPopupSection :
         percent: Int,
     ) {
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(title, info, percent)
     }
@@ -156,9 +156,9 @@ internal class OpenAiPopupSection :
         credits: OpenAiCredits,
         spendControl: OpenAiSpendControl?,
         rateLimitReachedType: String?,
-    ): Pair<String, Int> {
+    ): Pair<String, Int?> {
         when {
-            credits.unlimited == true -> return "Unlimited" to 0
+            credits.unlimited == true -> return "Unlimited" to null
             rateLimitReachedType == "workspace_member_credits_depleted" ->
                 return "Assigned credits depleted" to 100
             credits.overageLimitReached == true -> return "Overage limit reached" to 100
@@ -178,7 +178,7 @@ internal class OpenAiPopupSection :
                 if (hints.isNotEmpty()) {
                     info += " (${hints.joinToString(", ")})"
                 }
-                return info to 0
+                return info to null
             }
             credits.hasCredits == true -> {
                 val hints = buildList {
@@ -195,7 +195,7 @@ internal class OpenAiPopupSection :
                     } else {
                         "Available (${hints.joinToString(", ")})"
                     }
-                return info to 0
+                return info to null
             }
         }
 
@@ -203,16 +203,16 @@ internal class OpenAiPopupSection :
             return describeSpendControl(it)
         }
 
-        return "Unknown" to 0
+        return "Unknown" to null
     }
 
-    private fun describeSpendControl(spendControl: OpenAiSpendControl): Pair<String, Int> {
+    private fun describeSpendControl(spendControl: OpenAiSpendControl): Pair<String, Int?> {
         val percent =
             when {
                 spendControl.reached == true -> 100
                 spendControl.usedPercent != null ->
                     clampPercent(spendControl.usedPercent.roundToInt())
-                else -> 0
+                else -> null
             }
         // Team/business spend_control uses Codex credit units, not USD.
         val cap = spendControl.individualLimit?.takeIf { it > 0.0 }

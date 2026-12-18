@@ -78,7 +78,7 @@ internal class ClaudePopupSection :
                 )
             }
             extra?.isEnabled == true -> {
-                val percent = extra.usagePercent?.roundToInt()?.let(::clampPercent) ?: 0
+                val percent = extra.usagePercent?.roundToInt()?.let(::clampPercent)
                 val used = extra.usedMajor
                 val limit = extra.monthlyLimitMajor
                 val info =
@@ -89,7 +89,7 @@ internal class ClaudePopupSection :
                             QuotaUiUtil.formatMoney(limit, currency),
                         )
                     } else {
-                        "$percent% used"
+                        quotaPercentText(percent)
                     }
                 extraBlock.update(extraTitle, info, percent)
             }
@@ -171,7 +171,7 @@ internal class ClaudePopupSection :
                                 QuotaUiUtil.formatMoney(used),
                                 QuotaUiUtil.formatMoney(limit),
                             )
-                        else "$percent% used",
+                        else quotaPercentText(percent),
                         if (credit.renews) QuotaUiUtil.formatReset(credit.endsAt)
                         else QuotaUiUtil.formatExpiry(credit.endsAt),
                     )
@@ -202,7 +202,7 @@ internal class ClaudePopupSection :
     private fun WindowBlockPanel.updateClaude(window: ClaudeUsageWindow, label: String) {
         val percent = clampPercent(window.usagePercent.roundToInt())
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(label, info, percent)
     }

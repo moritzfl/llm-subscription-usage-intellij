@@ -103,7 +103,8 @@ class SuperGrokPopupContentBuilderTest {
         val tooltip =
             blocks.first().components.filterIsInstance<TruncatingPopupLabel>().last().detailTooltip
         assertTrue(
-            tooltip!!.contains("Grok Chat: 60%") && tooltip.contains("Grok Build: 40%"),
+            tooltip!!.contains("Grok Chat: 60% of used credits") &&
+                tooltip.contains("Grok Build: 40% of used credits"),
             tooltip,
         )
     }

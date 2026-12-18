@@ -113,7 +113,7 @@ internal class CursorPopupSection :
                 }
             grokBlock.update(
                 message("quota.cursor.grok.title"),
-                listOfNotNull("$percent% used", detail).joinToString(" - "),
+                listOfNotNull(quotaPercentText(percent), detail).joinToString(" - "),
                 percent,
             )
         } ?: grokBlock.clear()
@@ -166,7 +166,7 @@ internal class CursorPopupSection :
         usage: CursorRequestUsage,
         resetsAt: kotlin.time.Instant?,
     ) {
-        val percent = usage.usagePercent()?.roundToInt()?.let(::clampPercent) ?: 0
+        val percent = usage.usagePercent()?.roundToInt()?.let(::clampPercent)
         var info = "${usage.used} / ${usage.limit} requests used"
         QuotaUiUtil.formatReset(resetsAt)?.let { info += " - $it" }
         update("Requests", info, percent)
@@ -178,7 +178,7 @@ internal class CursorPopupSection :
         label: String,
     ) {
         val percent = clampPercent(percentUsed.roundToInt())
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         QuotaUiUtil.formatReset(resetsAt)?.let { info += " - $it" }
         update("$label usage", info, percent)
     }
@@ -188,7 +188,7 @@ internal class CursorPopupSection :
         resetsAt: kotlin.time.Instant?,
         label: String,
     ) {
-        val percent = usage.usagePercent()?.roundToInt()?.let(::clampPercent) ?: 0
+        val percent = usage.usagePercent()?.roundToInt()?.let(::clampPercent)
         var info =
             if (usage.limitUsd != null && usage.limitUsd > 0.0) {
                 message(
@@ -208,7 +208,7 @@ internal class CursorPopupSection :
     }
 
     private fun WindowBlockPanel.updateSpendLimit(spendLimit: CursorSpendLimit) {
-        val percent = spendLimit.usagePercent()?.roundToInt()?.let(::clampPercent) ?: 0
+        val percent = spendLimit.usagePercent()?.roundToInt()?.let(::clampPercent)
         var info =
             "$${formatUsd(spendLimit.pooledUsedUsd)} / $${formatUsd(spendLimit.pooledLimitUsd)} used"
         if (spendLimit.pooledRemainingUsd > 0.0) {

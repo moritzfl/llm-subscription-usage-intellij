@@ -54,7 +54,10 @@ class KimiPopupContentBuilderTest {
             null,
             true,
         )
-        assertTrue("40% used (code 25%)" in labels(section), labels(section).toString())
+        assertTrue(
+            "40% used (code 25% of used quota)" in labels(section),
+            labels(section).toString(),
+        )
         assertTrue("\$50.00 of \$200.00 used" in labels(section), labels(section).toString())
         assertEquals("Credit balance: \$100.00", labels(section).last())
 

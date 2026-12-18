@@ -31,7 +31,7 @@ internal class JetBrainsPopupSection :
         val percent = quota.usageFraction()?.times(100)?.roundToInt()
         val info =
             listOfNotNull(
-                    percent?.let { message("quota.jetbrains.used", it) },
+                    percent?.let(::quotaPercentText),
                     QuotaUiUtil.formatReset(quota.resetsAt),
                 )
                 .joinToString(" - ")

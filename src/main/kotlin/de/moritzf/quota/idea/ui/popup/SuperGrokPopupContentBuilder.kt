@@ -40,11 +40,16 @@ internal class SuperGrokPopupSection :
         quota.onDemandCap
             ?.takeIf { it > 0 }
             ?.let { cap ->
-                val used = quota.onDemandUsed ?: 0
+                val used = quota.onDemandUsed
+                val percent = used?.let { clampPercent((it * 100.0 / cap).roundToInt()) }
                 extraBlock.update(
                     message("quota.extra.title"),
-                    message("quota.extra.used", usd(used), usd(cap)),
-                    clampPercent((used * 100.0 / cap).roundToInt()),
+                    if (used != null) {
+                        message("quota.extra.used", usd(used), usd(cap))
+                    } else {
+                        message("quota.extra.limit", usd(cap))
+                    },
+                    percent,
                 )
             }
         val balance =
@@ -73,20 +78,26 @@ internal class SuperGrokPopupSection :
     }
 
     private fun WindowBlockPanel.updateSuperGrok(window: SuperGrokUsageWindow, tooltip: String?) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(window.label.ifBlank { "Credits" }, info, percent, tooltip)
     }
 
-    /** Usage per product, such as "Grok Chat: 4%". */
+    /** Product shares stay used-based in both modes; they are a breakdown, not remaining quota. */
     private fun productTooltip(quota: SuperGrokQuota): String? =
         quota.productUsage
             .takeIf { it.isNotEmpty() }
             ?.joinToString("<br>", "<html>", "</html>") { product ->
                 val name = product.product.replace(Regex("(?<=[a-z])(?=[A-Z])"), " ")
-                QuotaUiUtil.escapeHtml("$name: ${clampPercent(product.usagePercent.roundToInt())}%")
+                QuotaUiUtil.escapeHtml(
+                    message(
+                        "quota.supergrok.product.share",
+                        name,
+                        clampPercent(product.usagePercent.roundToInt()),
+                    ),
+                )
             }
 
     private fun usd(cents: Long): String = QuotaUiUtil.formatMoney(cents / 100.0)

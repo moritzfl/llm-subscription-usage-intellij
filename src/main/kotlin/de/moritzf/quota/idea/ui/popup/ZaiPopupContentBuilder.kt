@@ -34,17 +34,17 @@ internal class ZaiPopupSection :
     }
 
     private fun WindowBlockPanel.updateZai(window: ZaiUsageWindow, label: String) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         update(describeDurationLimitLabel(window.periodDuration, label), info, percent)
     }
 
     private fun WindowBlockPanel.updateZaiCount(window: ZaiCountUsageWindow, label: String) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (resetText != null) info += " - $resetText"
         val details =
             listOf("${window.used} / ${window.limit} calls") +

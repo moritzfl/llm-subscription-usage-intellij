@@ -110,9 +110,9 @@ internal class MiniMaxPopupSection :
         note: String? = null,
         prefix: String? = null,
     ) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (note != null) info += " ($note)"
         if (resetText != null) {
             info += " - $resetText"

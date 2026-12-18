@@ -29,7 +29,9 @@ internal class KimiPopupSection :
     }
 
     override fun showQuota(quota: KimiQuota) {
-        if (quota.windows().any { it.usagePercent >= 100.0 }) showLimitReached("Kimi")
+        if (quota.windows().any { it.reported && it.usagePercent >= 100.0 }) {
+            showLimitReached("Kimi")
+        }
         setTitle(quota.plan)
         quota.sessionUsage?.let { sessionBlock.updateKimi(it, "Session") } ?: sessionBlock.clear()
         quota.weeklyUsage?.let { weeklyBlock.updateKimi(it, "Weekly") } ?: weeklyBlock.clear()
@@ -37,12 +39,14 @@ internal class KimiPopupSection :
             monthlyBlock.updateKimi(
                 monthly,
                 "Monthly",
-                quota.monthlyCodeUsage?.let {
-                    message(
-                        "quota.kimi.monthly.code",
-                        clampPercent(it.usagePercent.roundToInt()),
-                    )
-                },
+                quota.monthlyCodeUsage
+                    ?.takeIf { it.reported }
+                    ?.let {
+                        message(
+                            "quota.kimi.monthly.code",
+                            clampPercent(it.usagePercent.roundToInt()),
+                        )
+                    },
             )
         } ?: monthlyBlock.clear()
         quota.totalUsage?.let { overallBlock.updateKimi(it, "Overall") } ?: overallBlock.clear()
@@ -80,9 +84,9 @@ internal class KimiPopupSection :
         label: String,
         breakdown: String? = null,
     ) {
-        val percent = clampPercent(window.usagePercent.roundToInt())
+        val percent = if (window.reported) clampPercent(window.usagePercent.roundToInt()) else null
         val resetText = QuotaUiUtil.formatReset(window.resetsAt)
-        var info = "$percent% used"
+        var info = quotaPercentText(percent)
         if (breakdown != null) info += " ($breakdown)"
         if (resetText != null) info += " - $resetText"
         update(describeDurationLimitLabel(window.periodDuration, label), info, percent)
