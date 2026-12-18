@@ -153,8 +153,8 @@ class QuotaStatusBarIndicatorsTest {
         assertEquals(pixels(scaledCakeIcon(75, label, usedPercent = 25)), pixels(label.icon))
 
         settings.monochromeQuotaDisplay = true
-        assertEquals(QuotaUsageColors.GRAY, QuotaUsageColors.usageColor(25))
-        assertEquals(QuotaUsageColors.GRAY, QuotaUsageColors.usageColor(95))
+        assertEquals(QuotaUsageColors.MONOCHROME, QuotaUsageColors.usageColor(25))
+        assertEquals(QuotaUsageColors.MONOCHROME, QuotaUsageColors.usageColor(95))
         indicator.updateUsage(data, QuotaDisplayMode.CAKE_DIAGRAM)
         label = assertIs<JLabel>(indicator.components.single())
         assertEquals(pixels(scaledCakeIcon(75, label)), pixels(label.icon))
@@ -226,8 +226,13 @@ class QuotaStatusBarIndicatorsTest {
     @Test
     fun trackFillsUpwardAndDistinguishesUnavailableFromZero() = onFormEdt {
         val label = JLabel()
-        fun track(usedPercent: Int, showRemaining: Boolean = false): List<Int> {
-            val icon = CompactQuotaIcon(QuotaIcons.OPENAI, label, usedPercent, showRemaining)
+        fun track(
+            usedPercent: Int,
+            showRemaining: Boolean = false,
+            monochrome: Boolean = false,
+        ): List<Int> {
+            val icon =
+                CompactQuotaIcon(QuotaIcons.OPENAI, label, usedPercent, showRemaining, monochrome)
             val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
             val graphics = image.createGraphics()
             try {
@@ -246,6 +251,9 @@ class QuotaStatusBarIndicatorsTest {
 
         assertEquals(QuotaUsageColors.GREEN.rgb, track(0, showRemaining = true)[half.size / 4])
         assertEquals(QuotaUsageColors.GREEN.rgb, track(10, showRemaining = true)[half.size / 2])
+        val monochrome = track(50, monochrome = true)
+        assertEquals(QuotaUsageColors.GRAY.rgb, monochrome[monochrome.size / 4])
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, monochrome[3 * monochrome.size / 4])
         val low = track(95, showRemaining = true)
         assertEquals(QuotaUsageColors.GRAY.rgb, low[low.size / 2])
         assertEquals(QuotaUsageColors.RED.rgb, low.last())

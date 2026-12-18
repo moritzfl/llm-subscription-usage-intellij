@@ -98,7 +98,7 @@ class QuotaPercentageIndicatorTest {
         indicator.update(
             text = "50%",
             fraction = 0.5,
-            fillColor = QuotaUsageColors.GRAY,
+            fillColor = QuotaUsageColors.MONOCHROME,
             periodElapsedFraction = 0.5,
             monochrome = true,
         )
@@ -113,8 +113,8 @@ class QuotaPercentageIndicatorTest {
         }
         val label = indicator.getComponent(0) as JLabel
         val trackTop = label.y + label.height
-        assertEquals(QuotaUsageColors.GRAY.rgb, image.getRGB(2, trackTop + 1))
-        assertEquals(QuotaUsageColors.GRAY.rgb, image.getRGB(2, indicator.height - 2))
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, image.getRGB(2, trackTop + 1))
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, image.getRGB(2, indicator.height - 2))
     }
 
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {

@@ -20,12 +20,13 @@ internal object QuotaUsageColors {
     val YELLOW: Color = JBColor(Color(255, 149, 55), Color(180, 160, 50))
     val RED: Color = JBColor(Color(255, 182, 182), Color(180, 70, 70))
     val GRAY: Color = JBColor(Gray._208, Gray._85)
+    val MONOCHROME: Color = JBColor(Color(110, 110, 110), Color(190, 190, 190))
 
     fun usageColor(
         percent: Int,
         monochrome: Boolean = monochromeQuotaDisplayEnabled(),
     ): Color {
-        if (monochrome) return GRAY
+        if (monochrome) return MONOCHROME
         return when {
             percent >= 90 -> RED
             percent >= 70 -> YELLOW
@@ -103,7 +104,7 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
         usageFraction = fraction.coerceIn(0.0, 1.0)
         usageColor = fillColor
         periodFraction = periodElapsedFraction?.coerceIn(0.0, 1.0)
-        periodColor = if (monochrome) QuotaUsageColors.GRAY else PERIOD_ELAPSED_FILL
+        periodColor = if (monochrome) QuotaUsageColors.MONOCHROME else PERIOD_ELAPSED_FILL
         revalidate()
         repaint()
     }

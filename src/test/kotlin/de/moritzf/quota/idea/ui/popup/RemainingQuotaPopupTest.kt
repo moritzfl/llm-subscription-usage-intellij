@@ -75,9 +75,9 @@ class RemainingQuotaPopupTest {
 
         settings.monochromeQuotaDisplay = true
         update(95)
-        assertEquals(QuotaUsageColors.GRAY.rgb, progress.foreground.rgb)
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, progress.foreground.rgb)
         update(25)
-        assertEquals(QuotaUsageColors.GRAY.rgb, progress.foreground.rgb)
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, progress.foreground.rgb)
 
         update(null)
         assertFalse(progress.isVisible)
