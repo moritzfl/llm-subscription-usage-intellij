@@ -46,12 +46,19 @@ internal class QuotaPercentageBar : BorderLayoutPanel() {
         source.icon = scaleIconDown(icon, source, size, size)
     }
 
-    fun updateUsage(text: String, percent: Int, periodElapsedFraction: Double?) {
+    fun updateUsage(
+        text: String,
+        usedPercent: Int,
+        periodElapsedFraction: Double?,
+        showRemaining: Boolean = remainingQuotaEnabled(),
+    ) {
+        val displayedPercent = displayQuotaPercent(usedPercent, showRemaining)
         indicator.update(
             text = text,
-            fraction = percent.coerceAtLeast(0) / 100.0,
+            fraction = displayedPercent.coerceAtLeast(0) / 100.0,
             fillColor =
-                if (percent < 0) QuotaUsageColors.GRAY else QuotaUsageColors.usageColor(percent),
+                if (usedPercent < 0) QuotaUsageColors.GRAY
+                else QuotaUsageColors.usageColor(usedPercent),
             periodElapsedFraction = periodElapsedFraction,
         )
     }
@@ -175,6 +182,10 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
             val fillWidth = (width * fraction).roundToInt().coerceAtLeast(1)
             graphics.color = fill
             graphics.fillRoundRect(0, y, fillWidth, height, height, height)
+        } else if (fill == QuotaUsageColors.RED && height > 0) {
+            // Zero remaining still needs a visible warning; an empty used track stays neutral.
+            graphics.color = fill
+            graphics.fillRect(0, y + height - 1, width, 1)
         }
     }
 

@@ -57,6 +57,32 @@ class QuotaSettingsStateTest {
     }
 
     @Test
+    fun remainingQuotaDefaultsOffAndSurvivesStateRoundTrip() {
+        val state = QuotaSettingsState()
+        assertFalse(state.showRemainingQuota)
+
+        state.showRemainingQuota = true
+        val reloaded = QuotaSettingsState().apply { loadState(state.state) }
+
+        assertTrue(reloaded.showRemainingQuota)
+    }
+
+    @Test
+    fun lastActiveWindowSurvivesRoundTripAndIsPrunedWithAccount() {
+        val state = QuotaSettingsState()
+        val account = state.addAccount(QuotaProviderType.MISTRAL)
+        state.setLastActiveAccount(account.id, "monthly")
+
+        val reloaded = QuotaSettingsState().apply { loadState(state.state) }
+        assertEquals("monthly", reloaded.lastActiveWindow(account.id))
+
+        state.removeAccount(account.id)
+        state.dropAccountData(account.id)
+        state.pruneOrphanAccountData()
+        assertEquals(null, state.lastActiveWindow(account.id))
+    }
+
+    @Test
     fun completionsDefaultOnWhenProxyIsOn() {
         val state = QuotaSettingsState()
         assertTrue(state.proxyCompletionsEnabled)

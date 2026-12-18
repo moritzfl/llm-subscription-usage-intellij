@@ -10,10 +10,15 @@ import javax.swing.JComponent
 import kotlin.math.roundToInt
 
 /**
- * A provider badge and a bottom-up usage track. A broken track means no percentage is available.
+ * A provider badge and a bottom-up quota track. A broken track means no percentage is available.
  */
-internal class CompactQuotaIcon(provider: Icon, component: JComponent, private val percent: Int) :
-    Icon {
+internal class CompactQuotaIcon(
+    provider: Icon,
+    component: JComponent,
+    private val usedPercent: Int,
+    showRemaining: Boolean = remainingQuotaEnabled(),
+) : Icon {
+    private val percent = displayQuotaPercent(usedPercent, showRemaining)
     private val size = JBUI.scale(14)
     private val badge = scaleIconDown(provider, component, size, size)
     private val barWidth = JBUI.scale(5)
@@ -41,12 +46,16 @@ internal class CompactQuotaIcon(provider: Icon, component: JComponent, private v
                 return
             }
             bar.fillRoundRect(0, 0, barWidth, iconHeight, barWidth, barWidth)
-            if (percent == 0) return
+            bar.color = QuotaUsageColors.usageColor(usedPercent)
+            if (percent == 0) {
+                if (usedPercent >= 100) bar.fillRect(0, iconHeight - 1, barWidth, 1)
+                return
+            }
             val fill =
                 if (percent >= 100) iconHeight
                 else (iconHeight * percent / 100.0).roundToInt().coerceIn(1, iconHeight - 1)
-            bar.color = QuotaUsageColors.usageColor(percent)
-            bar.fillRoundRect(0, iconHeight - fill, barWidth, fill, barWidth, barWidth)
+            if (fill < barWidth) bar.fillRect(0, iconHeight - fill, barWidth, fill)
+            else bar.fillRoundRect(0, iconHeight - fill, barWidth, fill, barWidth, barWidth)
         } finally {
             bar.dispose()
         }

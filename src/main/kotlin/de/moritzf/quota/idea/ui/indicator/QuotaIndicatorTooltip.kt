@@ -31,6 +31,7 @@ internal fun formatIndicatorTooltip(
     windowKind: String? = null,
     reset: String? = null,
     status: String? = null,
+    showRemaining: Boolean = remainingQuotaEnabled(),
 ): String {
     val parts = buildList {
         add(provider.trim())
@@ -38,7 +39,14 @@ internal fun formatIndicatorTooltip(
         visiblePlan?.let(::add)
         percent?.let { value ->
             val kind = windowKind?.trim()?.takeIf { it.isNotEmpty() }
-            add(if (kind != null) "${clampPercent(value)}% $kind" else "${clampPercent(value)}%")
+            val displayedKind =
+                if (showRemaining && kind?.startsWith("used") == true) {
+                    kind.replaceFirst("used", QuotaBundle.message("quota.indicator.remaining"))
+                } else {
+                    kind
+                }
+            val percentText = formatQuotaPercent(value, showRemaining)
+            add(if (displayedKind != null) "$percentText $displayedKind" else percentText)
         }
         reset?.trim()?.takeIf { it.isNotEmpty() }?.let(::add)
         if (visiblePlan == null && percent == null && reset.isNullOrBlank()) {
@@ -179,7 +187,7 @@ private fun indicatorTooltipUsage(quota: ProviderQuota?): IndicatorTooltipUsage 
             val resolved = window ?: return IndicatorTooltipUsage(null, null)
             val kind =
                 when {
-                    resolved === quota.includedApiUsage -> "Included API usage"
+                    resolved === quota.includedApiUsage -> "Included API"
                     resolved === quota.monthlyUsage -> "Vibe Code"
                     resolved === quota.tokenUsage -> "Tokens / min"
                     resolved === quota.requestUsage -> "Requests / min"

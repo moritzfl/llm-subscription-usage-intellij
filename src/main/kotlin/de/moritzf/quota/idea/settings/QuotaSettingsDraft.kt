@@ -26,6 +26,7 @@ internal fun ProviderAccount.nameError(accounts: List<ProviderAccount>): String?
 internal data class QuotaSettingsDraft(
     val location: String,
     val displayMode: String,
+    val showRemainingQuota: Boolean,
     val source: String,
     val compactProviders: List<String>,
     val accounts: List<ProviderAccount>,
@@ -88,6 +89,7 @@ internal data class QuotaSettingsDraft(
         synchronized(state) {
             state.indicatorLocation = location
             state.statusBarDisplayMode = displayMode
+            state.showRemainingQuota = showRemainingQuota
             state.indicatorSource = source
             state.compactIndicatorProviders = compactProviders.toMutableList()
             state.accounts = QuotaSettingsState.sanitizeAccounts(accounts).toMutableList()
@@ -112,6 +114,7 @@ internal data class QuotaSettingsDraft(
                 QuotaSettingsDraft(
                     state.indicatorLocation,
                     state.statusBarDisplayMode,
+                    state.showRemainingQuota,
                     state.indicatorSource,
                     state.compactIndicatorProviders.toList(),
                     state.accounts.map { it.snapshot() },

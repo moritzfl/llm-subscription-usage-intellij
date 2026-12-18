@@ -57,6 +57,40 @@ class QuotaPercentageIndicatorTest {
         }
     }
 
+    @Test
+    fun remainingBarUsesDisplayFractionButUsedSeverityColor() = SwingUtilities.invokeAndWait {
+        val bar = QuotaPercentageBar()
+        val indicator = bar.components.filterIsInstance<QuotaPercentageIndicator>().single()
+
+        fun coloredX(usedPercent: Int, color: java.awt.Color): List<Int> {
+            bar.updateUsage(
+                formatQuotaPercent(usedPercent, showRemaining = true),
+                usedPercent,
+                periodElapsedFraction = null,
+                showRemaining = true,
+            )
+            indicator.setSize(100, 20)
+            indicator.doLayout()
+            val image = BufferedImage(100, 20, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                indicator.paint(graphics)
+            } finally {
+                graphics.dispose()
+            }
+            return (0 until image.height).flatMap { y ->
+                (0 until image.width).filter { x -> image.getRGB(x, y) == color.rgb }
+            }
+        }
+
+        val greenX = coloredX(10, QuotaUsageColors.GREEN)
+        val maxGreen = greenX.maxOrNull()
+        assertTrue(maxGreen != null && maxGreen >= 80, "green fill should cover 90%")
+        val redX = coloredX(95, QuotaUsageColors.RED)
+        val maxRed = redX.maxOrNull()
+        assertTrue(maxRed != null && maxRed < 10, "red fill should cover only 5%")
+    }
+
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {
         val image = BufferedImage(indicator.width, indicator.height, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()

@@ -7,13 +7,17 @@ import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.settings.QuotaDisplayMode
 import de.moritzf.quota.idea.settings.QuotaSettingsState
+import de.moritzf.quota.idea.settings.descendants
 import de.moritzf.quota.idea.settings.layoutHeadless
 import de.moritzf.quota.idea.ui.indicator.CompactQuotaIcon
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorComponent
+import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorData
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
+import de.moritzf.quota.idea.ui.indicator.QuotaPercentageBar
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
+import de.moritzf.quota.idea.ui.indicator.scaledCakeIcon
 import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.litellm.LiteLlmQuota
 import java.awt.event.MouseEvent
@@ -22,6 +26,7 @@ import javax.swing.JLabel
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -125,10 +130,96 @@ class QuotaStatusBarIndicatorsTest {
     }
 
     @Test
+    fun remainingSettingUpdatesCakeCompactAndPercentageBar() = onFormEdt {
+        val settings = QuotaSettingsState().apply { showRemainingQuota = true }
+        registerService(QuotaSettingsState::class.java, settings)
+        val indicator = QuotaIndicatorComponent(4) { _, _ -> }
+        val data = QuotaIndicatorData(QuotaProviderType.LITELLM, LiteLlmQuota(25.0, 100.0), null)
+
+        indicator.updateUsage(data, QuotaDisplayMode.CAKE_DIAGRAM)
+        var label = assertIs<JLabel>(indicator.components.single())
+        fun pixels(icon: javax.swing.Icon): List<Int> {
+            val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                icon.paintIcon(label, graphics, 0, 0)
+            } finally {
+                graphics.dispose()
+            }
+            return (0 until image.height).flatMap { y ->
+                (0 until image.width).map { x -> image.getRGB(x, y) }
+            }
+        }
+        assertEquals(pixels(scaledCakeIcon(75, label, usedPercent = 25)), pixels(label.icon))
+
+        indicator.updateUsage(data, QuotaDisplayMode.COMPACT_BARS)
+        label = assertIs<JLabel>(indicator.components.single())
+        val actual = assertIs<CompactQuotaIcon>(label.icon)
+        val expected = CompactQuotaIcon(QuotaIcons.LITELLM, label, 25, showRemaining = true)
+        assertEquals(pixels(expected), pixels(actual))
+
+        indicator.updateUsage(data, QuotaDisplayMode.PERCENTAGE_BAR)
+        val bar = assertIs<QuotaPercentageBar>(indicator.components.single())
+        val text = bar.descendants().filterIsInstance<JLabel>().single { it.icon == null }
+        assertEquals("75%", text.text)
+    }
+
+    @Test
+    fun errorsHideRetainedQuotaInCakeAndPercentageBar() = onFormEdt {
+        val settings = QuotaSettingsState().apply { showRemainingQuota = true }
+        registerService(QuotaSettingsState::class.java, settings)
+        val indicator = QuotaIndicatorComponent(4) { _, _ -> }
+        val data =
+            QuotaIndicatorData(
+                QuotaProviderType.LITELLM,
+                LiteLlmQuota(0.0, 100.0),
+                "refresh failed",
+            )
+
+        indicator.updateUsage(data, QuotaDisplayMode.CAKE_DIAGRAM)
+        val label = assertIs<JLabel>(indicator.components.single())
+        assertEquals(scaledCakeIcon(-1, label), label.icon)
+
+        indicator.updateUsage(data, QuotaDisplayMode.PERCENTAGE_BAR)
+        val bar = assertIs<QuotaPercentageBar>(indicator.components.single())
+        val text = bar.descendants().filterIsInstance<JLabel>().single { it.icon == null }
+        assertEquals("error", text.text)
+    }
+
+    @Test
+    fun remainingCakeUsesConsumptionSeverityColors() = onFormEdt {
+        val label = JLabel()
+        fun hasColor(icon: javax.swing.Icon, color: java.awt.Color): Boolean {
+            val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                icon.paintIcon(label, graphics, 0, 0)
+            } finally {
+                graphics.dispose()
+            }
+            return (0 until image.height).any { y ->
+                (0 until image.width).any { x ->
+                    val pixel = java.awt.Color(image.getRGB(x, y), true)
+                    pixel.alpha > 0 &&
+                        pixel.red == color.red &&
+                        pixel.green == color.green &&
+                        pixel.blue == color.blue
+                }
+            }
+        }
+
+        assertTrue(hasColor(scaledCakeIcon(75, label, usedPercent = 25), QuotaUsageColors.GREEN))
+        assertTrue(hasColor(scaledCakeIcon(5, label, usedPercent = 95), QuotaUsageColors.RED))
+        assertTrue(hasColor(scaledCakeIcon(0, label, usedPercent = 100), QuotaUsageColors.RED))
+        assertFalse(hasColor(scaledCakeIcon(75, label), QuotaUsageColors.GREEN))
+        assertFalse(hasColor(scaledCakeIcon(-1, label, usedPercent = -1), QuotaUsageColors.RED))
+    }
+
+    @Test
     fun trackFillsUpwardAndDistinguishesUnavailableFromZero() = onFormEdt {
         val label = JLabel()
-        fun track(percent: Int): List<Int> {
-            val icon = CompactQuotaIcon(QuotaIcons.OPENAI, label, percent)
+        fun track(usedPercent: Int, showRemaining: Boolean = false): List<Int> {
+            val icon = CompactQuotaIcon(QuotaIcons.OPENAI, label, usedPercent, showRemaining)
             val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
             val graphics = image.createGraphics()
             try {
@@ -144,5 +235,14 @@ class QuotaStatusBarIndicatorsTest {
         assertEquals(QuotaUsageColors.RED.rgb, track(100)[half.size / 4])
         assertTrue(track(0).none { it ushr 24 == 0 })
         assertTrue(track(-1).any { it ushr 24 == 0 })
+
+        assertEquals(QuotaUsageColors.GREEN.rgb, track(0, showRemaining = true)[half.size / 4])
+        assertEquals(QuotaUsageColors.GREEN.rgb, track(10, showRemaining = true)[half.size / 2])
+        val low = track(95, showRemaining = true)
+        assertEquals(QuotaUsageColors.GRAY.rgb, low[low.size / 2])
+        assertEquals(QuotaUsageColors.RED.rgb, low.last())
+        val empty = track(100, showRemaining = true)
+        assertEquals(QuotaUsageColors.GRAY.rgb, empty[empty.size / 2])
+        assertEquals(QuotaUsageColors.RED.rgb, empty.last())
     }
 }

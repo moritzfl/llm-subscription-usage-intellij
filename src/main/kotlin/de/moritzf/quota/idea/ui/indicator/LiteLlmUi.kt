@@ -12,10 +12,11 @@ internal object LiteLlmUi : ProviderUi {
         get() = QuotaIcons.LITELLM
 
     override fun barText(quota: ProviderQuota?, error: String?) =
-        quota?.usageFraction()?.let { "${(it * 100).roundToInt()}%" } ?: "—"
+        if (error != null) "error"
+        else quota?.usageFraction()?.let { formatQuotaPercent((it * 100).roundToInt()) } ?: "—"
 
     override fun displayPercent(quota: ProviderQuota?, error: String?) =
-        quota?.usageFraction()?.let { (it * 100).roundToInt() } ?: -1
+        if (error != null) -1 else quota?.usageFraction()?.let { (it * 100).roundToInt() } ?: -1
 
     override fun periodElapsedFraction(quota: ProviderQuota?, error: String?): Double? = null
 

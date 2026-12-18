@@ -17,6 +17,9 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
 import de.moritzf.quota.idea.ui.QuotaUiUtil
+import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
+import de.moritzf.quota.idea.ui.indicator.displayQuotaPercentOrNull
+import de.moritzf.quota.idea.ui.indicator.remainingQuotaEnabled
 import de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.UsageWindow
@@ -26,6 +29,8 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
+import java.awt.Graphics
+import java.awt.Graphics2D
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.time.Duration
@@ -221,12 +226,37 @@ internal fun createMutedLabel(text: String): TruncatingPopupLabel {
     return TruncatingPopupLabel(text).apply { foreground = JBColor.GRAY }
 }
 
+internal fun quotaPercentText(usedPercent: Int?): String {
+    val showRemaining = remainingQuotaEnabled()
+    val displayed =
+        displayQuotaPercentOrNull(usedPercent, showRemaining)
+            ?: return message("quota.percent.unavailable")
+    return message(
+        if (showRemaining) "quota.percent.remaining" else "quota.percent.used",
+        displayed,
+    )
+}
+
 internal fun createUsageProgressBar(percent: Int): JProgressBar {
-    return JProgressBar(0, 100).apply {
-        value = percent
-        isStringPainted = false
-        preferredSize = Dimension(200, 4)
-    }
+    return object : JProgressBar(0, 100) {
+            override fun paintComponent(g: Graphics) {
+                super.paintComponent(g)
+                if (value == 0 && foreground == QuotaUsageColors.RED && width > 0 && height > 0) {
+                    val graphics = g.create() as Graphics2D
+                    try {
+                        graphics.color = foreground
+                        graphics.fillRect(0, height - 1, width, 1)
+                    } finally {
+                        graphics.dispose()
+                    }
+                }
+            }
+        }
+        .apply {
+            value = percent
+            isStringPainted = false
+            preferredSize = Dimension(200, 4)
+        }
 }
 
 internal fun createCompactSeparator(): JComponent {
@@ -252,25 +282,29 @@ internal class WindowBlockPanel(topInset: Int = 3) :
         add(progressBar)
     }
 
-    fun update(title: String, info: String, percent: Int, detailTooltip: String? = null) {
+    fun update(title: String, info: String, percent: Int?, detailTooltip: String? = null) {
         titleLabel.text = title
         if (!titleLabel.font.isBold) titleLabel.font = titleLabel.font.deriveFont(Font.BOLD)
         infoLabel.text = info
         infoLabel.detailTooltip = detailTooltip
         infoLabel.isVisible = true
-        progressBar.value = percent
+        val displayedPercent = displayQuotaPercentOrNull(percent)
+        progressBar.value = displayedPercent ?: 0
+        progressBar.foreground =
+            if (percent == null || percent < 0) QuotaUsageColors.GRAY
+            else QuotaUsageColors.usageColor(percent)
         progressBar.toolTipText = detailTooltip
-        progressBar.isVisible = true
+        progressBar.isVisible = displayedPercent != null
         isVisible = true
     }
 
     fun showUnavailable(title: String, info: String, detailTooltip: String? = null) {
-        update(title, info, 0, detailTooltip)
+        update(title, info, null, detailTooltip)
         progressBar.isVisible = false
     }
 
     fun showTitleOnly(title: String) {
-        update(title, "", 0)
+        update(title, "", null)
         titleLabel.font = titleLabel.font.deriveFont(Font.PLAIN)
         infoLabel.isVisible = false
         progressBar.isVisible = false

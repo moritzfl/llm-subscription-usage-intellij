@@ -24,11 +24,14 @@ import de.moritzf.quota.opencode.OpenCodeUsageWindow
 import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.zai.ZaiQuota
 import java.awt.BorderLayout
+import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
 import java.util.Locale
 import javax.swing.Icon
+import javax.swing.ImageIcon
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 import kotlin.math.roundToInt
@@ -114,6 +117,7 @@ internal class QuotaIndicatorComponent(
             }
         getAccessibleContext().accessibleDescription = toolTipText
         val effectiveMode = if (hasQuota) displayMode else QuotaDisplayMode.ICON_ONLY
+        val showRemaining = remainingQuotaEnabled()
         when (effectiveMode) {
             QuotaDisplayMode.ICON_ONLY -> {
                 statusIconLabel.icon = QuotaIcons.STATUS
@@ -121,19 +125,27 @@ internal class QuotaIndicatorComponent(
             }
 
             QuotaDisplayMode.CAKE_DIAGRAM -> {
-                val percent =
-                    ProviderUiRegistry.forType(data.type)
-                        .cakePercent(data.quota, data.error, data.accountId)
-                statusIconLabel.icon = scaledCakeIcon(percent, statusIconLabel)
+                val usedPercent =
+                    if (data.error != null) -1
+                    else
+                        ProviderUiRegistry.forType(data.type)
+                            .cakePercent(data.quota, data.error, data.accountId)
+                statusIconLabel.icon =
+                    scaledCakeIcon(
+                        displayQuotaPercent(usedPercent, showRemaining),
+                        statusIconLabel,
+                        if (showRemaining) usedPercent else null,
+                    )
                 showContent(statusIconLabel)
             }
 
             QuotaDisplayMode.COMPACT_BARS -> {
                 val ui = ProviderUiRegistry.forType(data.type)
-                val percent =
+                val usedPercent =
                     if (data.error != null) -1
                     else ui.cakePercent(data.quota, data.error, data.accountId)
-                statusIconLabel.icon = CompactQuotaIcon(ui.icon, statusIconLabel, percent)
+                statusIconLabel.icon =
+                    CompactQuotaIcon(ui.icon, statusIconLabel, usedPercent, showRemaining)
                 showContent(statusIconLabel)
             }
 
@@ -141,9 +153,12 @@ internal class QuotaIndicatorComponent(
                 val ui = ProviderUiRegistry.forType(data.type)
                 percentageBar.setProviderIcon(ui.icon)
                 percentageBar.updateUsage(
-                    ui.barText(data.quota, data.error, data.accountId),
-                    ui.displayPercent(data.quota, data.error, data.accountId),
+                    if (data.error != null) "error"
+                    else ui.barText(data.quota, data.error, data.accountId),
+                    if (data.error != null) -1
+                    else ui.displayPercent(data.quota, data.error, data.accountId),
                     indicatorPeriodElapsedFraction(data),
+                    showRemaining,
                 )
                 showContent(percentageBar)
             }
@@ -199,7 +214,7 @@ internal fun miniMaxBarDisplayText(quota: MiniMaxQuota?, error: String?): String
     }
     val state = miniMaxIndicatorState(quota) ?: return "no data"
     val reset = QuotaUiUtil.formatResetCompact(state.resetsAt)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -208,7 +223,7 @@ internal fun formatMiniMaxCredits(value: Double): String =
     String.format(Locale.ROOT, "%,d", kotlin.math.floor(value).toLong())
 
 internal fun miniMaxIndicatorState(quota: MiniMaxQuota): MiniMaxIndicatorState? {
-    val windows = listOfNotNull(quota.sessionUsage, quota.weeklyUsage)
+    val windows = listOfNotNull(quota.sessionUsage, quota.weeklyUsage).filter { it.reported }
     if (windows.isEmpty()) return null
     val exhausted = windows.filter { it.usagePercent >= 100.0 }
     if (exhausted.isNotEmpty()) {
@@ -244,7 +259,7 @@ internal fun mistralBarDisplayText(quota: MistralQuota?, error: String?): String
     val reset =
         if (isMistralPerMinuteWindow(usage)) null
         else QuotaUiUtil.formatResetCompact(usage.resetsAt)
-    val text = "$percent%"
+    val text = formatQuotaPercent(percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -275,7 +290,7 @@ internal fun kimiBarDisplayText(quota: KimiQuota?, error: String?): String {
 
     val percent = clampPercent(usage.usagePercent.roundToInt())
     val reset = QuotaUiUtil.formatResetCompact(usage.resetsAt)
-    val text = "$percent%"
+    val text = formatQuotaPercent(percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -286,7 +301,7 @@ internal fun cursorBarDisplayText(quota: CursorQuota?, error: String?): String {
     val state = cursorIndicatorState(quota) ?: return "no data"
 
     val reset = QuotaUiUtil.formatResetCompact(state.resetsAt)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -304,11 +319,12 @@ internal fun gitHubBarDisplayText(quota: GitHubQuota?, error: String?): String {
 
     val percent = clampPercent(usage.usagePercent.roundToInt())
     val reset = QuotaUiUtil.formatResetCompact(usage.resetsAt)
-    val text = "$percent%"
+    val text = formatQuotaPercent(percent)
     return if (reset != null) "$text • $reset" else text
 }
 
 internal fun gitHubDisplayWindow(quota: GitHubQuota): de.moritzf.quota.github.GitHubUsageWindow? {
+    if (quota.subscriptionState != GitHubSubscriptionState.ACTIVE) return null
     return quota.limitedWindows().firstOrNull()
 }
 
@@ -327,7 +343,7 @@ internal fun zaiBarDisplayText(quota: ZaiQuota?, error: String?): String {
     val state = zaiIndicatorState(quota) ?: return "no data"
 
     val reset = QuotaUiUtil.formatResetCompact(state.resetsAt)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -336,7 +352,7 @@ internal fun superGrokBarDisplayText(quota: SuperGrokQuota?, error: String?): St
     if (quota == null) return "loading..."
     val state = superGrokIndicatorState(quota) ?: return "no data"
     val reset = QuotaUiUtil.formatResetCompact(state.resetsAt)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -345,7 +361,7 @@ internal fun claudeBarDisplayText(quota: ClaudeQuota?, error: String?): String {
     if (quota == null) return "loading..."
     val state = claudeIndicatorState(quota) ?: return "no data"
     val reset = QuotaUiUtil.formatResetCompact(state.resetsAt)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text • $reset" else text
 }
 
@@ -358,7 +374,7 @@ internal fun openCodeBarDisplayText(quota: OpenCodeQuota?, error: String?): Stri
             ?: return quota.availableBalance?.let(QuotaUiUtil::formatOpenCodeBalance) ?: "no data"
 
     val reset = formatOpenCodeResetTime(state.resetInSec)
-    val text = "${state.percent}%"
+    val text = formatQuotaPercent(state.percent)
     return if (reset != null) "$text \u2022 $reset" else text
 }
 
@@ -386,7 +402,7 @@ internal fun indicatorBarDisplayText(
         return it
     }
     val reset = QuotaUiUtil.formatResetCompact(display.resetsAt)
-    val text = "${display.percent}%"
+    val text = formatQuotaPercent(display.percent)
     return if (reset != null) "$text \u2022 $reset" else text
 }
 
@@ -400,7 +416,9 @@ internal fun indicatorDisplayPercent(
     }
 
     val state = indicatorQuotaState(quota) ?: return -1
-    return openAiIndicatorDisplayState(quota, state)?.percent ?: -1
+    val display = openAiIndicatorDisplayState(quota, state) ?: return -1
+    if (display.creditsBalanceLabel != null) return -1
+    return display.percent
 }
 
 internal fun openAiIndicatorDisplayState(
@@ -524,7 +542,7 @@ internal fun formatPercentWithOptionalTime(
     resetsAt: Instant?,
     fallbackPeriod: java.time.Duration? = null,
 ): String {
-    val base = "${clampPercent(percent)}%"
+    val base = formatQuotaPercent(percent)
     val reset = QuotaUiUtil.formatResetCompact(resetsAt)
     if (reset != null) return "$base • $reset"
     val window = fallbackPeriod?.let { QuotaUiUtil.formatCompactDuration(it) } ?: return base
@@ -532,14 +550,16 @@ internal fun formatPercentWithOptionalTime(
 }
 
 internal fun zaiIndicatorState(quota: ZaiQuota): ZaiIndicatorState? {
-    val windows = listOfNotNull(quota.sessionUsage, quota.weeklyUsage)
+    val windows = listOfNotNull(quota.sessionUsage, quota.weeklyUsage).filter { it.reported }
     if (windows.isEmpty()) {
-        return quota.webSearchUsage?.let {
-            ZaiIndicatorState(
-                percent = clampPercent(it.usagePercent.roundToInt()),
-                resetsAt = it.resetsAt,
-            )
-        }
+        return quota.webSearchUsage
+            ?.takeIf { it.reported }
+            ?.let {
+                ZaiIndicatorState(
+                    percent = clampPercent(it.usagePercent.roundToInt()),
+                    resetsAt = it.resetsAt,
+                )
+            }
     }
 
     val exhausted = windows.filter { it.usagePercent >= 100.0 }
@@ -561,7 +581,7 @@ internal fun zaiIndicatorState(quota: ZaiQuota): ZaiIndicatorState? {
 }
 
 internal fun superGrokIndicatorState(quota: SuperGrokQuota): SuperGrokIndicatorState? {
-    val window = quota.creditUsage ?: return null
+    val window = quota.creditUsage?.takeIf { it.reported } ?: return null
     val percent =
         if (window.isExhausted()) {
             100
@@ -703,8 +723,39 @@ internal fun limitingWindow(
         ?: windows.maxByOrNull { it.resetsAt?.toEpochMilliseconds() ?: Long.MIN_VALUE }
 }
 
-internal fun scaledCakeIcon(percent: Int, component: JComponent): Icon =
-    scaleIconToQuotaStatusSize(QuotaIcons.cake(percent), component)
+internal fun scaledCakeIcon(
+    percent: Int,
+    component: JComponent,
+    usedPercent: Int? = null,
+): Icon {
+    val base = QuotaIcons.cake(percent)
+    val icon =
+        if (usedPercent == null || usedPercent < 0) base
+        else tintIcon(base, QuotaUsageColors.usageColor(usedPercent), component)
+    return scaleIconToQuotaStatusSize(icon, component)
+}
+
+private fun tintIcon(icon: Icon, color: Color, component: JComponent): Icon {
+    if (icon.iconWidth <= 0 || icon.iconHeight <= 0) return icon
+    val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
+    val graphics = image.createGraphics()
+    try {
+        icon.paintIcon(component, graphics, 0, 0)
+    } finally {
+        graphics.dispose()
+    }
+    for (y in 0 until image.height) {
+        for (x in 0 until image.width) {
+            val alpha = image.getRGB(x, y) ushr 24
+            if (alpha != 0) {
+                val tinted =
+                    (alpha shl 24) or (color.red shl 16) or (color.green shl 8) or color.blue
+                image.setRGB(x, y, tinted)
+            }
+        }
+    }
+    return ImageIcon(image)
+}
 
 internal fun scaleIconToQuotaStatusSize(icon: Icon, component: JComponent): Icon {
     val statusIcon = QuotaIcons.STATUS

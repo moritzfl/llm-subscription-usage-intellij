@@ -110,6 +110,22 @@ class SettingsApplyCoordinatorTest {
     }
 
     @Test
+    fun remainingQuotaChangeCommitsAndPublishesExactlyOnce() {
+        val state = QuotaSettingsState()
+        val events = mutableListOf<String>()
+        val coordinator = coordinator(state, events)
+        val draft = QuotaSettingsDraft.from(state).copy(showRemainingQuota = true)
+
+        assertTrue(coordinator.apply(draft))
+        assertTrue(state.showRemainingQuota)
+        assertEquals(listOf("sync", "publish"), events)
+
+        events.clear()
+        assertFalse(coordinator.apply(QuotaSettingsDraft.from(state)))
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
     fun invalidDraftHasNoSideEffectsAndResetDiscardsEdits() {
         val state =
             QuotaSettingsState().apply {

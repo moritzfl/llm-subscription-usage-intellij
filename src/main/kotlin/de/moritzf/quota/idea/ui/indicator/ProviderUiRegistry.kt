@@ -67,13 +67,13 @@ internal interface ProviderUi {
     fun barText(quota: ProviderQuota?, error: String?, accountId: String): String =
         barText(quota, error)
 
-    /** Percent for the bar indicator, or -1 when unknown. */
+    /** Raw used percent for the indicator renderer, or -1 when unknown. */
     fun displayPercent(quota: ProviderQuota?, error: String?): Int
 
     fun displayPercent(quota: ProviderQuota?, error: String?, accountId: String): Int =
         displayPercent(quota, error)
 
-    /** Percent for the cake icon, or -1 for the unknown icon. */
+    /** Raw used percent for the cake icon, or -1 for the unknown icon. */
     fun cakePercent(quota: ProviderQuota?, error: String?): Int = displayPercent(quota, error)
 
     fun cakePercent(quota: ProviderQuota?, error: String?, accountId: String): Int =
@@ -234,7 +234,8 @@ internal object MiniMaxUi : ProviderUi {
         miniMaxBarDisplayText(quota as? MiniMaxQuota, error)
 
     override fun displayPercent(quota: ProviderQuota?, error: String?) =
-        (quota as? MiniMaxQuota)?.let(::miniMaxIndicatorState)?.percent ?: -1
+        (quota as? MiniMaxQuota)?.takeIf { it.planActive }?.let(::miniMaxIndicatorState)?.percent
+            ?: -1
 
     override fun periodElapsedFraction(quota: ProviderQuota?, error: String?) =
         miniMaxPeriodElapsedFraction(quota as? MiniMaxQuota, error)
@@ -261,12 +262,19 @@ internal object MistralUi : ProviderUi {
     override fun barText(quota: ProviderQuota?, error: String?) =
         mistralBarDisplayText(quota as? MistralQuota, error)
 
-    override fun displayPercent(quota: ProviderQuota?, error: String?) =
-        (quota as? MistralQuota)
-            ?.let(::mistralDisplayWindow)
-            ?.usagePercent
-            ?.roundToInt()
-            ?.let(::clampPercent) ?: -1
+    override fun displayPercent(quota: ProviderQuota?, error: String?): Int {
+        val reading = quota as? MistralQuota ?: return -1
+        val window = mistralDisplayWindow(reading) ?: return -1
+        val percent = clampPercent(window.usagePercent.roundToInt())
+        if (
+            percent == 0 &&
+                reading.includedApiUsage == null &&
+                reading.apiUsage?.hasAnyUsage() == true
+        ) {
+            return -1
+        }
+        return percent
+    }
 
     override fun periodElapsedFraction(quota: ProviderQuota?, error: String?) =
         mistralPeriodElapsedFraction(quota as? MistralQuota, error)

@@ -30,12 +30,14 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     var statusBarDisplayMode: String = QuotaDisplayMode.ICON_ONLY.name
     var indicatorLocation: String = QuotaIndicatorLocation.STATUS_BAR.name
     var indicatorSource: String = QuotaIndicatorSource.OPEN_AI.storageId
+    var showRemainingQuota: Boolean = false
     var compactIndicatorProviders: MutableList<String> =
         QuotaProviderRegistry.defaultProviderOrder().map { it.id }.toMutableList()
     var lastProviderUpdates: MutableMap<String, Long> = mutableMapOf()
     var hiddenFromQuotaPopup: MutableList<String> = mutableListOf()
     var cachedQuotaJsons: MutableMap<String, String> = mutableMapOf()
     var lastActiveSource: String? = null
+    var lastActiveWindows: MutableMap<String, String> = mutableMapOf()
     var openCodeWorkspaceId: String? = null
     var minimaxRegionPreference: String = MiniMaxRegionPreference.AUTO.name
     var providerOrder: String = DEFAULT_PROVIDER_ORDER
@@ -67,6 +69,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
             XmlSerializerUtil.copyBean(this, snapshot)
             snapshot.compactIndicatorProviders = compactIndicatorProviders.toMutableList()
             snapshot.lastProviderUpdates = lastProviderUpdates.toMutableMap()
+            snapshot.lastActiveWindows = lastActiveWindows.toMutableMap()
             snapshot.cachedQuotaJsons = cachedQuotaJsons.toMutableMap()
             snapshot.subscriptionProxyModelCatalogJsons =
                 subscriptionProxyModelCatalogJsons.toMutableMap()
@@ -84,6 +87,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         statusBarDisplayMode = QuotaDisplayMode.fromStorageValue(state.statusBarDisplayMode).name
         indicatorLocation = QuotaIndicatorLocation.fromStorageValue(state.indicatorLocation).name
         indicatorSource = state.indicatorSource
+        showRemainingQuota = state.showRemainingQuota
         compactIndicatorProviders =
             QuotaProviderRegistry.defaultProviderOrder()
                 .map { it.id }
@@ -93,6 +97,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         hiddenFromQuotaPopup = state.hiddenFromQuotaPopup.toMutableList()
         cachedQuotaJsons = state.cachedQuotaJsons.toMutableMap()
         lastActiveSource = state.lastActiveSource
+        lastActiveWindows = state.lastActiveWindows.toMutableMap()
         openCodeWorkspaceId = state.openCodeWorkspaceId
         minimaxRegionPreference =
             MiniMaxRegionPreference.fromStorageValue(state.minimaxRegionPreference).name
@@ -167,9 +172,12 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     }
 
     @Synchronized
-    fun setLastActiveAccount(accountId: String) {
+    fun setLastActiveAccount(accountId: String, activeWindow: String? = null) {
         lastActiveSource = accountId
+        if (activeWindow != null) lastActiveWindows[accountId] = activeWindow
     }
+
+    @Synchronized fun lastActiveWindow(accountId: String): String? = lastActiveWindows[accountId]
 
     fun githubHostFor(accountId: String): String =
         account(accountId)?.extra(ProviderAccount.EXTRA_GITHUB_HOST) ?: githubEnterpriseHost
@@ -242,6 +250,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     fun dropAccountData(accountId: String) {
         setCachedQuotaJson(accountId, null)
         lastProviderUpdates.remove(accountId)
+        lastActiveWindows.remove(accountId)
         if (lastActiveSource == accountId) {
             lastActiveSource = null
         }
@@ -252,6 +261,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         val ids = accounts.map { it.id }.toSet()
         cachedQuotaJsons.keys.filter { it !in ids }.forEach { cachedQuotaJsons.remove(it) }
         lastProviderUpdates.keys.filter { it !in ids }.forEach { lastProviderUpdates.remove(it) }
+        lastActiveWindows.keys.filter { it !in ids }.forEach { lastActiveWindows.remove(it) }
         if (lastActiveSource != null && lastActiveSource !in ids) {
             lastActiveSource = null
         }

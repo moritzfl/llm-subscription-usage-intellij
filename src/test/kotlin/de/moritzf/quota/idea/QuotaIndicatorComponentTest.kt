@@ -8,13 +8,22 @@ import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.github.GitHubSubscriptionState
 import de.moritzf.quota.github.GitHubUsageWindow
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.ui.indicator.GitHubUi
 import de.moritzf.quota.idea.ui.indicator.ProviderAuthState
 import de.moritzf.quota.idea.ui.indicator.buildIndicatorTooltip
 import de.moritzf.quota.idea.ui.indicator.gitHubBarDisplayText
+import de.moritzf.quota.idea.ui.indicator.gitHubDisplayWindow
 import de.moritzf.quota.idea.ui.indicator.indicatorBarDisplayText
 import de.moritzf.quota.idea.ui.indicator.indicatorDisplayPercent
+import de.moritzf.quota.idea.ui.indicator.miniMaxIndicatorState
 import de.moritzf.quota.idea.ui.indicator.ollamaBarDisplayText
 import de.moritzf.quota.idea.ui.indicator.openCodeBarDisplayText
+import de.moritzf.quota.idea.ui.indicator.superGrokIndicatorState
+import de.moritzf.quota.idea.ui.indicator.zaiIndicatorState
+import de.moritzf.quota.kimi.KimiQuota
+import de.moritzf.quota.kimi.KimiUsageWindow
+import de.moritzf.quota.minimax.MiniMaxQuota
+import de.moritzf.quota.minimax.MiniMaxUsageWindow
 import de.moritzf.quota.ollama.OllamaQuota
 import de.moritzf.quota.ollama.OllamaUsageWindow
 import de.moritzf.quota.openai.OpenAiCodexQuota
@@ -25,10 +34,15 @@ import de.moritzf.quota.openai.UsageWindow
 import de.moritzf.quota.openai.isCreditsDepleted
 import de.moritzf.quota.opencode.OpenCodeQuota
 import de.moritzf.quota.opencode.OpenCodeUsageWindow
+import de.moritzf.quota.supergrok.SuperGrokQuota
+import de.moritzf.quota.supergrok.SuperGrokUsageWindow
+import de.moritzf.quota.zai.ZaiQuota
+import de.moritzf.quota.zai.ZaiUsageWindow
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.seconds
@@ -183,9 +197,12 @@ class QuotaIndicatorComponentTest {
             GitHubQuota(
                 plan = "Copilot Individual",
                 subscriptionState = GitHubSubscriptionState.SUBSCRIPTION_ENDED,
+                premiumInteractions =
+                    GitHubUsageWindow(label = "Premium requests", usagePercent = 0.0),
             )
 
         assertEquals("ended", gitHubBarDisplayText(quota, error = null))
+        assertEquals(-1, GitHubUi.displayPercent(quota, error = null))
         assertEquals(
             "GitHub Copilot • Copilot Individual",
             tooltip(QuotaProviderType.GITHUB, quota),
@@ -205,6 +222,48 @@ class QuotaIndicatorComponentTest {
             "GitHub Copilot • Copilot Individual",
             tooltip(QuotaProviderType.GITHUB, quota),
         )
+    }
+
+    @Test
+    fun unreportedWindowsAreUnknownButExplicitZeroRemainsValid() {
+        val kimiUnknown = KimiQuota(totalUsage = KimiUsageWindow(reported = false))
+        assertNull(kimiUnknown.primaryWindow())
+        assertNull(kimiUnknown.usageFraction())
+        assertTrue(kimiUnknown.activityWindows().isEmpty())
+        val kimiZero = KimiQuota(totalUsage = KimiUsageWindow(usagePercent = 0.0))
+        assertEquals(0.0, kimiZero.primaryWindow()?.usagePercent)
+        assertEquals(0.0, kimiZero.usageFraction())
+
+        val miniMaxUnknown = MiniMaxQuota(sessionUsage = MiniMaxUsageWindow(reported = false))
+        assertNull(miniMaxIndicatorState(miniMaxUnknown))
+        assertNull(miniMaxUnknown.usageFraction())
+        assertTrue(miniMaxUnknown.activityWindows().isEmpty())
+        val miniMaxZero = MiniMaxQuota(sessionUsage = MiniMaxUsageWindow(usagePercent = 0.0))
+        assertEquals(0, miniMaxIndicatorState(miniMaxZero)?.percent)
+        assertEquals(0.0, miniMaxZero.usageFraction())
+
+        val zaiUnknown = ZaiQuota(sessionUsage = ZaiUsageWindow(reported = false))
+        assertNull(zaiIndicatorState(zaiUnknown))
+        assertNull(zaiUnknown.usageFraction())
+        assertTrue(zaiUnknown.activityWindows().isEmpty())
+        val zaiZero = ZaiQuota(sessionUsage = ZaiUsageWindow(usagePercent = 0.0))
+        assertEquals(0, zaiIndicatorState(zaiZero)?.percent)
+        assertEquals(0.0, zaiZero.usageFraction())
+
+        val superGrokUnknown = SuperGrokQuota(creditUsage = SuperGrokUsageWindow(reported = false))
+        assertNull(superGrokIndicatorState(superGrokUnknown))
+        assertNull(superGrokUnknown.usageFraction())
+        val superGrokZero = SuperGrokQuota(creditUsage = SuperGrokUsageWindow(usagePercent = 0.0))
+        assertEquals(0, superGrokIndicatorState(superGrokZero)?.percent)
+        assertEquals(0.0, superGrokZero.usageFraction())
+
+        val gitHubUnknown = GitHubQuota(chat = GitHubUsageWindow(reported = false))
+        assertNull(gitHubDisplayWindow(gitHubUnknown))
+        assertNull(gitHubUnknown.usageFraction())
+        assertTrue(gitHubUnknown.activityWindows().isEmpty())
+        val gitHubZero = GitHubQuota(chat = GitHubUsageWindow(usagePercent = 0.0))
+        assertEquals(0.0, gitHubDisplayWindow(gitHubZero)?.usagePercent)
+        assertEquals(0.0, gitHubZero.usageFraction())
     }
 
     @Test

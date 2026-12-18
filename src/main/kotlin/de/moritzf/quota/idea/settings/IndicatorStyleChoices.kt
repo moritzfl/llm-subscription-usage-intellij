@@ -15,6 +15,7 @@ import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
 import de.moritzf.quota.idea.ui.indicator.QuotaIcons
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaPercentageBar
+import de.moritzf.quota.idea.ui.indicator.displayQuotaPercent
 import de.moritzf.quota.idea.ui.indicator.scaledCakeIcon
 import java.awt.BorderLayout
 import java.awt.Cursor
@@ -43,9 +44,13 @@ internal class IndicatorStyleChoices(
     // Pick once per settings dialog. A change of tab, style or usage must not shuffle the badge.
     private val sampleProvider = QuotaProviderRegistry.defaultProviderOrder().random()
     private val singleBar = JBLabel()
+    private val compactSamples =
+        listOf(QuotaIcons.OPENAI to 30, QuotaIcons.CLAUDE to 75, QuotaIcons.GITHUB to 95)
     private val multipleBars = compactPreview()
     private val compact = JPanel(GridBagLayout()).apply { isOpaque = false }
     private var percent = 40
+    private var showRemaining = false
+    private var sourceType: QuotaProviderType? = null
     private val visibility = HierarchyListener { updateAnimation() }
     private val group = ButtonGroup()
     private val cards =
@@ -84,18 +89,22 @@ internal class IndicatorStyleChoices(
     }
 
     fun showSource(type: QuotaProviderType?) {
+        sourceType = type
         val badge = ProviderUiRegistry.forType(type ?: sampleProvider).icon
         bar.setProviderIcon(badge)
-        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75)
+        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining)
+    }
+
+    fun showRemainingQuota(show: Boolean) {
+        showRemaining = show
+        showSource(sourceType)
+        updatePreview()
     }
 
     private fun compactPreview() =
         JPanel(GridLayout(1, 0, JBUI.scale(8), 0)).apply {
             isOpaque = false
-            listOf(QuotaIcons.OPENAI to 30, QuotaIcons.CLAUDE to 75, QuotaIcons.GITHUB to 95)
-                .forEach { (badge, usage) ->
-                    add(JBLabel().apply { icon = CompactQuotaIcon(badge, this, usage) })
-                }
+            compactSamples.forEach { add(JBLabel()) }
         }
 
     private fun updateAnimation() {
@@ -104,12 +113,18 @@ internal class IndicatorStyleChoices(
     }
 
     private fun updatePreview() {
+        val displayedPercent = displayQuotaPercent(percent, showRemaining)
         bar.updateUsage(
-            message("settings.indicator.bar.sample", percent),
+            message("settings.indicator.bar.sample", displayedPercent),
             percent,
             periodElapsedFraction = 0.55,
+            showRemaining = showRemaining,
         )
-        cake.icon = scaledCakeIcon(percent, cake)
+        cake.icon = scaledCakeIcon(displayedPercent, cake, if (showRemaining) percent else null)
+        multipleBars.components.filterIsInstance<JBLabel>().forEachIndexed { index, label ->
+            val (badge, usedPercent) = compactSamples[index]
+            label.icon = CompactQuotaIcon(badge, label, usedPercent, showRemaining)
+        }
     }
 
     fun showSelection(location: QuotaIndicatorLocation, mode: QuotaDisplayMode, apiOnly: Boolean) {

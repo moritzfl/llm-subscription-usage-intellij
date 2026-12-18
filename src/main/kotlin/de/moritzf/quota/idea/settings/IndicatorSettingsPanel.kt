@@ -50,6 +50,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         preferredMode = it
         updateDisplay()
     }
+    private val remainingQuota =
+        JBCheckBox(message("settings.indicator.remaining")).apply {
+            addActionListener { styles.showRemainingQuota(isSelected) }
+        }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
             accessibleContext.accessibleName = message("settings.indicator.source")
@@ -78,6 +82,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         }
         group(message("settings.indicator.display")) {
             row { cell(styles).align(AlignX.FILL).resizableColumn() }
+            row { cell(remainingQuota) }
+            row {
+                comment(message("settings.indicator.remaining.help"), MAX_LINE_LENGTH_WORD_WRAP)
+            }
             row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
         group(message("settings.indicator.source"), indent = false) {
@@ -90,6 +98,8 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         location = state.location()
         locationButtons.getValue(location).isSelected = true
         preferredMode = state.displayMode()
+        remainingQuota.isSelected = state.showRemainingQuota
+        styles.showRemainingQuota(state.showRemainingQuota)
         compactChecks.forEach { (id, box) ->
             box.isSelected = id in state.compactIndicatorProviders
         }
@@ -165,12 +175,14 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     fun isModified(state: QuotaSettingsState): Boolean =
         location != state.location() ||
             displayMode != state.displayMode() ||
+            remainingQuota.isSelected != state.showRemainingQuota ||
             source.item != state.source() ||
             compactProviders() != state.compactIndicatorProviders
 
     fun applyTo(draft: QuotaSettingsState) {
         draft.setLocation(location)
         draft.setDisplayMode(displayMode)
+        draft.showRemainingQuota = remainingQuota.isSelected
         draft.setSource(source.item)
         draft.compactIndicatorProviders = compactProviders().toMutableList()
     }

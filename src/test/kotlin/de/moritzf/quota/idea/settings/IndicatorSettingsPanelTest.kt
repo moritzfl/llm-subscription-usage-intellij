@@ -19,6 +19,7 @@ import java.awt.Component
 import java.awt.Container
 import java.awt.GraphicsEnvironment
 import java.awt.event.MouseEvent
+import java.awt.image.BufferedImage
 import javax.swing.JComboBox
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -123,7 +124,10 @@ class IndicatorSettingsPanelTest {
         panel.reset(state)
         val compact = panel.option(QuotaDisplayMode.COMPACT_BARS)
         compact.doClick(0)
-        fun checks() = panel.component.descendants().filterIsInstance<JBCheckBox>()
+        fun checks() =
+            panel.component.descendants().filterIsInstance<JBCheckBox>().filter {
+                it.text != message("settings.indicator.remaining")
+            }
         assertEquals(listOf("GitHub Copilot", "OpenAI"), checks().map { it.text })
         assertTrue(checks().all { it.isSelected })
         assertTrue(panel.component.descendants().none { it is JComboBox<*> })
@@ -155,6 +159,61 @@ class IndicatorSettingsPanelTest {
         checks().last().doClick(0)
         assertTrue(panel.isModified(state))
         assertTrue(panel.shows(message("settings.indicator.compact.empty")))
+    }
+
+    @Test
+    fun remainingQuotaToggleUpdatesPreviewAndSurvivesApplyAndReset() = onFormEdt {
+        val state = QuotaSettingsState()
+        val panel = IndicatorSettingsPanel {}
+        panel.reset(state)
+        val toggle =
+            panel.component.descendants().filterIsInstance<JBCheckBox>().single {
+                it.text == message("settings.indicator.remaining")
+            }
+        val styles =
+            panel.component.descendants().filterIsInstance<IndicatorStyleChoices>().single()
+        val bar = styles.descendants().filterIsInstance<QuotaPercentageBar>().single()
+        val text = bar.descendants().filterIsInstance<JLabel>().single { it.icon == null }
+        val cakeCard = styles.getComponent(QuotaDisplayMode.CAKE_DIAGRAM.ordinal) as Container
+        val cake = cakeCard.descendants().filterIsInstance<JLabel>().single { it.icon != null }
+        fun pixels(icon: javax.swing.Icon): List<Int> {
+            val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                icon.paintIcon(cake, graphics, 0, 0)
+            } finally {
+                graphics.dispose()
+            }
+            return (0 until image.height).flatMap { y ->
+                (0 until image.width).map { x -> image.getRGB(x, y) }
+            }
+        }
+
+        assertFalse(toggle.isSelected)
+        assertEquals(message("settings.indicator.bar.sample", 40), text.text)
+        assertEquals(scaledCakeIcon(40, cake), cake.icon)
+
+        toggle.doClick(0)
+        assertTrue(panel.isModified(state))
+        assertEquals(message("settings.indicator.bar.sample", 60), text.text)
+        assertEquals(pixels(scaledCakeIcon(60, cake, usedPercent = 40)), pixels(cake.icon))
+
+        val draft = state.state
+        panel.applyTo(draft)
+        assertTrue(draft.showRemainingQuota)
+        assertFalse(state.showRemainingQuota)
+        QuotaSettingsDraft.from(draft).applyTo(state)
+        val reloaded = QuotaSettingsState().apply { loadState(state.state) }
+        assertTrue(reloaded.showRemainingQuota)
+
+        panel.reset(reloaded)
+        assertTrue(toggle.isSelected)
+        assertFalse(panel.isModified(reloaded))
+        toggle.doClick(0)
+        assertTrue(panel.isModified(reloaded))
+        panel.reset(reloaded)
+        assertTrue(toggle.isSelected)
+        panel.dispose()
     }
 
     @Test
