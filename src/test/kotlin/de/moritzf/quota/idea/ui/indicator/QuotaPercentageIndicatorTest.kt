@@ -89,6 +89,7 @@ class QuotaPercentageIndicatorTest {
         val redX = coloredX(95, QuotaUsageColors.RED)
         val maxRed = redX.maxOrNull()
         assertTrue(maxRed != null && maxRed < 10, "red fill should cover only 5%")
+        assertTrue(coloredX(100, QuotaUsageColors.RED).isEmpty(), "zero remaining stays empty")
     }
 
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {

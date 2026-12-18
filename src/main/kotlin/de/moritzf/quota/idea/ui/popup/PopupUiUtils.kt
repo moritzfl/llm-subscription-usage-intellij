@@ -29,8 +29,6 @@ import java.awt.Cursor
 import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
-import java.awt.Graphics
-import java.awt.Graphics2D
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.time.Duration
@@ -238,25 +236,11 @@ internal fun quotaPercentText(usedPercent: Int?): String {
 }
 
 internal fun createUsageProgressBar(percent: Int): JProgressBar {
-    return object : JProgressBar(0, 100) {
-            override fun paintComponent(g: Graphics) {
-                super.paintComponent(g)
-                if (value == 0 && foreground == QuotaUsageColors.RED && width > 0 && height > 0) {
-                    val graphics = g.create() as Graphics2D
-                    try {
-                        graphics.color = foreground
-                        graphics.fillRect(0, height - 1, width, 1)
-                    } finally {
-                        graphics.dispose()
-                    }
-                }
-            }
-        }
-        .apply {
-            value = percent
-            isStringPainted = false
-            preferredSize = Dimension(200, 4)
-        }
+    return JProgressBar(0, 100).apply {
+        value = percent
+        isStringPainted = false
+        preferredSize = Dimension(200, 4)
+    }
 }
 
 internal fun createCompactSeparator(): JComponent {

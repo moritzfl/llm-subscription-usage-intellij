@@ -58,22 +58,20 @@ class RemainingQuotaPopupTest {
         update(100)
         assertEquals(0, progress.value)
         assertEquals(QuotaUsageColors.RED.rgb, progress.foreground.rgb)
-        progress.setSize(200, 4)
-        val image = BufferedImage(200, 4, BufferedImage.TYPE_INT_ARGB)
+        progress.setSize(200, 7)
+        val image = BufferedImage(200, 7, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()
         try {
             progress.paint(graphics)
         } finally {
             graphics.dispose()
         }
-        assertTrue(
-            (0 until image.height).any { y ->
-                (0 until image.width).any { x ->
-                    image.getRGB(x, y) == QuotaUsageColors.RED.rgb
-                }
-            },
-            "zero remaining needs a visible red warning line",
-        )
+        val pixels =
+            (0 until image.height).flatMap { y ->
+                (0 until image.width).map { x -> image.getRGB(x, y) }
+            }
+        assertTrue(pixels.any { it ushr 24 != 0 }, "empty quota keeps its track visible")
+        assertTrue(pixels.none { it == QuotaUsageColors.RED.rgb }, "empty quota has no red bar")
 
         update(null)
         assertFalse(progress.isVisible)

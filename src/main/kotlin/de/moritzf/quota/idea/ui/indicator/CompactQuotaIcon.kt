@@ -47,10 +47,7 @@ internal class CompactQuotaIcon(
             }
             bar.fillRoundRect(0, 0, barWidth, iconHeight, barWidth, barWidth)
             bar.color = QuotaUsageColors.usageColor(usedPercent)
-            if (percent == 0) {
-                if (usedPercent >= 100) bar.fillRect(0, iconHeight - 1, barWidth, 1)
-                return
-            }
+            if (percent == 0) return
             val fill =
                 if (percent >= 100) iconHeight
                 else (iconHeight * percent / 100.0).roundToInt().coerceIn(1, iconHeight - 1)

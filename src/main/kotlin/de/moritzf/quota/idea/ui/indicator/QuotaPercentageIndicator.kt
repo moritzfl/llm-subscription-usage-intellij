@@ -182,10 +182,6 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
             val fillWidth = (width * fraction).roundToInt().coerceAtLeast(1)
             graphics.color = fill
             graphics.fillRoundRect(0, y, fillWidth, height, height, height)
-        } else if (fill == QuotaUsageColors.RED && height > 0) {
-            // Zero remaining still needs a visible warning; an empty used track stays neutral.
-            graphics.color = fill
-            graphics.fillRect(0, y + height - 1, width, 1)
         }
     }
 

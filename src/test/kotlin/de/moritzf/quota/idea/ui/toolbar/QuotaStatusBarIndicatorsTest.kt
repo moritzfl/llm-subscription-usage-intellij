@@ -242,7 +242,8 @@ class QuotaStatusBarIndicatorsTest {
         assertEquals(QuotaUsageColors.GRAY.rgb, low[low.size / 2])
         assertEquals(QuotaUsageColors.RED.rgb, low.last())
         val empty = track(100, showRemaining = true)
+        assertTrue(empty.any { it ushr 24 != 0 })
         assertEquals(QuotaUsageColors.GRAY.rgb, empty[empty.size / 2])
-        assertEquals(QuotaUsageColors.RED.rgb, empty.last())
+        assertTrue(empty.none { it == QuotaUsageColors.RED.rgb })
     }
 }
