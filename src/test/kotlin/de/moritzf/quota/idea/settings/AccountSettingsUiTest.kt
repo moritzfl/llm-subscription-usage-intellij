@@ -56,7 +56,7 @@ class AccountSettingsUiTest {
         assertEquals("Work", first.name)
         header.nameField.text = " work "
         assertNotNull(header.nameField.accessibleContext.accessibleDescription)
-        header.component.setSize(360, 185)
+        header.component.setSize(240, 185)
         layoutHeadless(header.component)
         header.component.writeUiSnapshot("account-name-error")
         val error =

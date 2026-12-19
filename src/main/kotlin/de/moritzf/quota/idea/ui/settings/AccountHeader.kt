@@ -34,7 +34,11 @@ internal class AccountHeader(
             putClientProperty("html.disable", true)
         }
     val nameField = JBTextField()
-    private val nameProblem = JBLabel().apply { foreground = UIUtil.getErrorForeground() }
+    private val nameProblem =
+        JBLabel().apply {
+            foreground = UIUtil.getErrorForeground()
+            minimumSize = Dimension(0, 0)
+        }
     private val showInPopup = JBCheckBox()
 
     val component = panel {
