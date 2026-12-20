@@ -2,6 +2,8 @@ package de.moritzf.quota.idea.ui.indicator
 
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.IconUtil
+import com.intellij.util.ui.ImageUtil
+import com.intellij.util.ui.StartupUiUtil
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.cursor.CursorQuota
 import de.moritzf.quota.github.GitHubQuota
@@ -23,15 +25,17 @@ import de.moritzf.quota.opencode.OpenCodeQuota
 import de.moritzf.quota.opencode.OpenCodeUsageWindow
 import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.zai.ZaiQuota
+import java.awt.AlphaComposite
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Component
 import java.awt.Dimension
+import java.awt.Graphics
+import java.awt.Graphics2D
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.util.Locale
 import javax.swing.Icon
-import javax.swing.ImageIcon
 import javax.swing.JComponent
 import javax.swing.SwingConstants
 import kotlin.math.roundToInt
@@ -729,33 +733,36 @@ internal fun scaledCakeIcon(
     usedPercent: Int? = null,
     monochrome: Boolean = monochromeQuotaDisplayEnabled(),
 ): Icon {
-    val base = QuotaIcons.cake(percent)
-    val icon =
-        if (usedPercent == null || usedPercent < 0 || monochrome) base
-        else tintIcon(base, QuotaUsageColors.usageColor(usedPercent), component)
-    return scaleIconToQuotaStatusSize(icon, component)
-}
+    val base = scaleIconToQuotaStatusSize(QuotaIcons.cake(percent), component)
+    if (usedPercent == null || usedPercent < 0 || monochrome) return base
+    val color = QuotaUsageColors.usageColor(usedPercent, monochrome)
+    return object : Icon by base {
+        private var lastColor: Color? = null
+        private var lastScale = 0.0
+        private lateinit var tinted: BufferedImage
 
-private fun tintIcon(icon: Icon, color: Color, component: JComponent): Icon {
-    if (icon.iconWidth <= 0 || icon.iconHeight <= 0) return icon
-    val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
-    val graphics = image.createGraphics()
-    try {
-        icon.paintIcon(component, graphics, 0, 0)
-    } finally {
-        graphics.dispose()
-    }
-    for (y in 0 until image.height) {
-        for (x in 0 until image.width) {
-            val alpha = image.getRGB(x, y) ushr 24
-            if (alpha != 0) {
-                val tinted =
-                    (alpha shl 24) or (color.red shl 16) or (color.green shl 8) or color.blue
-                image.setRGB(x, y, tinted)
+        override fun paintIcon(c: Component, g: Graphics, x: Int, y: Int) {
+            if (iconWidth <= 0 || iconHeight <= 0) return
+            val fill = QuotaPalette(c).fill(color)
+            val scale = (g as Graphics2D).transform.scaleX
+            if (lastColor != fill || lastScale != scale) {
+                tinted =
+                    ImageUtil.createImage(g, iconWidth, iconHeight, BufferedImage.TYPE_INT_ARGB)
+                val graphics = tinted.createGraphics()
+                try {
+                    base.paintIcon(c, graphics, 0, 0)
+                    graphics.composite = AlphaComposite.SrcIn
+                    graphics.color = fill
+                    graphics.fillRect(0, 0, iconWidth, iconHeight)
+                } finally {
+                    graphics.dispose()
+                }
+                lastColor = fill
+                lastScale = scale
             }
+            StartupUiUtil.drawImage(g, tinted, x, y, c)
         }
     }
-    return ImageIcon(image)
 }
 
 internal fun scaleIconToQuotaStatusSize(icon: Icon, component: JComponent): Icon {

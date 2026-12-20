@@ -38,7 +38,8 @@ internal class CompactQuotaIcon(
         val bar = g.create(x + iconWidth - barWidth, y, barWidth, iconHeight) as Graphics2D
         try {
             bar.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-            bar.color = QuotaUsageColors.GRAY
+            val palette = QuotaPalette(c)
+            bar.color = palette.track
             if (percent < 0) {
                 val dash = iconHeight / 4
                 repeat(3) {
@@ -47,8 +48,8 @@ internal class CompactQuotaIcon(
                 return
             }
             bar.fillRoundRect(0, 0, barWidth, iconHeight, barWidth, barWidth)
-            bar.color = QuotaUsageColors.usageColor(usedPercent, monochrome)
             if (percent == 0) return
+            bar.color = palette.fill(QuotaUsageColors.usageColor(usedPercent, monochrome))
             val fill =
                 if (percent >= 100) iconHeight
                 else (iconHeight * percent / 100.0).roundToInt().coerceIn(1, iconHeight - 1)

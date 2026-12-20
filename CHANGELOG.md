@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - The new monochrome plugin logo pairs a usage gauge with a star and stays legible at 16 pixels in the status bar and main toolbar.
+- Quota indicators adapt to the IDE theme for better contrast. The warning color at 70% usage is now orange.
 
 ## [1.34.0] - 2026-12-18
 

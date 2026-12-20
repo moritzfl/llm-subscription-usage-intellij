@@ -83,13 +83,17 @@ class QuotaPercentageIndicatorTest {
             }
         }
 
-        val greenX = coloredX(10, QuotaUsageColors.GREEN)
+        val palette = QuotaPalette(indicator)
+        val greenX = coloredX(10, palette.fill(QuotaUsageColors.GREEN))
         val maxGreen = greenX.maxOrNull()
         assertTrue(maxGreen != null && maxGreen >= 80, "green fill should cover 90%")
-        val redX = coloredX(95, QuotaUsageColors.RED)
+        val redX = coloredX(95, palette.fill(QuotaUsageColors.RED))
         val maxRed = redX.maxOrNull()
         assertTrue(maxRed != null && maxRed < 10, "red fill should cover only 5%")
-        assertTrue(coloredX(100, QuotaUsageColors.RED).isEmpty(), "zero remaining stays empty")
+        assertTrue(
+            coloredX(100, palette.fill(QuotaUsageColors.RED)).isEmpty(),
+            "zero remaining stays empty",
+        )
     }
 
     @Test
@@ -113,8 +117,9 @@ class QuotaPercentageIndicatorTest {
         }
         val label = indicator.getComponent(0) as JLabel
         val trackTop = label.y + label.height
-        assertEquals(QuotaUsageColors.MONOCHROME.rgb, image.getRGB(2, trackTop + 1))
-        assertEquals(QuotaUsageColors.MONOCHROME.rgb, image.getRGB(2, indicator.height - 2))
+        val neutral = QuotaPalette(indicator).fill(QuotaUsageColors.MONOCHROME)
+        assertEquals(neutral.rgb, image.getRGB(2, trackTop + 1))
+        assertEquals(neutral.rgb, image.getRGB(2, indicator.height - 2))
     }
 
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {

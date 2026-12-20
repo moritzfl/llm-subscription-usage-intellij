@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.ui.toolbar
 
 import com.intellij.openapi.actionSystem.Presentation
+import com.intellij.openapi.util.IconLoader
 import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
@@ -15,14 +16,18 @@ import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorComponent
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorData
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
+import de.moritzf.quota.idea.ui.indicator.QuotaPalette
 import de.moritzf.quota.idea.ui.indicator.QuotaPercentageBar
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.indicator.scaledCakeIcon
 import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.litellm.LiteLlmQuota
+import java.awt.Color
+import java.awt.GraphicsEnvironment
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.SwingUtilities
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -197,7 +202,7 @@ class QuotaStatusBarIndicatorsTest {
     @Test
     fun remainingCakeUsesConsumptionSeverityColors() = onFormEdt {
         val label = JLabel()
-        fun hasColor(icon: javax.swing.Icon, color: java.awt.Color): Boolean {
+        fun hasColor(icon: javax.swing.Icon, color: Color): Boolean {
             val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
             val graphics = image.createGraphics()
             try {
@@ -207,7 +212,7 @@ class QuotaStatusBarIndicatorsTest {
             }
             return (0 until image.height).any { y ->
                 (0 until image.width).any { x ->
-                    val pixel = java.awt.Color(image.getRGB(x, y), true)
+                    val pixel = Color(image.getRGB(x, y), true)
                     pixel.alpha > 0 &&
                         pixel.red == color.red &&
                         pixel.green == color.green &&
@@ -216,11 +221,30 @@ class QuotaStatusBarIndicatorsTest {
             }
         }
 
-        assertTrue(hasColor(scaledCakeIcon(75, label, usedPercent = 25), QuotaUsageColors.GREEN))
-        assertTrue(hasColor(scaledCakeIcon(5, label, usedPercent = 95), QuotaUsageColors.RED))
-        assertTrue(hasColor(scaledCakeIcon(0, label, usedPercent = 100), QuotaUsageColors.RED))
-        assertFalse(hasColor(scaledCakeIcon(75, label), QuotaUsageColors.GREEN))
-        assertFalse(hasColor(scaledCakeIcon(-1, label, usedPercent = -1), QuotaUsageColors.RED))
+        IconLoader.activate()
+        try {
+            val host = JPanel().apply { add(label) }
+            val cake = scaledCakeIcon(75, label, usedPercent = 25)
+            for (background in listOf(Color.WHITE, Color.BLACK)) {
+                host.background = background
+                val palette = QuotaPalette(host)
+                val green = palette.fill(QuotaUsageColors.GREEN)
+                val red = palette.fill(QuotaUsageColors.RED)
+                assertTrue(hasColor(cake, green), "$green on $background")
+                assertTrue(
+                    hasColor(scaledCakeIcon(5, label, usedPercent = 95), red),
+                    "$red on $background",
+                )
+                assertTrue(
+                    hasColor(scaledCakeIcon(0, label, usedPercent = 100), red),
+                    "$red on $background",
+                )
+                assertFalse(hasColor(scaledCakeIcon(75, label), green))
+                assertFalse(hasColor(scaledCakeIcon(-1, label, usedPercent = -1), red))
+            }
+        } finally {
+            if (GraphicsEnvironment.isHeadless()) IconLoader.deactivate()
+        }
     }
 
     @Test
@@ -242,24 +266,30 @@ class QuotaStatusBarIndicatorsTest {
             }
             return (0 until image.height).map { image.getRGB(image.width - JBUI.scale(3), it) }
         }
+        val palette = QuotaPalette(label)
+        val green = palette.fill(QuotaUsageColors.GREEN).rgb
+        val red = palette.fill(QuotaUsageColors.RED).rgb
         val half = track(50)
-        assertEquals(QuotaUsageColors.GRAY.rgb, half[half.size / 4])
-        assertEquals(QuotaUsageColors.GREEN.rgb, half[3 * half.size / 4])
-        assertEquals(QuotaUsageColors.RED.rgb, track(100)[half.size / 4])
+        assertEquals(palette.track.rgb, half[half.size / 4])
+        assertEquals(green, half[3 * half.size / 4])
+        assertEquals(red, track(100)[half.size / 4])
         assertTrue(track(0).none { it ushr 24 == 0 })
         assertTrue(track(-1).any { it ushr 24 == 0 })
 
-        assertEquals(QuotaUsageColors.GREEN.rgb, track(0, showRemaining = true)[half.size / 4])
-        assertEquals(QuotaUsageColors.GREEN.rgb, track(10, showRemaining = true)[half.size / 2])
+        assertEquals(green, track(0, showRemaining = true)[half.size / 4])
+        assertEquals(green, track(10, showRemaining = true)[half.size / 2])
         val monochrome = track(50, monochrome = true)
-        assertEquals(QuotaUsageColors.GRAY.rgb, monochrome[monochrome.size / 4])
-        assertEquals(QuotaUsageColors.MONOCHROME.rgb, monochrome[3 * monochrome.size / 4])
+        assertEquals(palette.track.rgb, monochrome[monochrome.size / 4])
+        assertEquals(
+            palette.fill(QuotaUsageColors.MONOCHROME).rgb,
+            monochrome[3 * monochrome.size / 4],
+        )
         val low = track(95, showRemaining = true)
-        assertEquals(QuotaUsageColors.GRAY.rgb, low[low.size / 2])
-        assertEquals(QuotaUsageColors.RED.rgb, low.last())
+        assertEquals(palette.track.rgb, low[low.size / 2])
+        assertEquals(red, low.last())
         val empty = track(100, showRemaining = true)
         assertTrue(empty.any { it ushr 24 != 0 })
-        assertEquals(QuotaUsageColors.GRAY.rgb, empty[empty.size / 2])
-        assertTrue(empty.none { it == QuotaUsageColors.RED.rgb })
+        assertEquals(palette.track.rgb, empty[empty.size / 2])
+        assertTrue(empty.none { it == red })
     }
 }

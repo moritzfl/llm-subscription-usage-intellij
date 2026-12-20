@@ -91,7 +91,9 @@ For a single account, choose **Icon only**, **Percentage bar** (status bar only)
 
 For Mistral, **Last used** follows whichever of Vibe or included API recorded the latest usage increase, even when the other allowance has higher usage. The choice persists across restarts. If both increase in one refresh, the previous choice is kept because that poll cannot order them. Pinning Mistral directly keeps the existing highest-usage/exhaustion selection.
 
-Choose **Indicator → Show remaining quota** to show remaining quota instead of used quota in the popup, percentage bar, compact bars, and cake diagram. The displays start at 100% and count down as quota is consumed. Bars change from green to red as quota runs low, while empty quotas keep a neutral empty track. **Use monochrome quota display** switches popup bars, indicator bars, and the cake diagram to neutral gray instead of severity colors. Leave **Show remaining quota** off to show used quota.
+Choose **Indicator → Show remaining quota** to show remaining quota instead of used quota in the popup, percentage bar, compact bars, and cake diagram. The displays start at 100% and count down as quota is consumed. Leave **Show remaining quota** off to show used quota.
+
+By default, the indicators turn orange at 70% used and red at 90%. Below 70%, they’re green. The plugin adjusts the colors for contrast against the track and the surrounding IDE background. Empty bars keep a neutral track. **Use monochrome quota display** switches popup bars, indicator bars, and the cake diagram to neutral gray.
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 
