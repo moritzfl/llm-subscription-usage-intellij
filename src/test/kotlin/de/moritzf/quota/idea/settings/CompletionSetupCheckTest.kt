@@ -68,6 +68,20 @@ class CompletionSetupCheckTest {
     }
 
     @Test
+    fun contentRootRestrictionsExplainWhyCommitSuggestionsAreUnavailable() {
+        val report = setup.copy(restrictedRoot = true)
+        val fileOnly = report.messages(InlinePreferences())
+        val commits = report.messages(InlinePreferences(commitMessages = true))
+        assertTrue(message("settings.completion.check.root") in fileOnly)
+        assertFalse(message("settings.completion.check.noai") in fileOnly)
+        assertFalse(message("settings.completion.check.root.commits") in fileOnly)
+        assertTrue(message("settings.completion.check.root.commits") in commits)
+        val blocked = report.copy(noAi = true).messages(InlinePreferences(commitMessages = true))
+        assertTrue(message("settings.completion.check.noai") in blocked)
+        assertFalse(message("settings.completion.check.root") in blocked)
+    }
+
+    @Test
     fun setupRunsOnDemandWithoutReadingCredentialsOrChangingDrafts() = onFormEdt {
         val state = QuotaSettingsState()
         val updates = mutableListOf<() -> Unit>()

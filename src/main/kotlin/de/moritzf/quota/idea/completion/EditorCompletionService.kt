@@ -80,15 +80,7 @@ internal class EditorCompletionService : Disposable {
                             !is SubscriptionInlineProvider
                     )
                         return
-                    val budget = settings.completionProfile.config().maxPromptChars
-                    val doc = editor.document
-                    val pos = editor.caretModel.offset
-                    history(editor)
-                        .dismiss(
-                            doc.getText(TextRange(maxOf(0, pos - budget), pos)),
-                            doc.getText(TextRange(pos, minOf(doc.textLength, pos + budget / 3))),
-                            pos,
-                        )
+                    dismiss(editor)
                 }
             },
         )
@@ -96,6 +88,18 @@ internal class EditorCompletionService : Disposable {
 
     @Synchronized
     private fun history(editor: Editor) = histories.getOrPut(editor) { CompletionHistory() }
+
+    fun dismiss(editor: Editor) {
+        val budget = settings.completionProfile.config().maxPromptChars
+        val doc = editor.document
+        val pos = editor.caretModel.offset
+        history(editor)
+            .dismiss(
+                doc.getText(TextRange(maxOf(0, pos - budget), pos)),
+                doc.getText(TextRange(pos, minOf(doc.textLength, pos + budget / 3))),
+                pos,
+            )
+    }
 
     @Synchronized
     fun lookup(editor: Editor, context: FimContext, position: Int = context.prefix.length) =

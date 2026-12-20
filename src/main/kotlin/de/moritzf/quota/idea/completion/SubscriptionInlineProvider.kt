@@ -258,11 +258,20 @@ class RequestSubscriptionCompletion : DumbAwareAction() {
     }
 
     internal fun invoke(editor: Editor) {
-        val handler = InlineCompletion.getHandlerOrNull(editor) ?: return
         val project = editor.project ?: return
-        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
         val preferences = QuotaSettingsState.getInstance().inlinePreferences
         val rules = CompletionFiles.forPreferences(preferences) ?: return
+        if (editor.isCommitMessage()) {
+            if (!rules.commitMessages) {
+                HintManager.getInstance()
+                    .showInformationHint(editor, message("settings.completion.commits.blocked"))
+                return
+            }
+            project.service<CommitMessageCompletion>().request(editor, manual = true)
+            return
+        }
+        val handler = InlineCompletion.getHandlerOrNull(editor) ?: return
+        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
         val language =
             PsiDocumentManager.getInstance(project).getCachedPsiFile(editor.document)?.language?.id
         if (!rules.acceptsLanguage(file, language)) {

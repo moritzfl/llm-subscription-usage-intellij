@@ -13,7 +13,18 @@ data class FimContext(
     val repoName: String? = null,
     val languageHint: String? = null,
     val extraFiles: List<FimFileSlice> = emptyList(),
+    val isCommitMessage: Boolean = false,
 ) {
+    init {
+        require(
+            !isCommitMessage ||
+                (filePath == null &&
+                    repoName == null &&
+                    languageHint == null &&
+                    extraFiles.isEmpty()),
+        )
+    }
+
     fun fingerprint(): String {
         var hash = schema.hashCode()
         hash = 31 * hash + prefix.hashCode()

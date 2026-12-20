@@ -43,7 +43,7 @@ internal object FimPayload {
         put("temperature", temperature)
         put("max_tokens", maxTokens)
         if (!reasoningEffort.isNullOrBlank()) put("reasoning_effort", reasoningEffort)
-        put("prompt_cache_key", ChatFimPromptBuilder.PROMPT_CACHE_KEY)
+        if (!fim.isCommitMessage) put("prompt_cache_key", ChatFimPromptBuilder.PROMPT_CACHE_KEY)
         if (priorityTier) put("service_tier", CompletionsConfig.SERVICE_TIER_PRIORITY)
         put(
             "messages",
@@ -51,7 +51,7 @@ internal object FimPayload {
                 add(
                     buildJsonObject {
                         put("role", "system")
-                        put("content", ChatFimPromptBuilder.SYSTEM_PROMPT)
+                        put("content", ChatFimPromptBuilder.systemPrompt(fim))
                     },
                 )
                 add(

@@ -6,7 +6,7 @@
     <description><![CDATA[
         <p>Track and use your LLM subscriptions directly in the IDE.</p>
         <ul>
-            <li><b>Inline code completion</b> — choose a subscription or OpenAI-compatible model for native IntelliJ editor suggestions. Includes FIM prompt schemas, completion testing, language controls, file exclusions and optional related project context. Works independently of the local proxy and JetBrains AI.</li>
+            <li><b>Inline code completion</b> — choose a subscription or OpenAI-compatible model for native IntelliJ editor suggestions. Includes FIM prompt schemas, completion testing, language controls and file exclusions. Related project context and commit message suggestions are separate opt-ins. Works independently of the local proxy and JetBrains AI.</li>
             <li><b>Quota at a glance</b> — usage for OpenAI (ChatGPT/Codex), Claude, SuperGrok/xAI, GitHub Copilot, JetBrains AI, Cursor, OpenCode Go and Zen (Console browser login), Ollama Cloud, Z.ai, MiniMax, Mistral, Kimi, Azure OpenAI (Azure CLI), and Antigravity (AGY CLI) in the status bar or main toolbar, with a detailed popup showing usage windows and reset times. CLI-backed entries follow the current CLI login.</li>
             <li><b>MCP tools</b> — quota lookup, subscription-backed web search (OpenAI/Codex, SuperGrok/xAI, Mistral, Kimi, Z.ai, MiniMax, Ollama), web fetch (Ollama, Z.ai, Kimi), image generation (OpenAI/Codex, SuperGrok/xAI Imagine, Mistral, Z.ai GLM-Image, MiniMax) with optional file output, image edits (SuperGrok and OpenAI/Codex, no masks), video generation (SuperGrok/xAI Imagine, Z.ai CogVideoX), document-to-markdown (Azure Mistral OCR/Document AI, Cohere Parse, Document Intelligence, or a chosen native PDF deployment, Mistral OCR, Z.ai GLM-OCR, OpenAI/Codex, SuperGrok, GitHub Copilot, OpenCode, OpenAI-compatible endpoints, LiteLLM, or local PDFBox text extraction), image questions with a configured vision model, local SVG-to-PNG rasterization, speech-to-text (OpenAI/Codex, SuperGrok/xAI, Mistral, Z.ai, MiniMax), and text-to-speech (SuperGrok/xAI, Mistral, MiniMax). Served through IntelliJ's built-in MCP server to the IDE's AI chat and to any external MCP-capable agent. PDF files also offer a right-click conversion action.</li>
             <li><b>Local OpenAI-compatible proxy</b> — expose selected subscriptions (OpenAI/Codex, SuperGrok, GitHub Copilot, Kimi, MiniMax, Mistral, Ollama, OpenCode Go and Zen, Z.ai, Azure OpenAI) through standard OpenAI/LiteLLM endpoints for supported JetBrains Air agents, Junie CLI, and other OpenAI-compatible clients. The optional FIM endpoint at <code>/v1/completions</code> uses the stable model ID <code>qwen2.5-coder</code> for compatible editor clients, including legacy AI Assistant.</li>
@@ -24,6 +24,9 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <inline.completion.provider order="first" implementation="de.moritzf.quota.idea.completion.SubscriptionInlineProvider"/>
+        <typedHandler implementation="de.moritzf.quota.idea.completion.CommitMessageTyping"/>
+        <editorActionHandler action="CallInlineCompletionAction"
+                             implementationClass="de.moritzf.quota.idea.completion.CallCommitMessageCompletion"/>
         <inlineCompletionConfigurable instance="de.moritzf.quota.idea.settings.SubscriptionInlineConfigurable"/>
         <completion.contributor language="any" implementationClass="de.moritzf.quota.idea.completion.SubscriptionPopupContributor"/>
         <applicationConfigurable

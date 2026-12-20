@@ -20,6 +20,7 @@ import java.util.regex.PatternSyntaxException
 
 /** Match both the current file and every potential context source before reading its text. */
 internal class CompletionFiles(preferences: InlinePreferences) {
+    val commitMessages = preferences.commitMessages
     private val languages = CompletionLanguages(preferences)
     private val matchers =
         preferences.exclusions

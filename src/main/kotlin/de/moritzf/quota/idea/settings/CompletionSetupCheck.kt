@@ -7,10 +7,12 @@ import com.intellij.ide.plugins.cl.PluginAwareClassLoader
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.actionSystem.IdeActions
 import com.intellij.openapi.actionSystem.KeyboardShortcut
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.keymap.Keymap
 import com.intellij.openapi.keymap.KeymapManager
 import com.intellij.openapi.keymap.KeymapUtil
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.LocalFileSystem
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.completion.SubscriptionInlineProvider
@@ -29,11 +31,16 @@ internal data class CompletionSetupCheck(
     val paused: Boolean = false,
     val untrusted: Boolean = false,
     val noAi: Boolean = false,
+    val restrictedRoot: Boolean = false,
 ) {
     fun messages(preferences: InlinePreferences): List<String> = buildList {
         if (!registered) add(message("settings.completion.check.missing"))
         if (untrusted) add(message("settings.completion.check.untrusted"))
         if (noAi) add(message("settings.completion.check.noai"))
+        else if (restrictedRoot) {
+            add(message("settings.completion.check.root"))
+            if (preferences.commitMessages) add(message("settings.completion.check.root.commits"))
+        }
         if (paused) add(message("settings.completion.check.paused"))
         if (!preferences.automatic) add(message("settings.completion.check.manualOnly"))
         if (preferences.syncLookup) {
@@ -85,6 +92,17 @@ internal data class CompletionSetupCheck(
             val manual = keymap.getShortcuts(REQUEST).filterIsInstance<KeyboardShortcut>()
             val active = project?.takeUnless { it.isDisposed || it.isDefault }
             val root = active?.basePath?.let { LocalFileSystem.getInstance().findFileByPath(it) }
+            val noAi = root?.findChild(".noai") != null
+            val restrictedRoot =
+                active != null &&
+                    !noAi &&
+                    ReadAction.nonBlocking<Boolean> {
+                            ProjectRootManager.getInstance(active).contentRoots.any {
+                                it != root && it.findChild(".noai") != null
+                            }
+                        }
+                        .expireWhen { active.isDisposed }
+                        .executeSynchronously()
             return CompletionSetupCheck(
                 registered = ours >= 0,
                 earlier = earlier.toList(),
@@ -104,7 +122,8 @@ internal data class CompletionSetupCheck(
                 powerSave = PowerSaveMode.isEnabled(),
                 paused = active?.completionPaused() == true,
                 untrusted = active != null && !TrustedProjects.isProjectTrusted(active),
-                noAi = root?.findChild(".noai") != null,
+                noAi = noAi,
+                restrictedRoot = restrictedRoot,
             )
         }
     }

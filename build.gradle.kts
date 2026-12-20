@@ -104,6 +104,8 @@ dependencies {
         bundledModules(providers.gradleProperty("platformBundledModules").map { it.split(',') })
 
         testFramework(TestFrameworkType.Platform)
+        // Only fixtures construct the IDE's commit panel. Production uses its public data key.
+        testBundledModule("intellij.platform.vcs.impl")
         // Load Java PSI only in the isolated editor fixture. Production works in non-Java IDEs.
         if (providers.gradleProperty("editorFixture").isPresent) {
             testBundledPlugin("com.intellij.java")

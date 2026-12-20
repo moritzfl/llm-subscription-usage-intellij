@@ -78,8 +78,9 @@ class CompletionSettingsTest {
             )
         val original = InlinePreferences(disabledLanguages = "JAVA,NewPlugin")
         assertEquals(original, state.inlinePreferences)
+        assertFalse(state.inlinePreferences.commitMessages)
         for (enabled in listOf(true, false)) {
-            val preferences = original.copy(allOtherLanguages = enabled)
+            val preferences = original.copy(allOtherLanguages = enabled, commitMessages = !enabled)
             QuotaSettingsDraft.from(state).copy(inlinePreferences = preferences).applyTo(state)
             val xml = JDOMUtil.write(XmlSerializer.serialize(state.state))
             assertEquals(preferences, load(xml).inlinePreferences)

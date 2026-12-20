@@ -58,6 +58,7 @@ data class InlinePreferences(
     var disabledLanguages: String = "",
     var exclusions: String = "",
     var allOtherLanguages: Boolean = false,
+    var commitMessages: Boolean = false,
 )
 
 /** Pin discovery and inference to the exact selected login, including draft credentials. */

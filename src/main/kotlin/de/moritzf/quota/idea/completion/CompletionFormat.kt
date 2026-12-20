@@ -107,7 +107,7 @@ enum class CompletionFormat {
             val fit = CompletionsGuard.budget(context.copy(extraFiles = slices), allowance)
             val size =
                 if (this == CHAT) {
-                    ChatFimPromptBuilder.SYSTEM_PROMPT.length +
+                    ChatFimPromptBuilder.systemPrompt(fit).length +
                         ChatFimPromptBuilder.userPrompt(fit).length
                 } else encode(fit).let { it.prefix.length + it.suffix.length }
             if (size <= maxChars) return fit

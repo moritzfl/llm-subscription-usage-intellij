@@ -16,6 +16,7 @@ class SubscriptionInlineConfigurable : UnnamedConfigurable {
     private val automatic = JBCheckBox(message("settings.completion.automatic"))
     private val multiline = JBCheckBox(message("settings.completion.multiline"))
     private val comments = JBCheckBox(message("settings.completion.comments"))
+    private val commits = JBCheckBox(message("settings.completion.commits"))
     private val lookup = JBCheckBox(message("settings.completion.lookup"))
     private val related = JBCheckBox(message("settings.completion.related"))
     private val exclusions = JBTextField()
@@ -37,6 +38,8 @@ class SubscriptionInlineConfigurable : UnnamedConfigurable {
             row { comment(message("settings.completion.policy.help"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { cell(multiline) }
             row { cell(comments) }
+            row { cell(commits) }
+            row { comment(message("settings.completion.commits.help"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { cell(lookup) }
             row { comment(message("settings.completion.lookup.help"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { cell(related) }
@@ -59,6 +62,7 @@ class SubscriptionInlineConfigurable : UnnamedConfigurable {
         automatic.isSelected = settings.automatic
         multiline.isSelected = settings.multiline
         comments.isSelected = settings.comments
+        commits.isSelected = settings.commitMessages
         lookup.isSelected = settings.syncLookup
         related.isSelected = settings.relatedFiles
         languages.reset(settings)
@@ -71,6 +75,7 @@ class SubscriptionInlineConfigurable : UnnamedConfigurable {
             automatic = automatic.isSelected,
             multiline = multiline.isSelected,
             comments = comments.isSelected,
+            commitMessages = commits.isSelected,
             syncLookup = lookup.isSelected,
             relatedFiles = related.isSelected,
             allOtherLanguages = languages.allOtherLanguages,

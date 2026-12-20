@@ -31,6 +31,7 @@ class PauseSubscriptionCompletion : ToggleAction(), DumbAware {
         PropertiesComponent.getInstance(project).setValue(PAUSED, state)
         if (!state) return
         service<EditorCompletionService>().pause(project)
+        project.getServiceIfCreated(CommitMessageCompletion::class.java)?.cancel()
         for (fileEditor in FileEditorManager.getInstance(project).selectedEditors) {
             val editor = (fileEditor as? TextEditor)?.editor ?: continue
             if (InlineCompletionSession.getOrNull(editor)?.provider is SubscriptionInlineProvider)

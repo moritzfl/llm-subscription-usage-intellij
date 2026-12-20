@@ -3,8 +3,10 @@ package de.moritzf.quota.idea.completion
 import com.sun.net.httpserver.HttpServer
 import de.moritzf.proxy.fim.ChatFimPromptBuilder
 import de.moritzf.proxy.fim.CompletionsConfig
+import de.moritzf.proxy.fim.CompletionsRequest
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimFileSlice
+import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.fim.FimPromptParser
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
@@ -39,6 +41,33 @@ import kotlinx.serialization.json.jsonPrimitive
 class DirectFimTest {
     private val context =
         FimContext(FimSchema.UNKNOWN_CHAT, "val sum = ", "\n}", languageHint = "kt")
+
+    @Test
+    fun commitDraftUsesOnlyBoundedProseAndRejectsSourceMetadata() {
+        val draft =
+            FimContext(
+                FimSchema.UNKNOWN_CHAT,
+                "older text\n".repeat(200) + "Fix ",
+                " at checkout",
+                isCommitMessage = true,
+            )
+        val fit = CompletionFormat.CHAT.budget(draft, 768)
+        val request = CompletionsRequest("model", fit.prefix, fit.suffix)
+        val body = FimPayload.chatBody("model", request, fit, 128)
+        assertFalse("prompt_cache_key" in body)
+        val (system, user) =
+            body.getValue("messages").jsonArray.map {
+                it.jsonObject.getValue("content").jsonPrimitive.content
+            }
+        assertTrue("commit message" in system)
+        assertTrue(user.endsWith("Fix │ at checkout"))
+        assertFalse("File:" in user)
+        assertTrue(system.length + user.length <= 768)
+        assertFailsWith<IllegalArgumentException> { draft.copy(filePath = "private.txt") }
+        assertFailsWith<IllegalArgumentException> {
+            draft.copy(extraFiles = listOf(FimFileSlice("diff", "private")))
+        }
+    }
 
     @Test
     fun editorLimitsFitModelAndPolicyWithoutIncreasingSourceBudget() {
