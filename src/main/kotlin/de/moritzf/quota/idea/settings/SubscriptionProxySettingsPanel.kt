@@ -951,7 +951,7 @@ internal class SubscriptionProxySettingsPanel(
     }
 }
 
-private class FimTestDialog(
+internal class FimTestDialog(
     parent: JComponent,
     private val prepare: () -> ProxyTestSettings,
 ) : DialogWrapper(parent, true) {

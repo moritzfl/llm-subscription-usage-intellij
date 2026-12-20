@@ -5,6 +5,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.options.Configurable
 import com.intellij.openapi.options.ConfigurationException
+import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogPanel
@@ -53,7 +54,7 @@ import javax.swing.UIManager
  * [Configurable.NoScroll]: the tabs scroll individually. A dialog-wide scroll pane sizes every tab
  * to the tallest and widest one.
  */
-class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
+class QuotaSettingsConfigurable : SearchableConfigurable, Configurable.NoScroll {
     private var rootComponent: JComponent? = null
     private var panel: DialogPanel? = null
     private var connection: MessageBusConnection? = null
@@ -77,6 +78,15 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
     private var mcpServerStatusTimer: Timer? = null
     private var mcpSyncTargetsPanel: McpServerSyncTargetsPanel? = null
     private var proxySettingsPanel: SubscriptionProxySettingsPanel? = null
+    private var completionSettingsPanel: CompletionSettingsPanel? = null
+    private var selectCompletion: (() -> Unit)? = null
+
+    override fun getId() = "openai.usage.quota.settings"
+
+    override fun enableSearch(option: String?): Runnable? =
+        if (option == message("settings.completion.tab")) Runnable { selectCompletion?.invoke() }
+        else null
+
     private var boundDetailAccountId: String? = null
 
     override fun getDisplayName(): String = message("settings.displayName")
@@ -230,6 +240,9 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
         copyMcpUrl = null
         mcpSyncTargetsPanel = null
         proxySettingsPanel = null
+        completionSettingsPanel?.dispose()
+        completionSettingsPanel = null
+        selectCompletion = null
         boundDetailAccountId = null
     }
 
@@ -369,14 +382,20 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 modalityComponentProvider = { panel ?: rootComponent },
             )
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)
+        val completion = CompletionSettingsPanel(::captureProxyTestSettings, openAccounts)
+        completionSettingsPanel = completion
+        val completionTab = verticalScrollPane(completion.component)
+        selectCompletion = { tabs.selectedComponent = completionTab }
         val indicatorTab = verticalScrollPane(indicator!!.component)
         val mcpTab = verticalScrollPane(buildMcpSyncTab())
         tabs.apply {
             addTab(message("settings.accounts"), accountsTab)
             addTab(message("settings.indicator"), indicatorTab)
+            addTab(message("settings.completion.tab"), completionTab)
             addTab(message("settings.mcp.tab"), mcpTab)
             addTab(message("settings.proxy.tab"), proxyTab)
             addChangeListener {
+                if (selectedComponent === completionTab) completion.refreshAccounts()
                 if (selectedComponent === proxyTab) proxySettingsPanel?.refreshDraftConnections()
                 if (selectedComponent === indicatorTab)
                     indicator?.updateAccounts(accountListPanel?.accounts().orEmpty())
@@ -419,6 +438,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 draft.syncIntellijMcpServerUrl = mcpSyncCheckBox?.isSelected == true
                 draft.mcpServerSyncTargets = normalizedMcpTargets.toMutableList()
                 proxyPanel.applyTo(draft)
+                draft.completionProfile = completion.validated()
                 val settingsDraft = QuotaSettingsDraft.from(draft)
                 try {
                     // Check everything before the first Password Safe write.
@@ -452,6 +472,7 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 val type = accountListPanel?.selectedAccount()?.providerType()
                 providerPanelsByType[type]?.refreshApplyNote()
                 proxyPanel.refreshAfterApply()
+                completion.reset(state.completionProfile)
                 if (type == QuotaProviderType.GITHUB || type == QuotaProviderType.OLLAMA) {
                     providerPanelsByType[type]?.updateFields()
                 }
@@ -470,12 +491,14 @@ class QuotaSettingsConfigurable : Configurable, Configurable.NoScroll {
                 )
                 accountListPanel?.refreshStatuses()
                 proxySettingsPanel?.updateFields()
+                completion.reset(QuotaSettingsState.getInstance().completionProfile)
             }
 
             onIsModified {
                 val state = QuotaSettingsState.getInstance()
                 val keptIds = accountListPanel?.accounts().orEmpty().map { it.id }.toSet()
                 indicator?.isModified(state) == true ||
+                    completion.isModified(state) ||
                     providerPanelsByType.values.any { it.secretsModified(keptIds) } ||
                     selectedAccountExtrasModified(state) ||
                     accountListPanel?.isModifiedVs(state) == true ||

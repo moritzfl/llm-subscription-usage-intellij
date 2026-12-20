@@ -13,6 +13,23 @@ internal object JetBrainsAiSettingsNavigator {
     private const val AIR_ACCOUNTS_ID = "com.intellij.air.settings.ai.providers"
     private const val AI_ASSISTANT_PROVIDERS_ID = "ml.llm.LLMThirdPartyAiProvidersConfigurable"
 
+    fun openInline(invoker: JComponent) =
+        open(
+            invoker,
+            "editor.preferences.completion.inline",
+            message("settings.completion.inline"),
+            message("settings.completion.unavailable"),
+        )
+
+    fun openCompletion(invoker: JComponent) =
+        open(
+            invoker,
+            "openai.usage.quota.settings",
+            message("settings.completion.tab"),
+            message("settings.completion.unavailable"),
+            message("settings.completion.tab"),
+        )
+
     fun openAirAccounts(invoker: JComponent) =
         open(
             invoker,

@@ -14,7 +14,12 @@ import kotlinx.coroutines.runInterruptible
 internal class ProxyTestSettings(
     val settings: QuotaSettingsState,
     private val apiKeys: Map<String, String> = emptyMap(),
+    private val editor: CompletionProfile? = null,
 ) {
+    fun forEditor(profile: CompletionProfile) = ProxyTestSettings(settings, apiKeys, profile)
+
+    fun editorCatalog(accountId: String) = settings.completionCatalog(accountId, apiKeys)
+
     fun providers() =
         ProviderCatalog.createIdeProxyProviders(
             IdeProxyBuildContext(
@@ -27,11 +32,15 @@ internal class ProxyTestSettings(
         )
 
     fun testCompletion(): CompletionsFimTestResult {
-        val config = settings.completionsConfig()
+        val config = editor?.config() ?: settings.completionsConfig()
         require(config.modelLocalId.isNotBlank()) { message("modelTest.completion.selectModel") }
         return runBlocking {
-            val catalog = runInterruptible(Dispatchers.IO) { SubscriptionModelCatalog(providers()) }
-            CompletionsFimTester.test(catalog, config)
+            val catalog =
+                runInterruptible(Dispatchers.IO) {
+                    if (editor == null) SubscriptionModelCatalog(providers())
+                    else editorCatalog(editor.accountId)
+                }
+            CompletionsFimTester.test(catalog, config, editor?.format)
         }
     }
 }

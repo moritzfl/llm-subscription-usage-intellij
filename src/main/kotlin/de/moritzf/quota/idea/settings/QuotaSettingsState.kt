@@ -57,6 +57,8 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE
     var proxyCompletionsTimeoutSeconds: Int = CompletionsConfig.DEFAULT_TIMEOUT_SECONDS
     var proxyCompletionsPriorityTier: Boolean = false
+    @Volatile var completionProfile = CompletionProfile()
+    @Volatile var inlinePreferences = InlinePreferences()
     var subscriptionProxyEnabledProviders: MutableList<String> =
         DEFAULT_SUBSCRIPTION_PROXY_PROVIDERS.toMutableList()
     var subscriptionProxyModelCatalogJsons: MutableMap<String, String> = mutableMapOf()
@@ -71,6 +73,8 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     override fun getState(): QuotaSettingsState =
         QuotaSettingsState().also { snapshot ->
             XmlSerializerUtil.copyBean(this, snapshot)
+            snapshot.completionProfile = completionProfile.copy()
+            snapshot.inlinePreferences = inlinePreferences.copy()
             snapshot.compactIndicatorProviders = compactIndicatorProviders.toMutableList()
             snapshot.lastProviderUpdates = lastProviderUpdates.toMutableMap()
             snapshot.lastActiveWindows = lastActiveWindows.toMutableMap()
@@ -129,6 +133,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         proxyCompletionsTimeoutSeconds =
             CompletionsConfig.clampTimeoutSeconds(state.proxyCompletionsTimeoutSeconds)
         proxyCompletionsPriorityTier = state.proxyCompletionsPriorityTier
+        inlinePreferences = state.inlinePreferences.copy()
         subscriptionProxyEnabledProviders =
             sanitizeSubscriptionProxyProviders(state.subscriptionProxyEnabledProviders)
                 .toMutableList()
@@ -136,6 +141,7 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         githubEnterpriseHost = state.githubEnterpriseHost.trim()
         accounts = sanitizeAccounts(state.accounts).toMutableList()
         QuotaSettingsMigrations.run(this)
+        completionProfile = state.completionProfile.forAccounts(accounts)
         pruneOrphanAccountData()
     }
 

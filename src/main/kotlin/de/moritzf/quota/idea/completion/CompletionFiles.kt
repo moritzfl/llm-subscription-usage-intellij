@@ -1,0 +1,95 @@
+package de.moritzf.quota.idea.completion
+
+import com.intellij.openapi.fileTypes.FileTypeManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectFileIndex
+import com.intellij.openapi.vfs.VFileProperty
+import com.intellij.openapi.vfs.VirtualFile
+import de.moritzf.quota.idea.settings.InlinePreferences
+import java.io.File
+import java.nio.file.FileSystems
+import java.nio.file.Path
+import java.util.regex.PatternSyntaxException
+
+/** Match both the current file and every potential context source before reading its text. */
+internal class CompletionFiles(preferences: InlinePreferences) {
+    private val disabled =
+        preferences.disabledLanguages.split(',').filter(String::isNotBlank).toSet()
+    private val matchers =
+        preferences.exclusions.split(',').map(String::trim).filter(String::isNotEmpty).map { pattern
+            ->
+            val glob = if (File.separatorChar == '\\') pattern.replace("/", "\\\\") else pattern
+            FileSystems.getDefault().getPathMatcher("glob:$glob")
+        }
+
+    fun accepts(project: Project, file: VirtualFile, language: String): Boolean {
+        if (!file.isValid || file.isDirectory || file.fileType.isBinary || language in disabled)
+            return false
+        if (FileTypeManager.getInstance().isFileIgnored(file)) return false
+        val index = ProjectFileIndex.getInstance(project)
+        if (!index.isInContent(file) || index.isExcluded(file)) return false
+        val root = index.getContentRootForFile(file) ?: return false
+        // Check the VFS flags, including directory links, without resolving paths on the EDT.
+        var current: VirtualFile = file
+        while (true) {
+            if (current.`is`(VFileProperty.SYMLINK)) return false
+            if (current == root) break
+            current = current.parent ?: return false
+        }
+        return allowedPath(file.path.removePrefix(root.path).trimStart('/'))
+    }
+
+    internal fun allowedPath(relative: String): Boolean {
+        if (relative.isBlank()) return false
+        val path = Path.of(relative)
+        val name = path.fileName.toString().lowercase()
+        if (
+            path.any { it.toString().lowercase() in privateDirectories } ||
+                name == ".env" ||
+                name.startsWith(".env.") ||
+                name.endsWith(".env") ||
+                name in sensitive ||
+                name.substringAfterLast('.') in keyExtensions
+        )
+            return false
+        return matchers.none { it.matches(path.fileName) || it.matches(path) }
+    }
+
+    companion object {
+        private data class Cached(val preferences: InlinePreferences, val rules: CompletionFiles?)
+
+        @Volatile private var cached: Cached? = null
+
+        /**
+         * Applied settings replace the preferences instance. Keep glob compilation off the typing
+         * path.
+         */
+        fun forPreferences(preferences: InlinePreferences): CompletionFiles? {
+            cached?.let { if (it.preferences == preferences) return it.rules }
+            val rules =
+                try {
+                    CompletionFiles(preferences)
+                } catch (_: PatternSyntaxException) {
+                    // A malformed or platform-specific pattern in imported settings must fail
+                    // closed.
+                    null
+                }
+            cached = Cached(preferences.copy(), rules)
+            return rules
+        }
+
+        private val privateDirectories = setOf(".git", ".idea", ".ssh", ".aws", ".gnupg")
+        private val sensitive =
+            setOf(
+                "id_rsa",
+                "id_ed25519",
+                "id_ecdsa",
+                "id_dsa",
+                ".npmrc",
+                ".netrc",
+                "credentials",
+                "credentials.json",
+            )
+        private val keyExtensions = setOf("key", "pem", "pfx", "p12", "jks", "keystore")
+    }
+}

@@ -44,6 +44,8 @@ internal data class QuotaSettingsDraft(
     val completionsRpm: Int,
     val completionsTimeout: Int,
     val completionsPriority: Boolean,
+    val completionProfile: CompletionProfile,
+    val inlinePreferences: InlinePreferences,
 ) {
     fun validate() {
         var cliAccountSeen = false
@@ -110,6 +112,8 @@ internal data class QuotaSettingsDraft(
             state.proxyCompletionsMaxRequestsPerMinute = completionsRpm
             state.proxyCompletionsTimeoutSeconds = completionsTimeout
             state.proxyCompletionsPriorityTier = completionsPriority
+            state.completionProfile = completionProfile.forAccounts(state.accounts)
+            state.inlinePreferences = inlinePreferences.copy()
         }
 
     companion object {
@@ -136,6 +140,8 @@ internal data class QuotaSettingsDraft(
                     state.proxyCompletionsMaxRequestsPerMinute,
                     state.proxyCompletionsTimeoutSeconds,
                     state.proxyCompletionsPriorityTier,
+                    state.completionProfile.copy(),
+                    state.inlinePreferences.copy(),
                 )
             }
     }
