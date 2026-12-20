@@ -1,15 +1,23 @@
 package de.moritzf.quota.idea.completion
 
+import com.intellij.codeInsight.inline.completion.InlineCompletionEvent
+import com.intellij.codeInsight.inline.completion.InlineCompletionProvider
+import com.intellij.codeInsight.inline.completion.InlineCompletionProviderID
+import com.intellij.codeInsight.inline.completion.InlineCompletionRequest
 import com.intellij.codeInsight.inline.completion.options.InlineCompletionConfigurable
 import com.intellij.codeInsight.inline.completion.session.InlineCompletionContext
+import com.intellij.codeInsight.inline.completion.suggestion.InlineCompletionSuggestion
 import com.intellij.codeInsight.inline.completion.testInlineCompletion
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.actionSystem.KeyboardShortcut
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.openapi.keymap.KeymapManager
 import com.intellij.testFramework.EdtTestUtil
+import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.sun.net.httpserver.HttpServer
@@ -18,12 +26,14 @@ import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.compatible.CompatibleApiKeyStore
 import de.moritzf.quota.idea.settings.CompletionProfile
+import de.moritzf.quota.idea.settings.CompletionSetupCheck
 import de.moritzf.quota.idea.settings.InlinePreferences
 import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.settings.SubscriptionInlineConfigurable
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import javax.swing.KeyStroke
 import kotlinx.coroutines.runBlocking
 
 /** Run with ./gradlew test -PeditorFixture. The platform test DSL dispatches Tab on the EDT. */
@@ -31,6 +41,63 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
     override fun runInDispatchThread() = false
 
     fun testSettings() = verifySettings()
+
+    private class CompetingProvider : InlineCompletionProvider {
+        var calls = 0
+        override val id = InlineCompletionProviderID("fixture.competing")
+
+        override fun isEnabled(event: InlineCompletionEvent): Boolean {
+            calls++
+            return true
+        }
+
+        override suspend fun getSuggestion(request: InlineCompletionRequest) =
+            InlineCompletionSuggestion.Empty
+    }
+
+    fun testEditorSetupCheck() {
+        val competing = CompetingProvider()
+        val keymap = KeymapManager.getInstance().activeKeymap.deriveKeymap("Setup check fixture")
+        val request = "openai.usage.quota.requestCompletion"
+        val shortcut = KeyboardShortcut(KeyStroke.getKeyStroke("ctrl shift F11"), null)
+        keymap.addShortcut(request, shortcut)
+        keymap.addShortcut(IdeActions.ACTION_CALL_INLINE_COMPLETION, shortcut)
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            installCompetingProvider(competing)
+        }
+        val report = CompletionSetupCheck.inspect(project, keymap)
+        check(report.registered && report.earlier.size == 1 && report.later.isEmpty())
+        check(report.manual.isNotEmpty() && report.shared == report.manual)
+        check(report.accept != null)
+        check(competing.calls == 0)
+    }
+
+    private fun installCompetingProvider(competing: CompetingProvider, oursFirst: Boolean = false) {
+        val ours = InlineCompletionProvider.extensions().single { it is SubscriptionInlineProvider }
+        ExtensionTestUtil.maskExtensions(
+            InlineCompletionProvider.EP_NAME,
+            if (oursFirst) listOf(ours, competing) else listOf(competing, ours),
+            testRootDisposable,
+        )
+    }
+
+    fun testFocusedTypingYieldsToOtherProvidersInsideWords() {
+        val state = QuotaSettingsState.getInstance()
+        val saved = state.state
+        try {
+            state.completionProfile = CompletionProfile(true, "fixture", "fixture")
+            state.inlinePreferences = InlinePreferences()
+            EdtTestUtil.runInEdtAndWait<Throwable> {
+                myFixture.configureByText("Example.txt", "val x = get<caret>Name()")
+                val competing = CompetingProvider()
+                installCompetingProvider(competing, oursFirst = true)
+                myFixture.type('U')
+                check(competing.calls > 0)
+            }
+        } finally {
+            state.loadState(saved)
+        }
+    }
 
     fun testNewPrivacyMarkerBlocksAlreadyCapturedCode() {
         val rules = CompletionFiles(InlinePreferences())
@@ -196,13 +263,17 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                 if (mode == "language")
                     state.inlinePreferences.disabledLanguages = myFixture.file.language.id
                 when (mode) {
-                    "manual" ->
+                    "manual" -> {
+                        val competing = CompetingProvider()
+                        installCompetingProvider(competing)
                         myFixture.testAction(
                             checkNotNull(
                                 ActionManager.getInstance()
                                     .getAction("openai.usage.quota.requestCompletion"),
                             ),
                         )
+                        check(competing.calls == 0)
+                    }
                     "automatic" -> myFixture.type(' ')
                     else -> myFixture.performEditorAction(IdeActions.ACTION_CALL_INLINE_COMPLETION)
                 }

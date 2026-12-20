@@ -226,18 +226,27 @@ The plugin can show native IntelliJ inline suggestions on its own. This is off b
 
 1. In **Settings → Tools → LLM Subscription Usage → Accounts**, connect a provider. For a custom endpoint, enter its API root, key and, if discovery is unavailable, the model ID.
 2. Under **Code Completion**, choose the account and model. Prefer a native FIM model when available. The picker shows how the plugin will send requests and the effective limits.
-3. Use **Test AI Completion** to preview a sample Kotlin insertion and latency with the draft settings. The test uses no project files. Enable inline completion and click **Apply**.
-4. Open **Editor → General → Code Completion → Inline** to choose languages, automatic or manual invocation, Focused/Balanced/Creative filtering, comments, multiple lines, completion popup synchronization and exclusions.
+3. Use **Test AI Completion** to preview a sample Kotlin insertion and latency with the draft settings. The test uses no project files.
+4. Choose **Check editor setup** to review competing providers and shortcuts. This local check works before you enable suggestions. Enable inline completion and click **Apply**.
+5. Open **Editor → General → Code Completion → Inline** to choose languages, automatic or manual invocation, Focused/Balanced/Creative filtering, comments, multiple lines, completion popup synchronization and exclusions.
 
-Use **Call Inline Completion** or assign **Request Subscription Completion** in Keymap to target this plugin. **Tab** accepts a suggestion; **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. If another provider takes over automatic completion, disable its automatic suggestions or use the dedicated action. Next Edit Suggestions are separate from fill-in-the-middle.
+<img src="docs/code-completion-settings.png" alt="Code Completion setup with a Qwen Coder model, effective request limits, sample test and editor opt-in" width="520" />
+
+**Check editor setup** lists other providers registered with IntelliJ and identifies those registered ahead of this plugin. IntelliJ chooses the first eligible provider for each event. A listed provider may be disabled for your language or project. Plugins that draw their own suggestions outside IntelliJ’s inline completion API may be absent.
+
+The check also reports missing or shared manual shortcuts, the active keymap’s acceptance shortcut and IDE popup settings that affect synchronization. When the IDE supplies a project, it checks trust, pause state and the project’s `.noai` marker. It sends no code and changes no settings. Apply changes and rerun the check to see updated results.
+
+**Call Inline Completion** uses IntelliJ’s provider selection. To target this plugin directly, use **Request Subscription Completion** in Find Action or assign it a shortcut in Keymap. By default, **Tab** accepts a suggestion and **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. Next Edit Suggestions are separate from fill-in-the-middle.
 
 **Pause Subscription Completion in This Project** stops automatic and manual suggestions for the current workspace. Toggle it in **Find Action** to pause or resume. The suggestion tooltip also offers pause and model settings.
 
 - **Focused** suggests up to four lines at line endings and before closing punctuation. **Balanced** also fills gaps before existing code, up to twelve lines. **Creative** can complete inside words and uses the configured output limit. Manual invocation skips the automatic trigger checks.
-- **Synchronize with the completion popup** continues a selected lookup item inline. Matching suggestions already available when the popup opens can also appear in its list. Opening the list never waits for a new network request.
+- **Synchronize with the completion popup** includes the selected identifier in the prompt when it continues a word you typed. Matching suggestions already available when the popup opens can also appear in its list. Opening the list never waits for a new network request.
 - **Quota and errors:** Automatic requests pause on a recent exhausted quota reading for the selected model and route, or after a rate limit. A manual request can retry, subject to the requests-per-minute limit and a five-minute pause after three rate-limit responses. Manual failures show a short editor hint. Use **Test AI Completion** for diagnostics with sample code.
 
-**Privacy:** Suggestions can send nearby code and the file name to the selected account. Enable this only in trusted projects whose source you’re allowed to share. **Include related project files** is off by default. When enabled across trusted projects, it adds up to three excerpts from enclosing declarations, referenced definitions, recent edits or related open files, within one quarter of the input budget. The plugin skips excluded project roots, symbolic links within those roots, common private keys and environment files. Configure additional comma-separated globs (for example `*.secret, private/**`) under Inline. These filters cannot detect secrets embedded in other source files. The editor uses its own exclusions independently of AI Assistant’s `.aiignore`.
+**Privacy:** Suggestions can send nearby code and the file name to the selected account. Enable this only in trusted projects whose source you’re allowed to share. **Include related project files** is off by default. When enabled across trusted projects, it adds up to three excerpts within one quarter of the input budget. Enclosing declarations and resolved references take priority. Open files and recent edits qualify when their names or identifiers match nearby code.
+
+An empty `.noai` in the project root disables editor completion for that project. A `.noai` in a module content root excludes that root. The plugin also skips excluded roots, symbolic links within those roots, common private keys and environment files. Configure additional comma-separated globs (for example `*.secret, private/**`) under Inline. These filters cannot detect secrets embedded in other source files. The editor uses its own exclusions independently of AI Assistant’s `.aiignore`.
 
 All model, document, vision, and completion tests use the current unsaved settings and call the provider directly. Apply saves the configuration for regular use.
 
@@ -285,7 +294,7 @@ Use JDK 21 and the Gradle wrapper. Kotlin sources and Gradle Kotlin scripts use 
 ./gradlew verifyPlugin buildPlugin
 ```
 
-CI runs `ktfmtCheck` and the test suite.
+CI runs `ktfmtCheck`, the regular tests and the isolated IntelliJ editor fixture. See [Code completion architecture](docs/code-completion.md) for request ownership, privacy checks and test coverage.
 
 Standalone custom API: use `--provider=openai-compatible` with `COMPATIBLE_PROXY_BASE_URL`, `COMPATIBLE_PROXY_API_KEY`, and optional comma-separated `COMPATIBLE_PROXY_MODELS`. LiteLLM uses `--provider=litellm` and `LITELLM_PROXY_*`. Both accept optional `*_PROXY_VISION_MODEL` and `*_PROXY_DOCUMENT_MODEL` selections.
 

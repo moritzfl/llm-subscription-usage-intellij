@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Code Completion:** Get inline suggestions directly in the editor from a selected subscription or custom FIM endpoint, even with the proxy off. Test the model and prompt schema before applying. Configure automatic or manual suggestions, languages, comments, multiline behavior, filtering and file exclusions under **Editor → General → Code Completion → Inline**. Editor completion and additional project context are separate opt-ins. Pause suggestions per project from the tooltip or Find Action.
+- **Code Completion:** Get inline suggestions directly in the editor from a selected subscription or custom FIM endpoint, even with the proxy off. Preview the model and check for competing providers, popup settings and shortcut conflicts before enabling suggestions. Configure automatic or manual suggestions, languages, comments, multiline behavior, filtering and file exclusions under **Editor → General → Code Completion → Inline**. Related project context requires a separate opt-in. Pause suggestions per project from the tooltip or Find Action, or add a `.noai` file to the project root.
 
 ## [1.35.0] - 2026-12-20
 

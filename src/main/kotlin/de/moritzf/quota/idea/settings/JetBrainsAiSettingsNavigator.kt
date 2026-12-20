@@ -21,6 +21,22 @@ internal object JetBrainsAiSettingsNavigator {
             message("settings.completion.unavailable"),
         )
 
+    fun openKeymap(invoker: JComponent) =
+        open(
+            invoker,
+            "preferences.keymap",
+            message("settings.completion.keymap"),
+            message("settings.completion.unavailable"),
+        )
+
+    fun openPopup(invoker: JComponent) =
+        open(
+            invoker,
+            "editor.preferences.completion.popup",
+            message("settings.completion.popup"),
+            message("settings.completion.unavailable"),
+        )
+
     fun openCompletion(invoker: JComponent) =
         open(
             invoker,

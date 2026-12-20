@@ -88,6 +88,7 @@ class CompletionSettingsPanelTest {
                     it.text == message("modelTest.completion.title")
                 }
             assertFalse(test.isEnabled)
+            assertFalse(enable.isEnabled)
             assertFalse(panel.isModified(state))
             enable.isSelected = true
             assertFailsWith<ConfigurationException> { panel.validated() }
@@ -100,6 +101,7 @@ class CompletionSettingsPanelTest {
                 )
             panel.reset(saved)
             assertTrue(test.isEnabled)
+            assertTrue(enable.isEnabled)
             assertEquals(saved, panel.validated())
             val input =
                 fields.filterIsInstance<ProxyNumberField>().single {

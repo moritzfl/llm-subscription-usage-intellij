@@ -1,5 +1,8 @@
 package de.moritzf.quota.idea.settings
 
+import com.intellij.ide.DataManager
+import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.ListSeparator
 import com.intellij.ui.DocumentAdapter
@@ -18,6 +21,7 @@ import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.compatible.isCompatibleConnection
 import de.moritzf.quota.idea.completion.CompletionFormat
+import de.moritzf.quota.idea.ui.QuotaUiUtil
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.event.DocumentEvent
@@ -26,6 +30,8 @@ internal class CompletionSettingsPanel(
     private val capture: () -> ProxyTestSettings,
     openAccounts: (String) -> Unit,
     private val discovery: TestDialogTask = TestDialogTask(),
+    private val checks: TestDialogTask = TestDialogTask(),
+    private val inspect: (Project?) -> CompletionSetupCheck = { CompletionSetupCheck.inspect(it) },
 ) {
     private var updating = false
     private var accounts = emptyMap<String, String>()
@@ -75,6 +81,13 @@ internal class CompletionSettingsPanel(
             toolTipText = message("modelTest.completion.tooltip")
         }
     private val refresh = JButton(message("settings.compatible.refresh"))
+    private val check =
+        JButton(message("settings.completion.check")).apply {
+            toolTipText = message("settings.completion.check.help")
+        }
+    private val report = JBLabel()
+    private lateinit var reportRow: Row
+    private lateinit var popupLink: Row
     private lateinit var advanced: CollapsibleRow
     private lateinit var schemaRow: Row
     private lateinit var priorityRow: Row
@@ -110,6 +123,20 @@ internal class CompletionSettingsPanel(
                 }
             }
             row { comment(message("settings.completion.shortcuts"), MAX_LINE_LENGTH_WORD_WRAP) }
+            row {
+                cell(check).resizableColumn()
+                link(message("settings.completion.keymap")) {
+                    JetBrainsAiSettingsNavigator.openKeymap(check)
+                }
+            }
+            reportRow = row { statusCell(report) }.visible(false)
+            popupLink =
+                row {
+                        link(message("settings.completion.popup")) {
+                            JetBrainsAiSettingsNavigator.openPopup(check)
+                        }
+                    }
+                    .visible(false)
         }
         advanced =
             collapsibleGroup(message("settings.completion.limits")) {
@@ -173,8 +200,47 @@ internal class CompletionSettingsPanel(
             }
         fields.forEach { it.document.addDocumentListener(limitsChanged) }
         refresh.addActionListener { loadModels(modelId) }
+        check.addActionListener { checkSetup() }
         test.addActionListener {
             FimTestDialog(component) { capture().forEditor(validated()) }.show()
+        }
+    }
+
+    private fun checkSetup() {
+        val project =
+            if (check.isShowing)
+                CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(check))
+            else null
+        val prefs = preferences.copy()
+        check.isEnabled = false
+        popupLink.visible(false)
+        report.text = wrappingHtml(message("settings.completion.check.running"))
+        reportRow.visible(true)
+        checks.start { gen ->
+            val result =
+                try {
+                    inspect(project)
+                } catch (failure: Exception) {
+                    if (TestDialogTask.isCancellation(failure)) {
+                        checks.onEdt(gen) {
+                            check.isEnabled = true
+                            reportRow.visible(false)
+                        }
+                        throw failure
+                    }
+                    null
+                } catch (_: LinkageError) {
+                    // A broken third-party extension must not prevent setup.
+                    null
+                }
+            checks.onEdt(gen) {
+                check.isEnabled = true
+                val lines =
+                    result?.messages(prefs) ?: listOf(message("settings.completion.check.failed"))
+                report.text =
+                    lines.joinToString("<br>", "<html>", "</html>") { QuotaUiUtil.escapeHtml(it) }
+                popupLink.visible(prefs.syncLookup && result?.autoPopup == false)
+            }
         }
     }
 
@@ -192,6 +258,10 @@ internal class CompletionSettingsPanel(
 
     fun reset(profile: CompletionProfile) {
         discovery.cancel()
+        checks.cancel()
+        check.isEnabled = true
+        reportRow.visible(false)
+        popupLink.visible(false)
         loading = false
         discoveryFailed = false
         models = emptyMap()
@@ -304,6 +374,8 @@ internal class CompletionSettingsPanel(
         priorityRow.visible(selected?.let(FimModels::supportsPriorityTier) == true)
         test.isEnabled =
             modelId.isNotBlank() && refresh.isEnabled && fields.all { it.number != null }
+        // A saved choice must remain switchable off even if discovery or sign-in fails.
+        enabled.isEnabled = enabled.isSelected || test.isEnabled
         model.toolTipText = selected?.upstreamId ?: modelId.ifBlank { null }
         val detail =
             when {
@@ -374,5 +446,8 @@ internal class CompletionSettingsPanel(
         return profile
     }
 
-    fun dispose() = discovery.cancel()
+    fun dispose() {
+        discovery.cancel()
+        checks.cancel()
+    }
 }

@@ -1,0 +1,118 @@
+package de.moritzf.quota.idea.settings
+
+import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.ui.onFormEdt
+import de.moritzf.quota.idea.ui.writeUiSnapshot
+import java.util.concurrent.Executor
+import javax.swing.JButton
+import javax.swing.JLabel
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class CompletionSetupCheckTest {
+    private val setup =
+        CompletionSetupCheck(
+            registered = true,
+            earlier = listOf("Provider <A>"),
+            later = listOf("Provider B"),
+            accept = "Tab",
+            manual = listOf("Ctrl+Space", "Alt+F9"),
+            shared = listOf("Ctrl+Space"),
+            autoPopup = false,
+            powerSave = true,
+        )
+
+    @Test
+    fun distinguishesRegistrationFromConflictsAndIgnoresUnrelatedPopupSettings() {
+        val lines = setup.messages(InlinePreferences())
+        assertTrue(message("settings.completion.check.earlier", "Provider <A>") in lines)
+        assertTrue(message("settings.completion.check.others", "Provider B") in lines)
+        assertTrue(message("settings.completion.check.priority") in lines)
+        assertTrue(message("settings.completion.check.shared", "Ctrl+Space") in lines)
+        assertFalse(message("settings.completion.check.powerSave") in lines)
+        assertFalse(message("settings.completion.check.popupOff") in lines)
+        val sync = setup.messages(InlinePreferences(syncLookup = true))
+        assertTrue(message("settings.completion.check.powerSave") in sync)
+        assertTrue(message("settings.completion.check.popupOff") in sync)
+    }
+
+    @Test
+    fun projectBlocksAndMissingBindingsHaveSeparateGuidance() {
+        val plain =
+            setup.copy(
+                earlier = emptyList(),
+                later = emptyList(),
+                accept = null,
+                shared = emptyList(),
+                manual = emptyList(),
+                paused = true,
+                noAi = true,
+                untrusted = true,
+            )
+        val lines = plain.messages(InlinePreferences(automatic = false))
+        for (key in
+            listOf(
+                "alone",
+                "unbound",
+                "manualOnly",
+                "noAccept",
+                "paused",
+                "noai",
+                "untrusted",
+            )) assertTrue(message("settings.completion.check.$key") in lines)
+        val missing = plain.copy(registered = false).messages(InlinePreferences())
+        assertTrue(message("settings.completion.check.missing") in missing)
+        assertFalse(message("settings.completion.check.alone") in missing)
+    }
+
+    @Test
+    fun setupRunsOnDemandWithoutReadingCredentialsOrChangingDrafts() = onFormEdt {
+        val state = QuotaSettingsState()
+        val updates = mutableListOf<() -> Unit>()
+        var calls = 0
+        val panel =
+            CompletionSettingsPanel(
+                { error("Editor checks must not capture API keys") },
+                {},
+                checks = TestDialogTask(Executor { it.run() }, { updates += it }),
+                inspect = {
+                    if (++calls == 3) error("private diagnostic")
+                    setup
+                },
+            )
+        try {
+            panel.reset(state.completionProfile)
+            val components = panel.component.descendants()
+            val check =
+                components.filterIsInstance<JButton>().single {
+                    it.text == message("settings.completion.check")
+                }
+            val labels = components.filterIsInstance<JLabel>()
+            assertEquals(0, calls)
+            check.doClick(0)
+            assertFalse(check.isEnabled)
+            panel.reset(state.completionProfile)
+            updates.removeFirst()()
+            assertTrue(check.isEnabled)
+            assertFalse(labels.any { "Provider B" in it.text.orEmpty() })
+            check.doClick(0)
+            updates.removeFirst()()
+            val report = labels.single { "Provider B" in it.text.orEmpty() }
+            assertTrue("Provider &lt;A&gt;" in report.text)
+            val tab = verticalScrollPane(panel.component)
+            tab.setSize(520, 800)
+            layoutHeadless(tab)
+            tab.writeUiSnapshot("editor-completion-check")
+            assertFalse(tab.horizontalScrollBar.isVisible)
+            check.doClick(0)
+            updates.removeFirst()()
+            assertEquals(wrappingHtml(message("settings.completion.check.failed")), report.text)
+            assertTrue(check.isEnabled)
+            assertFalse(panel.isModified(state))
+        } finally {
+            panel.dispose()
+        }
+    }
+}
