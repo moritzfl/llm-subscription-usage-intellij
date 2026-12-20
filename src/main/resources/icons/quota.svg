@@ -1,19 +1,10 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?>
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
-<svg width="100%" height="100%" viewBox="0 0 40 40" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xml:space="preserve" xmlns:serif="http://www.serif.com/" style="fill-rule:evenodd;clip-rule:evenodd;">
-    <g transform="matrix(0.3125,0,0,0.3125,0,0)">
-        <rect x="12" y="12" width="104" height="104" style="fill:none;stroke:rgb(108,112,126);stroke-width:8px;"/>
-    </g>
-    <g transform="matrix(0.3125,0,0,0.3125,0,0)">
-        <path d="M46,29C38,29 38,37 38,41C38,45 34,47 30,49C34,51 38,53 38,57C38,61 38,69 46,69" style="fill:none;fill-rule:nonzero;stroke:rgb(108,112,126);stroke-width:8px;stroke-linecap:round;stroke-linejoin:round;"/>
-    </g>
-    <g transform="matrix(0.3125,0,0,0.3125,0,0)">
-        <path d="M81,29C89,29 89,37 89,41C89,45 93,47 97,49C93,51 89,53 89,57C89,61 89,69 81,69" style="fill:none;fill-rule:nonzero;stroke:rgb(108,112,126);stroke-width:8px;stroke-linecap:round;stroke-linejoin:round;"/>
-    </g>
-    <g transform="matrix(0.3125,0,0,0.3125,0,0)">
-        <rect x="30" y="85" width="68" height="18" style="fill:none;stroke:rgb(108,112,126);stroke-width:8px;"/>
-    </g>
-    <g transform="matrix(0.3125,0,0,0.3125,0,0)">
-        <rect x="34" y="89" width="36" height="10" style="fill:rgb(108,112,126);"/>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="#6C707E">
+  <path d="M6.5 2.45 A5.75 5.75 0 1 0 13.55 9.5"
+        fill="none" stroke="#6C707E" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M6.1 7.5 C6.72 6.88 8.53 6.22 9.56 5.86 C9.92 5.73 10.27 6.08 10.14 6.44
+           C9.78 7.47 9.12 9.28 8.5 9.9 A1.7 1.7 0 0 1 6.1 7.5Z"/>
+  <path d="M12 1 C12.12 .55 12.68 .55 12.8 1 C13.2 2.4 13.6 2.8 15 3.2
+           C15.45 3.32 15.45 3.88 15 4 C13.6 4.4 13.2 4.8 12.8 6.2
+           C12.68 6.65 12.12 6.65 12 6.2 C11.6 4.8 11.2 4.4 9.8 4
+           C9.35 3.88 9.35 3.32 9.8 3.2 C11.2 2.8 11.6 2.4 12 1Z"/>
 </svg>

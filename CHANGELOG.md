@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The new monochrome plugin logo pairs a usage gauge with a star and stays legible at 16 pixels in the status bar and main toolbar.
+
 ## [1.34.0] - 2026-12-18
 
 - Add **Indicator → Show remaining quota** to count down from 100% instead of up from 0%. Popup bars, the percentage bar, compact bars, and the cake diagram follow the setting. Empty quotas keep a neutral track, and missing or unreliable provider percentages stay unavailable instead of being treated as zero.

@@ -4,7 +4,10 @@
   <tr>
     <td align="center">
       <a href="https://plugins.jetbrains.com/plugin/30690-openai-usage-quota">
-        <img src="src/main/resources/META-INF/pluginIcon.svg" alt="LLM Subscription Usage on JetBrains Marketplace" width="96" />
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="src/main/resources/META-INF/pluginIcon_dark.svg" />
+          <img src="src/main/resources/META-INF/pluginIcon.svg" alt="LLM Subscription Usage on JetBrains Marketplace" width="96" />
+        </picture>
       </a>
       <br />
       <strong><a href="https://plugins.jetbrains.com/plugin/30690-openai-usage-quota">LLM Subscription Usage on JetBrains Marketplace</a></strong>
