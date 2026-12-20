@@ -7,6 +7,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
+import com.intellij.ui.dsl.builder.TopGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -15,9 +16,9 @@ import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.ComboTextRenderer
-import de.moritzf.quota.idea.ui.indicator.PopupQuotaBar
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
+import de.moritzf.quota.idea.ui.popup.QuotaPopupPreview
 import javax.swing.ButtonGroup
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
@@ -63,23 +64,12 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
 
     private val indicatorColors = colorSelector()
     private val popupColors = colorSelector()
-    private val popupBar = PopupQuotaBar().apply { preferredSize = JBUI.size(124, 4) }
-    private val popupText = JBLabel().apply { labelFor = popupBar }
+    private val popupPreview = QuotaPopupPreview()
     private val displayOptions =
         WrappingChoices().apply {
             add(labeled(message("settings.indicator.show"), quota))
             add(labeled(message("settings.indicator.color"), indicatorColors))
             add(labeled(message("settings.indicator.popupColor"), popupColors))
-            add(
-                labeled(
-                    message("settings.indicator.popupPreview"),
-                    BorderLayoutPanel(0, 0).apply {
-                        isOpaque = false
-                        addToCenter(popupText)
-                        addToBottom(popupBar)
-                    },
-                ),
-            )
         }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
@@ -112,6 +102,8 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
             row { cell(displayOptions).align(AlignX.FILL).resizableColumn() }
             row { comment(message("settings.indicator.colors.help"), MAX_LINE_LENGTH_WORD_WRAP) }
+            // Align the visible border with the style cards, keeping its padding inside the row.
+            row { cell(BorderLayoutPanel().addToCenter(popupPreview)) }.topGap(TopGap.SMALL)
         }
         group(message("settings.indicator.source"), indent = false) {
             row { cell(controls).align(AlignX.FILL).resizableColumn() }
@@ -151,12 +143,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
 
     private fun updatePreviews() {
         styles.showQuota(showRemaining, indicatorColors.item)
-        popupBar.updateUsage(75, showRemaining, popupColors.item)
-        popupText.text =
-            message(
-                if (showRemaining) "quota.percent.remaining" else "quota.percent.used",
-                popupBar.value,
-            )
+        popupPreview.showQuota(showRemaining, popupColors.item)
     }
 
     fun reset(state: QuotaSettingsState) {

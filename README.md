@@ -82,7 +82,7 @@ The **Refresh** row follows the account order in the popup. A yellow dot under a
 
 To see several providers at once, choose **Indicator → Status bar → Compact bars**. Under **Quota source**, select the providers to show. Each icon has a vertical bar that shows the provider’s default account quota. A dashed bar means no percentage is available. The bars follow the order in **Accounts**. Hover over a bar for a summary or click it to open the full popup.
 
-<img src="docs/indicator-settings.png" alt="Indicator settings with Compact bars selected for OpenAI, Claude and GitHub Copilot" width="760" />
+<img src="docs/indicator-settings.png" alt="Indicator settings with Compact bars selected and a popup preview showing sample 5-hour and weekly quotas" width="760" />
 
 For a single account, choose **Icon only**, **Percentage bar** (status bar only), **Compact bars** (one vertical bar on the main toolbar) or **Cake diagram**. The percentage bar and cake diagram previews cycle through 0–100% using sample data. Under **Quota source**, choose what to track:
 
@@ -93,7 +93,7 @@ For Mistral, **Last used** follows whichever of Vibe or included API recorded th
 
 Under **Indicator → Show**, choose **Used quota** to count up from 0% or **Remaining quota** to count down from 100%. The choice applies to the indicator and the popup.
 
-Set **Indicator color** and **Popup bar color** independently. Both previews update before you click **Apply**.
+Set **Indicator color** and **Popup bar color** independently. The popup preview below the menus shows 5-hour and weekly limits for a sample subscription. Both previews update before you click **Apply**.
 
 - **Usage colors** (default): green below 70% used, orange from 70%, red from 90%. The thresholds always follow consumption, even when showing remaining quota.
 - **Monochrome**: neutral gray for bars and the cake diagram.

@@ -16,6 +16,8 @@ import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.indicator.scaleIconDown
 import de.moritzf.quota.idea.ui.indicator.scaledCakeIcon
 import de.moritzf.quota.idea.ui.onFormEdt
+import de.moritzf.quota.idea.ui.popup.POPUP_WIDTH
+import de.moritzf.quota.idea.ui.popup.QuotaPopupPreview
 import de.moritzf.quota.idea.ui.writeUiSnapshot
 import java.awt.Component
 import java.awt.Container
@@ -23,6 +25,7 @@ import java.awt.GraphicsEnvironment
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import javax.swing.JComboBox
+import javax.swing.JEditorPane
 import javax.swing.JLabel
 import javax.swing.JPanel
 import javax.swing.JRadioButton
@@ -178,7 +181,13 @@ class IndicatorSettingsPanelTest {
         val quota = selector(message("settings.indicator.show"))
         val indicatorColor = selector(message("settings.indicator.color"))
         val popupColor = selector(message("settings.indicator.popupColor"))
-        val popup = panel.component.descendants().filterIsInstance<PopupQuotaBar>().single()
+        val preview = panel.component.descendants().filterIsInstance<QuotaPopupPreview>().single()
+        assertTrue(preview.border != null && preview.insets.left > 0)
+        val (popup, weekly) = preview.descendants().filterIsInstance<PopupQuotaBar>()
+        val provider = preview.descendants().filterIsInstance<JLabel>().single { it.icon != null }
+        assertEquals(message("settings.indicator.sampleProvider"), provider.text)
+        assertTrue(panel.shows("5h limit"))
+        assertTrue(panel.shows("Weekly limit"))
         val styles =
             panel.component.descendants().filterIsInstance<IndicatorStyleChoices>().single()
         val bar = styles.descendants().filterIsInstance<QuotaPercentageBar>().single()
@@ -202,18 +211,26 @@ class IndicatorSettingsPanelTest {
         assertEquals(QuotaColorMode.USAGE, indicatorColor.selectedItem)
         assertEquals(QuotaColorMode.USAGE, popupColor.selectedItem)
         assertEquals(75, popup.value)
+        assertEquals(32, weekly.value)
+        assertTrue(panel.shows("75% used - Resets in 2h 9m"))
+        assertTrue(panel.shows("32% used - Resets in 4d 2h"))
         assertEquals(QuotaUsageColors.ORANGE.rgb, popup.foreground.rgb)
+        assertEquals(QuotaUsageColors.GREEN.rgb, weekly.foreground.rgb)
         assertEquals(message("settings.indicator.bar.sample", 40), text.text)
         assertEquals(pixels(scaledCakeIcon(40, cake, usedPercent = 40)), pixels(cake.icon))
 
         popupColor.selectedItem = QuotaColorMode.MONOCHROME
         assertTrue(panel.isModified(state))
         assertEquals(QuotaUsageColors.MONOCHROME.rgb, popup.foreground.rgb)
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, weekly.foreground.rgb)
         assertEquals(pixels(scaledCakeIcon(40, cake, usedPercent = 40)), pixels(cake.icon))
         panel.reset(state)
         assertFalse(panel.isModified(state))
         quota.selectedItem = message("settings.indicator.remaining")
         assertEquals(25, popup.value)
+        assertEquals(68, weekly.value)
+        assertTrue(panel.shows("25% remaining - Resets in 2h 9m"))
+        assertTrue(panel.shows("68% remaining - Resets in 4d 2h"))
         assertEquals(QuotaUsageColors.ORANGE.rgb, popup.foreground.rgb)
         assertTrue(panel.isModified(state))
         assertEquals(message("settings.indicator.bar.sample", 60), text.text)
@@ -375,6 +392,14 @@ class IndicatorSettingsPanelTest {
             assertTrue(panel.option(QuotaDisplayMode.PERCENTAGE_BAR).isSelected)
 
             val manage = panel.component.descendants().filterIsInstance<ActionLink>().single()
+            val preview =
+                panel.component.descendants().filterIsInstance<QuotaPopupPreview>().single()
+            val displayControls =
+                panel.component.descendants().filter {
+                    it is JEditorPane || (it is JComboBox<*> && it !== source)
+                }
+            fun Component.formBounds() =
+                SwingUtilities.convertRectangle(parent, bounds, panel.component)
             for ((width, name) in
                 listOf(
                     846 to "indicator-settings",
@@ -385,6 +410,29 @@ class IndicatorSettingsPanelTest {
                 layoutHeadless(tab)
                 tab.writeUiSnapshot(name)
                 assertFalse(tab.horizontalScrollBar.isVisible)
+                val bounds = preview.formBounds()
+                assertEquals(cards.first().parent.formBounds().x, bounds.x)
+                assertTrue(bounds.width in 1..JBUI.scale(POPUP_WIDTH))
+                assertTrue(
+                    bounds.x >= 0 && bounds.maxX <= panel.component.width,
+                    "Popup $bounds must fit the ${panel.component.width} px form at $width px",
+                )
+                assertTrue(bounds.height >= preview.preferredSize.height)
+                val gap = JBUI.scale(6)
+                assertTrue(
+                    bounds.y >= displayControls.maxOf { it.formBounds().maxY } + gap,
+                    "Popup must leave space below the selectors and wrapped help at $width px",
+                )
+                assertTrue(bounds.maxY + gap <= source.formBounds().y)
+                for (track in preview.descendants().filterIsInstance<PopupQuotaBar>()) {
+                    val area = SwingUtilities.convertRectangle(track.parent, track.bounds, preview)
+                    assertTrue(area.width > 0 && area.height > 0)
+                    assertTrue(
+                        area.x >= preview.insets.left &&
+                            area.maxX <= preview.width - preview.insets.right,
+                    )
+                    assertTrue(area.maxY <= preview.height - preview.insets.bottom)
+                }
                 assertTrue(source.width >= source.preferredSize.width)
                 assertTrue(manage.x + manage.width <= manage.parent.width)
                 assertTrue(manage.y + manage.height <= manage.parent.height)

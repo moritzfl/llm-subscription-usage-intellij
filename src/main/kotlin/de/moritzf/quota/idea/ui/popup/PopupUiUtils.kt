@@ -15,6 +15,7 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.WrapLayout
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import de.moritzf.quota.idea.ui.indicator.PopupQuotaBar
@@ -191,8 +192,8 @@ internal fun String.toDisplayLabel(): String {
         }
 }
 
-internal fun createPopupTitleLabel(): JBLabel {
-    return TruncatingPopupLabel(message("quota.popup.usage")).apply {
+internal fun createPopupTitleLabel(text: String = message("quota.popup.usage")): JBLabel {
+    return TruncatingPopupLabel(text).apply {
         font = font.deriveFont(font.style or Font.BOLD, font.size + 2f)
     }
 }
@@ -223,8 +224,10 @@ internal fun createMutedLabel(text: String): TruncatingPopupLabel {
     return TruncatingPopupLabel(text).apply { foreground = JBColor.GRAY }
 }
 
-internal fun quotaPercentText(usedPercent: Int?): String {
-    val showRemaining = remainingQuotaEnabled()
+internal fun quotaPercentText(
+    usedPercent: Int?,
+    showRemaining: Boolean = remainingQuotaEnabled(),
+): String {
     val displayed =
         displayQuotaPercentOrNull(usedPercent, showRemaining)
             ?: return message("quota.percent.unavailable")
@@ -252,18 +255,26 @@ internal class WindowBlockPanel(topInset: Int = 3) :
     init {
         isOpaque = false
         border = JBUI.Borders.emptyTop(topInset)
+        infoLabel.labelFor = progressBar
         add(titleLabel)
         add(infoLabel)
         add(progressBar)
     }
 
-    fun update(title: String, info: String, percent: Int?, detailTooltip: String? = null) {
+    fun update(
+        title: String,
+        info: String,
+        percent: Int?,
+        detailTooltip: String? = null,
+        showRemaining: Boolean = remainingQuotaEnabled(),
+        colorMode: QuotaColorMode = popupColorMode(),
+    ) {
         titleLabel.text = title
         if (!titleLabel.font.isBold) titleLabel.font = titleLabel.font.deriveFont(Font.BOLD)
         infoLabel.text = info
         infoLabel.detailTooltip = detailTooltip
         infoLabel.isVisible = true
-        progressBar.updateUsage(percent, remainingQuotaEnabled(), popupColorMode())
+        progressBar.updateUsage(percent, showRemaining, colorMode)
         progressBar.toolTipText = detailTooltip
         isVisible = true
     }
