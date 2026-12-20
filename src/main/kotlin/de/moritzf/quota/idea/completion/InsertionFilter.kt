@@ -33,9 +33,12 @@ internal object InsertionFilter {
                 CompletionPolicy.FOCUSED ->
                     candidate.lineSequence().take(4).joinToString("\n").substringBefore("\n\n")
             }
-        val text = limited.trimEnd()
+        val text =
+            if (policy == CompletionPolicy.CREATIVE) limited.trimEnd()
+            else stopRepetition(limited.trimEnd())
         if (text.isEmpty()) return ""
-        if (rest.isEmpty()) return trimEchoedLines(text, suffix)
+        if (rest.isEmpty())
+            return trimEchoedLines(text, suffix, context.prefix.substringAfterLast('\n').isBlank())
         val unmatched = unmatchedClosers(text)
         for (size in minOf(128, text.length, rest.length) downTo 1) {
             val start = text.length - size
@@ -45,20 +48,38 @@ internal object InsertionFilter {
             if (
                 first in "\"'`" &&
                     context.prefix.substringAfterLast('\n').hasOpenQuote(first) &&
-                    !text.take(start).endsWith("\\")
+                    text.take(start).takeLastWhile { it == '\\' }.length % 2 == 0
             )
                 return text.take(start)
-            if (
-                first in ")]};," ||
-                    (size >= 3 &&
-                        rest.first().isJavaIdentifierPart() &&
-                        text.getOrNull(start - 1)?.isJavaIdentifierPart() != true)
-            ) {
-                return text.take(start)
-            }
+            if (first in ")]};,") return text.take(start)
+            if (size < 3 || !first.isJavaIdentifierPart()) continue
+            val wholeWord = text.getOrNull(start - 1)?.isJavaIdentifierPart() != true
+            val splitWord =
+                context.prefix.lastOrNull()?.isJavaIdentifierPart() == true &&
+                    rest.getOrNull(size)?.isJavaIdentifierPart() != true
+            if (wholeWord || splitWord) return text.take(start)
         }
         if (limited.endsWith(' ') && !rest.first().isWhitespace() && rest.first() !in ")]};,")
             return "$text "
+        return text
+    }
+
+    /** Stop a model looping on the same statement. Repeated closing delimiters are common. */
+    private fun stopRepetition(text: String): String {
+        var previous = ""
+        var start = 0
+        var count = 0
+        var offset = 0
+        for (line in text.lineSequence()) {
+            if (line != previous) {
+                previous = line
+                start = offset
+                count = 1
+            } else if (++count == 3 && line.any(Char::isLetterOrDigit)) {
+                return text.take(start + line.length).trimEnd()
+            }
+            offset += line.length + 1
+        }
         return text
     }
 
@@ -72,14 +93,14 @@ internal object InsertionFilter {
         return open
     }
 
-    private fun trimEchoedLines(text: String, suffix: String): String {
+    private fun trimEchoedLines(text: String, suffix: String, startsLine: Boolean): String {
         val nextLine = suffix.lineSequence().firstOrNull { it.isNotBlank() } ?: return text
         val next = nextLine.trim()
         val unmatched = unmatchedClosers(text)
         var offset = 0
         for (line in text.lineSequence()) {
             if (
-                offset > 0 &&
+                (offset > 0 || startsLine) &&
                     line.trim() == next &&
                     (next.length >= 3 ||
                         (next.length == 1 &&

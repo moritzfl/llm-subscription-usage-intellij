@@ -18,6 +18,23 @@ class InsertionFilterTest {
     }
 
     @Test
+    fun dropsEchoedIdentifierTailWithoutMatchingPartialWords() {
+        assertEquals("getUserName()", fill("getUs", "erName", "Name()"))
+        assertEquals("getUserName()", fill("getUs", "er", "Name()"))
+        assertEquals("someUserNameNamespace", fill("some", "UserName", "Namespace"))
+    }
+
+    @Test
+    fun avoidsDuplicateFollowingStatementAndRepetitionLoops() {
+        assertEquals("    \n    return value", fill("    ", "return value", "\n    return value"))
+        assertEquals("work()", fill("", "work()\nwork()\nwork()\nwork()", ""))
+        assertEquals("}\n}\n}", fill("", "}\n}\n}", ""))
+        val context = FimContext(FimSchema.UNKNOWN_CHAT, "fun foo() {\n", "")
+        val loop = "work()\nwork()\nwork()"
+        assertEquals(loop, InsertionFilter.apply(context, loop, true, CompletionPolicy.CREATIVE))
+    }
+
+    @Test
     fun policyControlsWhereAutomaticRequestsAreSent() {
         assertEquals(false, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.FOCUSED))
         assertEquals(true, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.BALANCED))
