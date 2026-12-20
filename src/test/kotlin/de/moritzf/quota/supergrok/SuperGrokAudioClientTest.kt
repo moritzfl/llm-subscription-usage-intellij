@@ -58,6 +58,15 @@ class SuperGrokAudioClientTest {
             val request = assertNotNull(server.requests.poll(2, TimeUnit.SECONDS))
             assertEquals("/tts", request.path)
             assertTrue(request.body.contains("eve"))
+            assertEquals(
+                "auto",
+                JsonSupport.json
+                    .parseToJsonElement(request.body)
+                    .jsonObject
+                    .getValue("language")
+                    .jsonPrimitive
+                    .content,
+            )
             assertTrue(request.body.contains("Hi"))
         }
     }

@@ -247,7 +247,7 @@ open class SuperGrokAudioClient(
 
     companion object {
         const val DEFAULT_VOICE = "eve"
-        const val DEFAULT_LANGUAGE = "en"
+        const val DEFAULT_LANGUAGE = "auto"
         const val DEFAULT_SPEECH_FORMAT = "mp3"
         private const val STT_PATH = "stt"
         private const val TTS_PATH = "tts"
