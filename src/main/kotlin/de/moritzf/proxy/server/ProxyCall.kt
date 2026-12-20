@@ -103,7 +103,10 @@ private class HttpProxyCall(override val call: ApplicationCall) : ProxyCall() {
 }
 
 /** Captures a direct provider response without a server, socket, or local API key. */
-internal class BufferedProxyCall(private val requestPath: String) : ProxyCall() {
+internal class BufferedProxyCall(
+    private val requestPath: String,
+    private val onEvent: ((String) -> Unit)? = null,
+) : ProxyCall() {
     override val attributes = Attributes()
     private val responseHeaders = java.util.TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
     private val output = ByteArrayOutputStream()
@@ -121,7 +124,7 @@ internal class BufferedProxyCall(private val requestPath: String) : ProxyCall() 
     override fun headers() =
         mapOf(
             HttpHeaders.ContentType to "application/json",
-            HttpHeaders.Accept to "application/json",
+            HttpHeaders.Accept to if (onEvent == null) "application/json" else "text/event-stream",
         )
 
     override fun header(name: String) =
@@ -154,6 +157,29 @@ internal class BufferedProxyCall(private val requestPath: String) : ProxyCall() 
     ) {
         statusCode = status.value
         responseHeader(HttpHeaders.ContentType, contentType.toString())
-        producer(output)
+        if (
+            onEvent == null ||
+                !contentType.match(ContentType.Text.EventStream) ||
+                status.value !in 200..299
+        ) {
+            producer(output)
+            return
+        }
+        // Providers may split even a single UTF-8 character across writes. Decode complete SSE
+        // lines only. Keep the buffered path for JSON, errors and non-streaming callers.
+        val line = ByteArrayOutputStream()
+        fun dispatch() {
+            val text = line.toString(Charsets.UTF_8)
+            line.reset()
+            if (text.startsWith("data:")) onEvent(text.substringAfter(':').trim())
+        }
+        producer(
+            object : OutputStream() {
+                override fun write(b: Int) {
+                    if (b == 10) dispatch() else line.write(b)
+                }
+            },
+        )
+        if (line.size() > 0) dispatch()
     }
 }

@@ -219,7 +219,7 @@ class PassThroughSubscriptionProxyProvider(
             upstream.body().use { stream ->
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
-                    val read = stream.read(buffer)
+                    val read = runInterruptible(Dispatchers.IO) { stream.read(buffer) }
                     if (read == -1) break
                     write(buffer, 0, read)
                     AccessLogFields.addResponseBytes(ctx, read.toLong())
@@ -293,7 +293,7 @@ class PassThroughSubscriptionProxyProvider(
             ) {
                 upstream.body().bufferedReader(StandardCharsets.UTF_8).use { reader ->
                     while (true) {
-                        val line = reader.readLine() ?: break
+                        val line = runInterruptible(Dispatchers.IO) { reader.readLine() } ?: break
                         val transformedLine =
                             sseLineTransformer?.invoke(request, line)
                                 ?: transformer?.let { transformSseLine(request, line, it) }
