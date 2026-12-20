@@ -5,4 +5,10 @@ class MiniMaxQuotaException(
     val statusCode: Int = 0,
     val rawBody: String? = null,
     cause: Throwable? = null,
-) : RuntimeException(message, cause)
+) : RuntimeException(message, cause) {
+    fun isRejectedKey(): Boolean = statusCode in KEY_REJECTIONS
+
+    internal companion object {
+        val KEY_REJECTIONS = setOf(401, 403, 1004, 2049)
+    }
+}

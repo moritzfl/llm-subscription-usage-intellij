@@ -49,6 +49,8 @@ class MiniMaxSubscriptionProxyProviderTest {
                     ids.filter { it !in OpenAiMedia.advertisedMediaIds(setOf("minimax")) },
                 )
                 assertTrue("mm-image-01" in ids)
+                assertTrue("mm-MiniMax-H3-Image" in ids)
+                assertTrue("mm-MiniMax-H3-Image-Highspeed" in ids)
                 assertEquals(
                     "/v1/models",
                     assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS)).path,

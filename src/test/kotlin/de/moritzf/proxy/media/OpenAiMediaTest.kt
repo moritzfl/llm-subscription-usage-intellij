@@ -53,5 +53,11 @@ class OpenAiMediaTest {
     fun readsUrlFromProviderJson() {
         val body = """{"data":[{"url":"https://imgen.x.ai/out.png"}]}"""
         assertEquals("https://imgen.x.ai/out.png", OpenAiMedia.imageUrlFromProviderJson(body))
+        assertEquals(
+            "https://cdn.example/a.png",
+            OpenAiMedia.imageUrlFromProviderJson(
+                """{"data":{"image_urls":["https://cdn.example/a.png"]}}""",
+            ),
+        )
     }
 }

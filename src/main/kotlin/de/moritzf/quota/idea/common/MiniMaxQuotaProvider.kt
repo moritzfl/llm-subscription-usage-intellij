@@ -199,8 +199,4 @@ class MiniMaxQuotaProvider(
         val userId = codeLogin.userId() ?: codeClient.fetchUserId(token, region)
         return codeClient.fetchAccount(token, region, userId, includeTokenPlan)
     }
-
-    private fun MiniMaxQuotaException.isRejectedKey(): Boolean {
-        return statusCode == 401 || statusCode == 403
-    }
 }

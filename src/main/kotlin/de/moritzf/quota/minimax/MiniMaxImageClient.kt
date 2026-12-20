@@ -42,14 +42,26 @@ open class MiniMaxImageClient(
                     "MiniMax API key missing. Add a MiniMax API key in settings.",
                 )
             }
+        val output = resolveOutput(targetFile, baseDirectory)
+        if (!targetFile.isNullOrBlank() && output == null) {
+            throw MiniMaxQuotaException("Use a relative targetFile inside the project.")
+        }
+        val selected = model.trim().ifBlank { DEFAULT_MODEL }
+        val h3 = selected == DEFAULT_MODEL || selected == HIGHSPEED_MODEL
         val body =
             JsonSupport.json.encodeToString(
                 MiniMaxImageRequestDto(
-                    model = model.trim().ifBlank { DEFAULT_MODEL },
+                    model = selected,
                     prompt = trimmedPrompt,
+                    outputFormat =
+                        if (h3 && output?.toString()?.endsWith(".png", ignoreCase = true) == true)
+                            "png"
+                        else null,
+                    responseFormat = if (h3) null else "url",
                 ),
             )
-        val response = send(postJson(token, apiHost(region).resolve(IMAGE_PATH), body))
+        val path = if (h3) H3_IMAGE_PATH else IMAGE_PATH
+        val response = send(postJson(token, apiHost(region).resolve(path), body, h3))
         val status = response.statusCode()
         val responseBody = response.body()
         if (status == 401 || status == 403) {
@@ -67,7 +79,6 @@ open class MiniMaxImageClient(
             )
         }
         checkBaseResp(responseBody)
-        val output = resolveOutput(targetFile, baseDirectory)
         if (output == null) {
             return McpJson.providerJson(responseBody)
         }
@@ -117,18 +128,18 @@ open class MiniMaxImageClient(
                 )
             }
         if (response.statusCode() !in 200..299) {
+            // A CDN rejection must never trigger a second generation in another region.
             throw MiniMaxQuotaException(
                 "MiniMax image download failed (HTTP ${response.statusCode()}).",
-                response.statusCode(),
             )
         }
         return response.body()
     }
 
-    private fun postJson(apiKey: String, uri: URI, body: String): HttpRequest {
+    private fun postJson(apiKey: String, uri: URI, body: String, h3: Boolean): HttpRequest {
         return HttpRequest.newBuilder()
             .uri(uri)
-            .timeout(Duration.ofSeconds(120))
+            .timeout(Duration.ofSeconds(if (h3) 630 else 120))
             .header("Authorization", "Bearer $apiKey")
             .header("Content-Type", "application/json")
             .header("Accept", "application/json")
@@ -165,7 +176,9 @@ open class MiniMaxImageClient(
     }
 
     companion object {
-        const val DEFAULT_MODEL = "image-01"
+        const val DEFAULT_MODEL = "MiniMax-H3-Image"
+        const val HIGHSPEED_MODEL = "MiniMax-H3-Image-Highspeed"
+        private const val H3_IMAGE_PATH = "/v1/images/generations"
         private const val IMAGE_PATH = "/v1/image_generation"
         private val GLOBAL_API_HOST = URI.create("https://api.minimax.io")
         private val CN_API_HOST = URI.create("https://api.minimaxi.com")
@@ -176,9 +189,15 @@ open class MiniMaxImageClient(
             val root =
                 runCatching { JsonSupport.json.parseToJsonElement(body) as? JsonObject }.getOrNull()
                     ?: return null
-            val data = root["data"] as? JsonObject ?: return null
-            val urls = data["image_urls"] as? JsonArray ?: return null
-            return (urls.firstOrNull() as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+            val url =
+                when (val data = root["data"]) {
+                    is JsonArray -> (data.firstOrNull() as? JsonObject)?.get("url")
+                    is JsonObject -> (data["image_urls"] as? JsonArray)?.firstOrNull()
+                    else -> null
+                }
+            return (url as? JsonPrimitive)?.contentOrNull?.takeIf {
+                it.startsWith("https://") || it.startsWith("http://")
+            }
         }
 
         internal fun checkBaseResp(body: String) {
@@ -209,8 +228,8 @@ open class MiniMaxImageClient(
 internal data class MiniMaxImageRequestDto(
     val model: String,
     val prompt: String,
-    @SerialName("response_format") val responseFormat: String = "url",
-    val n: Int = 1,
+    @SerialName("response_format") val responseFormat: String? = null,
+    @SerialName("output_format") val outputFormat: String? = null,
 )
 
 @Serializable

@@ -16,6 +16,10 @@ internal object HttpJsonUrls {
     private fun first(element: JsonElement): String? {
         return when (element) {
             is JsonObject -> {
+                val urls = element["image_urls"] as? JsonArray
+                (urls?.firstOrNull() as? JsonPrimitive)?.contentOrNull?.takeIf(::isHttp)?.let {
+                    return it
+                }
                 listOf("url", "video_url", "file_url").firstNotNullOfOrNull { key ->
                     (element[key] as? JsonPrimitive)?.contentOrNull?.takeIf(::isHttp)
                 } ?: element.values.firstNotNullOfOrNull(::first)

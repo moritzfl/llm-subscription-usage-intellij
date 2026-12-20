@@ -110,7 +110,6 @@ open class MiniMaxVisionClient(
         private const val VLM_PATH = "v1/coding_plan/vlm"
         private val GLOBAL_API_HOST = URI.create("https://api.minimax.io/")
         private val CN_API_HOST = URI.create("https://api.minimaxi.com/")
-        private val AUTH_STATUS_CODES = setOf(1004, 2049)
 
         fun createDefault(): MiniMaxVisionClient = MiniMaxVisionClient()
 
@@ -127,7 +126,7 @@ open class MiniMaxVisionClient(
             if (statusCode != 0) {
                 val message =
                     (baseResp?.get("status_msg") as? JsonPrimitive)?.contentOrNull.orEmpty()
-                if (statusCode in AUTH_STATUS_CODES) {
+                if (statusCode in MiniMaxQuotaException.KEY_REJECTIONS) {
                     throw MiniMaxQuotaException(
                         "Session expired. Check your MiniMax subscription key.",
                         401,

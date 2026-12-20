@@ -34,7 +34,7 @@ open class MiniMaxQuotaClient(
             } catch (exception: MiniMaxQuotaException) {
                 lastException = exception
                 // A rejected key is rejected on every endpoint.
-                if (exception.statusCode == 401 || exception.statusCode == 403) throw exception
+                if (exception.isRejectedKey()) throw exception
             }
         }
         throw lastException ?: MiniMaxQuotaException("Request failed. Check your connection.")
@@ -94,7 +94,6 @@ open class MiniMaxQuotaClient(
         private const val STATUS_EXHAUSTED = 2
         private const val STATUS_UNLIMITED = 3
         private const val STATUS_NO_ACTIVE_PLAN = 2062
-        private val AUTH_STATUS_CODES = setOf(401, 403, 1004, 2049)
         private const val MILLIS_EPOCH_THRESHOLD = 10_000_000_000L
 
         private val GLOBAL_ENDPOINTS =
@@ -142,7 +141,7 @@ open class MiniMaxQuotaClient(
             if (statusCode != 0) {
                 // 1004 is a missing or rejected key and 2049 an invalid one, both with HTTP 200.
                 if (
-                    statusCode in AUTH_STATUS_CODES ||
+                    statusCode in MiniMaxQuotaException.KEY_REJECTIONS ||
                         statusMessage.contains("auth", ignoreCase = true)
                 ) {
                     throw MiniMaxQuotaException(

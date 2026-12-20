@@ -24,6 +24,8 @@ internal object OpenAiMedia {
                 add(AdvertisedMediaModel("sg-grok-voice-transcribe-2.0", "supergrok", "audio"))
             }
             if ("minimax" in providerIds) {
+                add(AdvertisedMediaModel("mm-MiniMax-H3-Image", "minimax", "image"))
+                add(AdvertisedMediaModel("mm-MiniMax-H3-Image-Highspeed", "minimax", "image"))
                 add(AdvertisedMediaModel("mm-image-01", "minimax", "image"))
                 add(AdvertisedMediaModel("mm-speech-2.6-turbo", "minimax", "audio"))
                 add(AdvertisedMediaModel("mm-asr-1.0", "minimax", "audio"))
@@ -89,17 +91,7 @@ internal object OpenAiMedia {
         }
     }
 
-    fun imageUrlFromProviderJson(body: String): String? {
-        HttpJsonUrls.first(body)?.let {
-            return it
-        }
-        val root =
-            runCatching {
-                de.moritzf.quota.shared.JsonSupport.json.parseToJsonElement(body)
-            }
-                .getOrNull() as? JsonObject ?: return null
-        return (root["url"] as? JsonPrimitive)?.contentOrNull
-    }
+    fun imageUrlFromProviderJson(body: String): String? = HttpJsonUrls.first(body)
 
     fun speechContentType(format: String): String {
         return when (format.trim().lowercase()) {

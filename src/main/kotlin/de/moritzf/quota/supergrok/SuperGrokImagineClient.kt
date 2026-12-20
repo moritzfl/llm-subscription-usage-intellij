@@ -259,9 +259,9 @@ open class SuperGrokImagineClient(
                 )
             }
         if (response.statusCode() !in 200..299) {
+            // This unauthenticated download must never trigger a new generation on token refresh.
             throw SuperGrokQuotaException(
                 "Grok download failed (HTTP ${response.statusCode()}).",
-                response.statusCode(),
             )
         }
         return response.body()
@@ -322,6 +322,12 @@ open class SuperGrokImagineClient(
         val status = response.statusCode()
         val body = response.body()
         if (status == 401 || status == 403) {
+            if (request.method() == "GET") {
+                // The paid job already exists. An auth retry would submit the prompt again.
+                throw SuperGrokQuotaException(
+                    "Grok video ${request.uri().path.substringAfterLast('/')} was submitted, but status polling failed (HTTP $status). Check your login before checking the job again.",
+                )
+            }
             throw SuperGrokQuotaException(
                 "Grok auth expired. Log in to SuperGrok again from settings.",
                 status,
