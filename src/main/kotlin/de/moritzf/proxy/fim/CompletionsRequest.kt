@@ -1,14 +1,11 @@
 package de.moritzf.proxy.fim
 
-import de.moritzf.proxy.server.booleanPath
-import de.moritzf.proxy.server.intPath
-import de.moritzf.proxy.server.stringPath
-import de.moritzf.proxy.server.stringPathOrNull
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 
 data class CompletionsRequest(
     val model: String,
@@ -22,18 +19,19 @@ data class CompletionsRequest(
 ) {
     companion object {
         fun parse(body: JsonObject): CompletionsRequest {
-            val maxTokens =
-                body.intPath("max_tokens").takeIf { it > 0 }
-                    ?: body.intPath("max_completion_tokens").takeIf { it > 0 }
+            fun value(key: String) = body[key] as? JsonPrimitive
+            fun text(key: String) = value(key)?.takeIf { it.isString }?.content
+            fun positive(key: String) = value(key)?.intOrNull?.takeIf { it > 0 }
+            val maxTokens = positive("max_tokens") ?: positive("max_completion_tokens")
             return CompletionsRequest(
-                model = body.stringPath("model").trim(),
+                model = text("model").orEmpty().trim(),
                 prompt = promptText(body),
-                suffix = body.stringPathOrNull("suffix"),
-                stream = body.booleanPath("stream"),
+                suffix = text("suffix"),
+                stream = value("stream")?.content == "true",
                 maxTokens = maxTokens,
-                temperature = (body["temperature"] as? JsonPrimitive)?.doubleOrNull,
+                temperature = value("temperature")?.doubleOrNull,
                 stop = stopSequences(body),
-                echo = body.booleanPath("echo"),
+                echo = value("echo")?.content == "true",
             )
         }
 

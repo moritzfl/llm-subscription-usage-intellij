@@ -1,8 +1,8 @@
-package de.moritzf.quota.idea.openai
+package de.moritzf.quota.idea.completion
 
 import com.sun.net.httpserver.HttpServer
 import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.server.CompletionsHandler
+import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.server.ProxyCall
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.proxy.subscription.SubscriptionProxyModel
@@ -135,12 +135,12 @@ class CompletionsFimTesterTest {
     fun readsChoicesText() {
         val raw =
             """{"id":"cmpl-1","object":"text_completion","choices":[{"text":"a + b","index":0}]}"""
-        assertEquals("a + b", CompletionsHandler.chatMessageContent(raw))
+        assertEquals("a + b", FimPayload.chatMessageContent(raw))
     }
 
     @Test
     fun returnsEmptyWhenChoicesMissing() {
-        assertEquals("", CompletionsHandler.chatMessageContent("{\"error\":true}"))
+        assertEquals("", FimPayload.chatMessageContent("{\"error\":true}"))
     }
 
     @Test

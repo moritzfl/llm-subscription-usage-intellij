@@ -45,6 +45,7 @@ For provider/model freshness reviews, load the project-local `provider-drift-aud
 - Use map/list-based `QuotaSettingsState`, synchronized quota snapshot writes, and `QuotaSettingsDraft`. `SettingsApplyCoordinator` owns commit/follow-up actions and one settings event. URL/model/key edits remain drafts until Apply.
 - Document/vision/FIM dialogs share `TestDialogTask`/`TestDialogUi` and generation-check queued results. Tests capture draft account/model/target/keys on the EDT without Apply or temporary global settings. Completion tests call shared provider/FIM logic without a proxy server.
 - Native editor completion and related-file context require separate opt-ins. Bind requests to the selected account even with the proxy off. Apply trust, language, file and project exclusions to every source before collecting excerpts. Never log editor prompts.
+- Keep shared FIM payloads and model resolution in `proxy.fim`. Editor and preview use `DirectFim` and the subscription provider contract; HTTP handlers and concrete provider implementations stay outside the completion feature.
 - Drop unreadable cached quotas after schema changes; do not add compatibility decoders for disposable snapshots.
 - Changelog changes go under `## [Unreleased]`; released sections require explicit permission. Never stage secrets, logs, `build/`, verifier reports, or generated ZIPs. Do not push unless requested.
 - Keep these notes focused on lasting project constraints; update them when those constraints change.

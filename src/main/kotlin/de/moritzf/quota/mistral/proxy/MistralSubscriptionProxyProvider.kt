@@ -1,8 +1,8 @@
 package de.moritzf.quota.mistral.proxy
 
 import de.moritzf.proxy.fim.FimModels
+import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.media.OpenAiMedia
-import de.moritzf.proxy.server.CompletionsHandler
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.OpenAiCompatibleApiKeySubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
@@ -115,7 +115,7 @@ class MistralSubscriptionProxyProvider(
             val choices = root["choices"] as? JsonArray ?: return raw
             val choice = choices.firstOrNull() as? JsonObject ?: return raw
             if (choice["text"] is JsonPrimitive && choice["message"] == null) return raw
-            val text = CompletionsHandler.chatMessageContent(raw)
+            val text = FimPayload.chatMessageContent(raw)
             return JsonHelper.encodeToString(
                 buildJsonObject {
                     root.forEach { (key, value) ->

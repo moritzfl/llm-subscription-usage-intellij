@@ -225,8 +225,10 @@ data: [DONE]
                         catalog,
                         config,
                         context,
-                        CompletionFormat.PREFIX_SUFFIX,
-                        preferences = InlinePreferences(multiline = false),
+                        CompletionTarget.Editor(
+                            CompletionFormat.PREFIX_SUFFIX,
+                            InlinePreferences(multiline = false),
+                        ),
                         onLines = {},
                     )
                     .text,
@@ -235,7 +237,13 @@ data: [DONE]
             assertTrue(requests.last().second.contains("\"max_tokens\":64"))
             assertEquals(
                 "a + b",
-                DirectFim.complete(catalog, config, context, CompletionFormat.CHAT).text,
+                DirectFim.complete(
+                        catalog,
+                        config,
+                        context,
+                        CompletionTarget.Editor(CompletionFormat.CHAT),
+                    )
+                    .text,
             )
             assertEquals("/v1/chat/completions", requests.last().first)
             assertFalse("prompt_cache_key" in requests.last().second)

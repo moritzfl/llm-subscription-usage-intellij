@@ -2,10 +2,17 @@ package de.moritzf.proxy.fim
 
 import de.moritzf.proxy.model.KnownReasoningLevels
 import de.moritzf.proxy.model.ReasoningEffort
+import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.proxy.subscription.SubscriptionProxyModel
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 
 object FimModels {
+    fun resolve(catalog: SubscriptionModelCatalog, selectedId: String): SubscriptionProxyModel? =
+        catalog.resolve(selectedId, SubscriptionProxyRoute.CHAT_COMPLETIONS)
+            ?: catalog.resolve(selectedId, SubscriptionProxyRoute.RESPONSES)
+            ?: catalog.resolve(selectedId, SubscriptionProxyRoute.COMPLETIONS)
+            ?: catalog.resolve(selectedId, SubscriptionProxyRoute.FIM_COMPLETIONS)
+
     fun isEligible(model: SubscriptionProxyModel): Boolean {
         return model.supportedRoutes.any { route ->
             route == SubscriptionProxyRoute.CHAT_COMPLETIONS ||

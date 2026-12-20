@@ -1,12 +1,17 @@
 package de.moritzf.proxy.server
 
-import de.moritzf.proxy.fim.ChatFimPromptBuilder
 import de.moritzf.proxy.fim.CompletionSanitizer
 import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.fim.CompletionsGuard
 import de.moritzf.proxy.fim.CompletionsRequest
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimModels
+import de.moritzf.proxy.fim.FimPayload.DEFAULT_TEMPERATURE
+import de.moritzf.proxy.fim.FimPayload.MAX_TEMPERATURE
+import de.moritzf.proxy.fim.FimPayload.chatBody
+import de.moritzf.proxy.fim.FimPayload.chatDeltaContent
+import de.moritzf.proxy.fim.FimPayload.chatMessageContent
+import de.moritzf.proxy.fim.FimPayload.nativeBody
 import de.moritzf.proxy.fim.FimPromptParser
 import de.moritzf.proxy.fim.GuardDecision
 import de.moritzf.proxy.fim.StreamingCompletionSanitizer
@@ -43,12 +48,9 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import org.slf4j.LoggerFactory
 
@@ -99,7 +101,7 @@ class CompletionsHandler(
         }
         val models = catalog()
         val model =
-            resolveSelectedModel(models, selectedId)
+            FimModels.resolve(models, selectedId)
                 ?: run {
                     JsonHelper.toErrorResponse(
                         ctx,
@@ -544,8 +546,6 @@ class CompletionsHandler(
             }
         }
 
-        private const val DEFAULT_TEMPERATURE = 0.1
-        private const val MAX_TEMPERATURE = 0.2
         private val HTTP_CLIENT: HttpClient =
             HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(5))
@@ -557,103 +557,6 @@ class CompletionsHandler(
             request: CompletionsRequest,
         ): String {
             return request.model.ifBlank { config.aliasId }
-        }
-
-        internal fun resolveSelectedModel(
-            catalog: SubscriptionModelCatalog,
-            selectedId: String,
-        ): SubscriptionProxyModel? {
-            return catalog.resolve(selectedId, SubscriptionProxyRoute.CHAT_COMPLETIONS)
-                ?: catalog.resolve(selectedId, SubscriptionProxyRoute.RESPONSES)
-                ?: catalog.resolve(selectedId, SubscriptionProxyRoute.COMPLETIONS)
-                ?: catalog.models.firstOrNull { it.localId == selectedId }
-        }
-
-        internal fun nativeBody(
-            modelId: String,
-            request: CompletionsRequest,
-            fim: FimContext,
-            maxTokens: Int,
-        ): JsonObject {
-            val stops =
-                CompletionSanitizer.effectiveStops(fim.prefix, request.stop, fim.languageHint)
-            return buildJsonObject {
-                put("model", modelId)
-                put("prompt", fim.prefix)
-                put("stream", request.stream)
-                put("max_tokens", maxTokens)
-                if (fim.suffix.isNotEmpty()) put("suffix", fim.suffix)
-                request.temperature?.let { put("temperature", it.coerceIn(0.0, MAX_TEMPERATURE)) }
-                if (stops.isNotEmpty()) {
-                    put(
-                        "stop",
-                        buildJsonArray { stops.forEach { add(JsonPrimitive(it)) } },
-                    )
-                }
-            }
-        }
-
-        internal fun chatBody(
-            modelId: String,
-            request: CompletionsRequest,
-            fim: FimContext,
-            maxTokens: Int,
-            temperature: Double = DEFAULT_TEMPERATURE,
-            priorityTier: Boolean = false,
-            reasoningEffort: String? = null,
-        ): JsonObject {
-            val stops =
-                CompletionSanitizer.effectiveStops(fim.prefix, request.stop, fim.languageHint)
-            return buildJsonObject {
-                put("model", modelId)
-                put("stream", request.stream)
-                put("temperature", temperature)
-                put("max_tokens", maxTokens)
-                if (!reasoningEffort.isNullOrBlank()) put("reasoning_effort", reasoningEffort)
-                put("prompt_cache_key", ChatFimPromptBuilder.PROMPT_CACHE_KEY)
-                if (priorityTier) put("service_tier", CompletionsConfig.SERVICE_TIER_PRIORITY)
-                put(
-                    "messages",
-                    buildJsonArray {
-                        add(
-                            buildJsonObject {
-                                put("role", "system")
-                                put("content", ChatFimPromptBuilder.SYSTEM_PROMPT)
-                            },
-                        )
-                        add(
-                            buildJsonObject {
-                                put("role", "user")
-                                put("content", ChatFimPromptBuilder.userPrompt(fim))
-                            },
-                        )
-                    },
-                )
-                if (stops.isNotEmpty()) {
-                    put(
-                        "stop",
-                        buildJsonArray { stops.forEach { add(JsonPrimitive(it)) } },
-                    )
-                }
-            }
-        }
-
-        internal fun chatMessageContent(raw: String): String {
-            val root = JsonHelper.parseToJsonElementOrNull(raw) as? JsonObject ?: return ""
-            val choices = root["choices"] as? JsonArray ?: return ""
-            val choice = choices.firstOrNull() as? JsonObject ?: return ""
-            val message = choice["message"] as? JsonObject
-            val content = message?.get("content") ?: choice["text"]
-            return (content as? JsonPrimitive)?.contentOrNull.orEmpty()
-        }
-
-        internal fun chatDeltaContent(data: String): String? {
-            val root = JsonHelper.parseToJsonElementOrNull(data) as? JsonObject ?: return null
-            val choices = root["choices"] as? JsonArray ?: return null
-            val choice = choices.firstOrNull() as? JsonObject ?: return null
-            val delta = choice["delta"] as? JsonObject
-            val content = delta?.get("content") ?: choice["text"]
-            return (content as? JsonPrimitive)?.contentOrNull
         }
 
         internal fun textCompletionJson(

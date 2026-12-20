@@ -41,6 +41,8 @@ class ArchitectureBoundariesTest {
         check(classes.contain(QuotaProviderType::class.java))
         check(classes.contain(MultipartFilePublisher::class.java))
         check(classes.contain("de.moritzf.quota.idea.operations.SubscriptionSearchOperationsKt"))
+        check(classes.contain("de.moritzf.proxy.fim.FimPayload"))
+        check(classes.contain("de.moritzf.quota.idea.completion.DirectFim"))
         check(!classes.contain(ArchitectureBoundariesTest::class.java))
     }
 
@@ -97,6 +99,30 @@ class ArchitectureBoundariesTest {
                 )
                 .because(
                     "provider clients and proxy transport must stay independent of IDE orchestration",
+                )
+
+        @ArchTest
+        @JvmField
+        val completionBoundaries =
+            noClasses()
+                .that()
+                .resideInAnyPackage("de.moritzf.proxy.fim..", "de.moritzf.quota.idea.completion..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                    "de.moritzf.proxy.server..",
+                    "io.ktor..",
+                    "de.moritzf.quota.*.proxy..",
+                    "de.moritzf.quota.idea.openai..",
+                )
+                .orShould()
+                .dependOnClassesThat()
+                .haveSimpleName("SubscriptionProxyServer")
+                .orShould()
+                .dependOnClassesThat()
+                .haveSimpleNameEndingWith("SettingsPanel")
+                .because(
+                    "FIM uses the subscription provider contract independently of HTTP handlers, concrete providers and settings widgets",
                 )
 
         @ArchTest

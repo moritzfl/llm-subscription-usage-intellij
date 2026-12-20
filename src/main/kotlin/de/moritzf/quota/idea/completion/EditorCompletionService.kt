@@ -173,17 +173,13 @@ internal class EditorCompletionService : Disposable {
             withTimeoutOrNull(config.timeoutMillis) {
                 val catalog = models(profile)
                 val start = System.nanoTime()
-                fun filter(text: String) =
-                    InsertionFilter.apply(context, text, preferences.multiline, preferences.policy)
                 val result =
                     DirectFim.complete(
                         catalog,
                         config,
                         context,
-                        profile.format,
-                        preferences,
-                    ) {
-                        val partial = filter(it)
+                        CompletionTarget.Editor(profile.format, preferences),
+                    ) { partial ->
                         if (partial.isNotBlank()) trySend(partial)
                     }
                 when (result.status) {
@@ -194,7 +190,7 @@ internal class EditorCompletionService : Disposable {
                     in 200..299 -> {
                         guard.noteSuccess(key)
                         pacing.observe((System.nanoTime() - start) / 1_000_000)
-                        val text = filter(result.text)
+                        val text = result.text
                         if (text.isNotBlank()) {
                             history.remember(context, text, position)
                             send(text)

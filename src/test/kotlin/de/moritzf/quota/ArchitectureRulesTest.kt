@@ -1,6 +1,7 @@
 package de.moritzf.quota
 
 import com.tngtech.archunit.core.importer.ClassFileImporter
+import de.moritzf.quota.idea.completion.ArchitectureCompletionFixtures
 import de.moritzf.quota.idea.operations.ArchitectureOperationFixtures
 import de.moritzf.quota.shared.ArchitectureSharedFixtures
 import kotlin.test.Test
@@ -8,6 +9,17 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class ArchitectureRulesTest {
+    @Test
+    fun completionUsesCatalogWithoutHttpHandlerOrConcreteProviders() {
+        fun violates(type: Class<*>) =
+            ArchitectureBoundariesTest.completionBoundaries
+                .evaluate(ClassFileImporter().importClasses(type))
+                .hasViolation()
+        assertTrue(violates(ArchitectureCompletionFixtures.Http::class.java))
+        assertTrue(violates(ArchitectureCompletionFixtures.Provider::class.java))
+        assertFalse(violates(ArchitectureCompletionFixtures.Valid::class.java))
+    }
+
     @Test
     fun sharedCodeCannotDependOnProviderOrProxyImplementations() {
         for (type in

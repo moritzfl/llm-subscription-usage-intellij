@@ -1,21 +1,17 @@
-package de.moritzf.quota.idea.openai
+package de.moritzf.quota.idea.completion
 
 import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
-import de.moritzf.quota.idea.completion.CompletionFormat
-import de.moritzf.quota.idea.completion.DirectFim
-import de.moritzf.quota.idea.completion.InsertionFilter
-import de.moritzf.quota.idea.settings.InlinePreferences
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 
-data class CompletionsFimTestResult(
+internal data class CompletionsFimTestResult(
     val ok: Boolean,
     val status: String,
     val elapsedMs: Long? = null,
@@ -25,7 +21,7 @@ data class CompletionsFimTestResult(
     val detail: String? = null,
 )
 
-object CompletionsFimTester {
+internal object CompletionsFimTester {
     const val SAMPLE_PROMPT = "fun add(a: Int, b: Int): Int {\n    return "
     const val SAMPLE_SUFFIX = "\n}\n"
     const val SAMPLE_WITH_CURSOR = "fun add(a: Int, b: Int): Int {\n    return |\n}\n"
@@ -33,12 +29,11 @@ object CompletionsFimTester {
     suspend fun test(
         catalog: SubscriptionModelCatalog,
         config: CompletionsConfig,
-        format: CompletionFormat? = null,
-        preferences: InlinePreferences = InlinePreferences(),
+        target: CompletionTarget = CompletionTarget.Proxy,
     ): CompletionsFimTestResult =
         try {
             withTimeout(config.timeoutMillis.milliseconds) {
-                execute(catalog, config, format, preferences)
+                execute(catalog, config, target)
             }
         } catch (_: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
@@ -52,8 +47,7 @@ object CompletionsFimTester {
     private suspend fun execute(
         catalog: SubscriptionModelCatalog,
         config: CompletionsConfig,
-        format: CompletionFormat?,
-        preferences: InlinePreferences,
+        target: CompletionTarget,
     ): CompletionsFimTestResult {
         val started = System.nanoTime()
         val context =
@@ -69,9 +63,8 @@ object CompletionsFimTester {
                 catalog,
                 config,
                 context,
-                format = format,
-                preferences = preferences,
-                onLines = if (format == null) null else { _ -> },
+                target,
+                onLines = if (target is CompletionTarget.Editor) { _ -> } else null,
             )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
         if (result.status !in 200..<300) {
@@ -82,16 +75,7 @@ object CompletionsFimTester {
                 detail = result.detail.ifBlank { message("modelTest.completion.emptyError") },
             )
         }
-        val insert =
-            if (format == null) result.text
-            else
-                InsertionFilter.apply(
-                    context,
-                    result.text,
-                    preferences.multiline,
-                    preferences.policy,
-                )
-        return formatSuccess(insert, elapsedMs, result.detail)
+        return formatSuccess(result.text, elapsedMs, result.detail)
     }
 
     internal fun formatSuccess(

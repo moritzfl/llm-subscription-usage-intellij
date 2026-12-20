@@ -4,8 +4,9 @@ import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.quota.idea.common.IdeProxyBuildContext
 import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
-import de.moritzf.quota.idea.openai.CompletionsFimTestResult
-import de.moritzf.quota.idea.openai.CompletionsFimTester
+import de.moritzf.quota.idea.completion.CompletionTarget
+import de.moritzf.quota.idea.completion.CompletionsFimTestResult
+import de.moritzf.quota.idea.completion.CompletionsFimTester
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
@@ -43,8 +44,8 @@ internal class ProxyTestSettings(
             CompletionsFimTester.test(
                 catalog,
                 config,
-                editor?.format,
-                if (editor == null) InlinePreferences() else settings.inlinePreferences,
+                if (editor == null) CompletionTarget.Proxy
+                else CompletionTarget.Editor(editor.format, settings.inlinePreferences),
             )
         }
     }

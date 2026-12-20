@@ -1,11 +1,5 @@
-package de.moritzf.proxy.server
+package de.moritzf.proxy.fim
 
-import de.moritzf.proxy.fim.ChatFimPromptBuilder
-import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.fim.CompletionsRequest
-import de.moritzf.proxy.fim.FimContext
-import de.moritzf.proxy.fim.FimPromptParser
-import de.moritzf.proxy.fim.FimSchema
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -16,13 +10,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 
-class CompletionsHandlerChatBodyTest {
+class FimPayloadTest {
     @Test
     fun includesServiceTierOnlyWhenPriorityRequested() {
         val fim = FimContext(schema = FimSchema.QWEN, prefix = "fun add() {\n    ", suffix = "\n}")
         val request = CompletionsRequest(model = CompletionsConfig.FIM_ALIAS_ID, prompt = "x")
         val off =
-            CompletionsHandler.chatBody(
+            FimPayload.chatBody(
                 "sg-grok-4.6",
                 request,
                 fim,
@@ -32,7 +26,7 @@ class CompletionsHandlerChatBodyTest {
                 reasoningEffort = "low",
             )
         val on =
-            CompletionsHandler.chatBody(
+            FimPayload.chatBody(
                 "sg-grok-4.6",
                 request,
                 fim,
@@ -41,7 +35,7 @@ class CompletionsHandlerChatBodyTest {
                 priorityTier = true,
                 reasoningEffort = "low",
             )
-        val mistral = CompletionsHandler.chatBody("mi-mistral-small-latest", request, fim, 64, 0.1)
+        val mistral = FimPayload.chatBody("mi-mistral-small-latest", request, fim, 64, 0.1)
 
         assertNull(off["service_tier"])
         assertEquals(
@@ -63,7 +57,7 @@ class CompletionsHandlerChatBodyTest {
             "<|fim_suffix|>\n}\n<|fim_prefix|>fun add(a: Int, b: Int): Int {\n    return <|fim_middle|>"
         val fim = FimPromptParser.parse(prompt, null)
         val request = CompletionsRequest(model = CompletionsConfig.FIM_ALIAS_ID, prompt = prompt)
-        val body = CompletionsHandler.nativeBody("mi-codestral-latest", request, fim, 48)
+        val body = FimPayload.nativeBody("mi-codestral-latest", request, fim, 48)
 
         assertEquals(
             "fun add(a: Int, b: Int): Int {\n    return ",
@@ -75,7 +69,7 @@ class CompletionsHandlerChatBodyTest {
 
     @Test
     fun chatMessageContentIgnoresNonJsonBody() {
-        assertEquals("", CompletionsHandler.chatMessageContent("<html>error</html>"))
+        assertEquals("", FimPayload.chatMessageContent("<html>error</html>"))
     }
 
     @Test

@@ -332,7 +332,7 @@ class SubscriptionProxyServer(
             cfg.modelLocalId.trim().ifBlank {
                 return null
             }
-        val model = CompletionsHandler.resolveSelectedModel(catalog(), selected) ?: return null
+        val model = FimModels.resolve(catalog(), selected) ?: return null
         if (!FimModels.isEligible(model)) return null
         return model
     }
