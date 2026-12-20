@@ -28,14 +28,31 @@ class CompletionSetupCheckTest {
     fun distinguishesRegistrationFromConflictsAndIgnoresUnrelatedPopupSettings() {
         val lines = setup.messages(InlinePreferences())
         assertTrue(message("settings.completion.check.earlier", "Provider <A>") in lines)
+        assertTrue(message("settings.completion.check.order") in lines)
+        assertFalse(message("settings.completion.check.first") in lines)
         assertTrue(message("settings.completion.check.others", "Provider B") in lines)
         assertTrue(message("settings.completion.check.priority") in lines)
+        assertTrue(message("settings.completion.check.prefer") in lines)
         assertTrue(message("settings.completion.check.shared", "Ctrl+Space") in lines)
         assertFalse(message("settings.completion.check.powerSave") in lines)
         assertFalse(message("settings.completion.check.popupOff") in lines)
         val sync = setup.messages(InlinePreferences(syncLookup = true))
         assertTrue(message("settings.completion.check.powerSave") in sync)
         assertTrue(message("settings.completion.check.popupOff") in sync)
+    }
+
+    @Test
+    fun explainsFirstRegistrationWithoutSuggestingChangesForManualRequests() {
+        val first = setup.copy(earlier = emptyList())
+        val lines = first.messages(InlinePreferences(automatic = false))
+        assertTrue(message("settings.completion.check.first") in lines)
+        assertTrue(message("settings.completion.check.others", "Provider B") in lines)
+        assertTrue(message("settings.completion.check.manualOnly") in lines)
+        assertFalse(message("settings.completion.check.order") in lines)
+        assertFalse(message("settings.completion.check.prefer") in lines)
+        val missing = first.copy(registered = false).messages(InlinePreferences())
+        assertFalse(message("settings.completion.check.first") in missing)
+        assertFalse(message("settings.completion.check.prefer") in missing)
     }
 
     @Test

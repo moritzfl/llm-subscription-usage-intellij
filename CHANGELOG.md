@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- **Code Completion:** Get inline suggestions from a selected subscription or custom FIM endpoint, even with the proxy off. Preview the model and check for competing providers, popup settings and shortcut conflicts before enabling suggestions. Under **Editor → General → Code Completion → Inline**, search by language or file extension and configure automatic or manual suggestions, comments, multiline behavior, filtering and file exclusions. Commit message suggestions, related project context and **Languages → All others** are off by default. Pause suggestions per project from the tooltip or Find Action, or add a `.noai` file to the project root.
+- **Code Completion:** Get inline suggestions from a selected subscription or custom FIM endpoint without JetBrains Air, AI Assistant or the local proxy. Preview the model and check provider order, popup settings and shortcut conflicts before enabling suggestions. Under **Editor → General → Code Completion → Inline**, search by language or file extension and configure automatic or manual suggestions, comments, multiline behavior, filtering and file exclusions. Commit message suggestions, related project context and **Languages → All others** are off by default. Pause suggestions per project from the tooltip or Find Action, or add a `.noai` file to the project root.
 
 ## [1.35.0] - 2026-12-20
 

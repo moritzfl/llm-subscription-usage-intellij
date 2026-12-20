@@ -72,6 +72,8 @@ Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking on
 2. Open `Settings` > `Tools` > `LLM Subscription Usage` > `Accounts`. Click **Add Account…** or **+** and choose a provider.
 3. Sign in or enter the requested credentials, then click **Apply**. Click the status bar indicator for details.
 
+For [inline suggestions](#inline-code-completion-fim), open **Code Completion**. You can use it without JetBrains Air, AI Assistant or the local proxy.
+
 Use the **Indicator** tab to customize the indicator and popup. **MCP URL Sync** keeps client configuration files up to date, and **Proxy** connects other apps to your providers. Both are optional.
 
 ## Quota tracking
@@ -220,9 +222,28 @@ Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint g
 
 MCP vision/document calls use upstream model IDs. With multiple connections of one type, pass `account=` with the connection name or ID. The PDF action lists connections individually.
 
-### Inline code completion (FIM)
+### External FIM clients
 
-The plugin can show native IntelliJ inline suggestions on its own. This is off by default, including for existing proxy users. Air, AI Assistant and a running proxy are optional.
+For suggestions in this IDE, skip this section and use [Code Completion](#inline-code-completion-fim). The **Proxy** tab has an independent completion model and test. Select **Off** there to disable the external endpoint. Custom connections through the proxy use chat adaptation.
+
+Air provides its own cloud completion and next edit suggestions through JetBrains AI. Its Accounts settings configure agents, not a custom editor FIM endpoint. The proxy’s `/v1/completions` remains available to other FIM clients and to the legacy AI Assistant integration. JetBrains [ends AI Assistant support on January 8, 2027](https://www.jetbrains.com/help/ai-assistant/switch-to-air.html).
+
+On an IDE with legacy AI Assistant enabled:
+
+1. Open `Settings` > `Tools` > `AI Assistant` > `Providers & API keys` > `AI Completion`.
+2. Select **OpenAI Compatible** and enter the copied proxy URL (without `/v1`) and API key.
+3. Set the model to **`qwen2.5-coder`** and prompt schema to **Auto** (recognized as `(fim) Qwen`). Do not select Zeta/Sweep or Mellum.
+
+`qwen2.5-coder` is the stable completion alias: change the underlying model in this plugin without changing the IDE configuration. Do not use that alias for chat. Older Copilot logins need to reconnect once for native FIM.
+
+### Other proxy options
+
+- **Copilot Auto:** use `gh-auto` on `/v1/chat/completions`. Named models remain available when your plan allows manual selection.
+- **Request logging:** enable **Log requests and responses to disk** for debugging. It records full bodies in a temporary folder and prunes old logs. Off by default.
+
+## Inline code completion (FIM)
+
+**You don’t need JetBrains Air, AI Assistant or the local proxy.** LLM Subscription Usage calls your selected model directly. Editor suggestions are off by default, including for existing proxy users.
 
 1. In **Settings → Tools → LLM Subscription Usage → Accounts**, connect a provider. For a custom endpoint, enter its API root, key and, if discovery is unavailable, the model ID.
 2. Under **Code Completion**, choose the account and model. Prefer a native FIM model when available. The picker shows how the plugin will send requests and the effective limits.
@@ -232,11 +253,21 @@ The plugin can show native IntelliJ inline suggestions on its own. This is off b
 
 <img src="docs/code-completion-settings.png" alt="Code Completion setup with a Qwen Coder model, effective request limits, sample test and editor opt-in" width="520" />
 
-**Check editor setup** lists other providers registered with IntelliJ and identifies those registered ahead of this plugin. IntelliJ chooses the first eligible provider for each event. A listed provider may be disabled for your language or project. Plugins that draw their own suggestions outside IntelliJ’s inline completion API may be absent.
+### How to give this plugin priority
+
+IntelliJ has no setting to reorder inline providers. The order of sections on the **Inline** page doesn’t determine priority. LLM Subscription Usage already [requests first priority](src/main/resources/META-INF/plugin.xml). [Other plugins can request it too](https://plugins.jetbrains.com/docs/intellij/plugin-configuration-file.html#idea-plugin__extensions). IntelliJ uses the first provider eligible for each event.
+
+- **For automatic suggestions**, click **Check editor setup** in **Code Completion**. If another plugin takes over, open **Settings → Editor → General → Code Completion → Inline**. Keep **LLM Subscription Usage → Show suggestions automatically as I type** on. Turn off the other provider’s automatic inline suggestions there or in its own settings. You can keep its other features enabled.
+- **For a single suggestion**, use **Find Action → Request Subscription Completion** in the editor. This targets LLM Subscription Usage even if another provider comes first. You can assign it a shortcut in **Settings → Keymap**. The IDE’s **Call Inline Completion** action uses the normal provider order.
+- **Use the model’s faster service tier** affects request speed and quota usage only. It leaves the provider order unchanged.
+
+**Check editor setup** shows registration order. A listed provider may be inactive for your language or project. Turning off its suggestions can leave it on the list. Plugins that draw their own suggestions outside IntelliJ’s inline completion API may be absent.
 
 The check also reports missing or shared manual shortcuts, the active keymap’s acceptance shortcut and IDE popup settings that affect synchronization. When the IDE supplies a project, it checks trust, pause state and `.noai` markers in the project and module content roots. It sends no code and changes no settings. Apply changes and rerun the check to see updated results.
 
-**Call Inline Completion** uses IntelliJ’s provider selection. To target this plugin directly, use **Request Subscription Completion** in Find Action or assign it a shortcut in Keymap. By default, **Tab** accepts a suggestion and **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. Next Edit Suggestions are separate from fill-in-the-middle.
+### Using suggestions
+
+By default, **Tab** accepts a suggestion and **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. Next Edit Suggestions are separate from fill-in-the-middle.
 
 **Pause Subscription Completion in This Project** stops automatic and manual suggestions for the current workspace. Toggle it in **Find Action** to pause or resume. The suggestion tooltip also offers pause and model settings.
 
@@ -259,25 +290,6 @@ All model, document, vision, and completion tests use the current unsaved settin
 - **Model availability:** the picker lists eligible models for the selected login. Editor requests stay on that account.
 - **Advanced settings → Prompt schema** appears for OpenAI-compatible and LiteLLM accounts. **Auto** recognizes common FIM model names. For aliases, select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to `/completions`, or **Adapted via chat** for `/chat/completions`.
 - **Advanced settings → Limits:** editor defaults are 4,096 estimated input tokens, 512 output tokens, 20 requests/minute and a 10-second timeout. The input estimate includes prompt instructions and related files at three characters per token. Actual token counts vary. The plugin reserves space for output within advertised model limits. Native FIM requests use at most 64 output tokens for single-line suggestions, 128 for Focused and 256 for Balanced. Creative and chat requests use the configured output limit, subject to model limits.
-
-#### External FIM clients
-
-The **Proxy** tab has an independent completion model and test. Select **Off** there to disable the external endpoint. Custom connections through the proxy use chat adaptation.
-
-Air provides its own cloud completion and next edit suggestions through JetBrains AI. Its Accounts settings configure agents, not a custom editor FIM endpoint. The proxy’s `/v1/completions` remains available to other FIM clients and to the legacy AI Assistant integration. JetBrains [ends AI Assistant support on January 8, 2027](https://www.jetbrains.com/help/ai-assistant/switch-to-air.html).
-
-On an IDE with legacy AI Assistant enabled:
-
-1. Open `Settings` > `Tools` > `AI Assistant` > `Providers & API keys` > `AI Completion`.
-2. Select **OpenAI Compatible** and enter the copied proxy URL (without `/v1`) and API key.
-3. Set the model to **`qwen2.5-coder`** and prompt schema to **Auto** (recognized as `(fim) Qwen`). Do not select Zeta/Sweep or Mellum.
-
-`qwen2.5-coder` is the stable completion alias: change the underlying model in this plugin without changing the IDE configuration. Do not use that alias for chat. Older Copilot logins need to reconnect once for native FIM.
-
-### Other proxy options
-
-- **Copilot Auto:** use `gh-auto` on `/v1/chat/completions`. Named models remain available when your plan allows manual selection.
-- **Request logging:** enable **Log requests and responses to disk** for debugging. It records full bodies in a temporary folder and prunes old logs. Off by default.
 
 ## Troubleshooting
 

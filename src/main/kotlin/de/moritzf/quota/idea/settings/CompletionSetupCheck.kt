@@ -34,7 +34,6 @@ internal data class CompletionSetupCheck(
     val restrictedRoot: Boolean = false,
 ) {
     fun messages(preferences: InlinePreferences): List<String> = buildList {
-        if (!registered) add(message("settings.completion.check.missing"))
         if (untrusted) add(message("settings.completion.check.untrusted"))
         if (noAi) add(message("settings.completion.check.noai"))
         else if (restrictedRoot) {
@@ -48,15 +47,19 @@ internal data class CompletionSetupCheck(
             if (powerSave) add(message("settings.completion.check.powerSave"))
         }
         when {
-            earlier.isEmpty() && later.isEmpty() && registered ->
-                add(message("settings.completion.check.alone"))
-            else -> {
-                if (earlier.isNotEmpty())
-                    add(message("settings.completion.check.earlier", earlier.joinToString()))
-                if (later.isNotEmpty())
-                    add(message("settings.completion.check.others", later.joinToString()))
-                if (registered) add(message("settings.completion.check.priority"))
+            !registered -> add(message("settings.completion.check.missing"))
+            earlier.isNotEmpty() -> {
+                add(message("settings.completion.check.earlier", earlier.joinToString()))
+                add(message("settings.completion.check.order"))
             }
+            later.isNotEmpty() -> add(message("settings.completion.check.first"))
+            else -> add(message("settings.completion.check.alone"))
+        }
+        if (later.isNotEmpty())
+            add(message("settings.completion.check.others", later.joinToString()))
+        if (registered && (earlier.isNotEmpty() || later.isNotEmpty())) {
+            add(message("settings.completion.check.priority"))
+            if (preferences.automatic) add(message("settings.completion.check.prefer"))
         }
         add(
             if (accept == null) message("settings.completion.check.noAccept")
