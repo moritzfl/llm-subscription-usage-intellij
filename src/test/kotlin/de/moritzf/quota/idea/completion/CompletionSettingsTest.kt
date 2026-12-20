@@ -81,7 +81,11 @@ class CompletionSettingsTest {
     @Test
     fun exclusionsCoverSensitiveFilesAndProjectRelativePatterns() {
         val files =
-            CompletionFiles(InlinePreferences(exclusions = "*.txt, config/**, **/*.generated.kt"))
+            CompletionFiles(
+                InlinePreferences(
+                    exclusions = "*.txt, config/**, **/*.generated.kt, **/private/**",
+                ),
+            )
         for (path in
             listOf(
                 ".env",
@@ -92,6 +96,9 @@ class CompletionSettingsTest {
                 ".idea/workspace.xml",
                 "docs/note.txt",
                 "config/local/data.kt",
+                "private/name.kt",
+                "src/private/name.kt",
+                "code.generated.kt",
                 "src/code.generated.kt",
             )) {
             assertFalse(files.allowedPath(path), path)

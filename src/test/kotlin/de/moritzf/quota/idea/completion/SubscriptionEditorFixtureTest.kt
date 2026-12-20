@@ -5,7 +5,9 @@ import com.intellij.codeInsight.inline.completion.session.InlineCompletionContex
 import com.intellij.codeInsight.inline.completion.testInlineCompletion
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.IdeActions
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.testFramework.EdtTestUtil
 import com.intellij.testFramework.PlatformTestUtil
@@ -65,6 +67,8 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
 
     fun testExcluded() = verify("excluded")
 
+    fun testNoAiMarker() = verify("noai")
+
     fun testDisabledLanguage() = verify("language")
 
     fun testComment() = verify("comment")
@@ -73,9 +77,15 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
 
     fun testCachedPopup() = verify("popup")
 
+    fun testPopupWithProjectContext() = verify("relatedPopup")
+
+    fun testEditedRelatedFileInvalidatesPopup() = verify("stalePopup")
+
     fun testProjectPause() = verify("pause")
 
     private fun verify(mode: String) {
+        val popup = mode in setOf("popup", "relatedPopup", "stalePopup")
+        val related = mode in setOf("project", "relatedPopup", "stalePopup")
         val prefix =
             if (mode == "comment") "// return"
             else "// Helper and Private\nfun add(a: Int, b: Int): Int {\n    return"
@@ -110,20 +120,35 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
             state.inlinePreferences =
                 InlinePreferences(
                     automatic = mode != "manual",
-                    relatedFiles = mode == "project",
+                    relatedFiles = related,
                     comments = mode != "comment",
                     multiline = mode != "single",
-                    syncLookup = mode == "popup",
+                    syncLookup = popup,
                     exclusions = if (mode == "excluded") "Example.txt" else "Private.txt",
                 )
             fun ghost() = InlineCompletionContext.getOrNull(myFixture.editor)?.textToInsert()
             EdtTestUtil.runInEdtAndWait<Throwable> {
-                if (mode == "project") {
-                    for (name in listOf("Helper", "Private")) {
+                if (related) {
+                    project.service<ProjectCompletionContext>()
+                    for (name in listOf("Helper", "Private", "Unrelated", "Shared")) {
                         val file = myFixture.addFileToProject("$name.txt", "class $name { }")
                         FileEditorManager.getInstance(project).openFile(file.virtualFile, false)
+                        if (name == "Unrelated" || name == "Shared") {
+                            val document =
+                                checkNotNull(
+                                    FileDocumentManager.getInstance().getDocument(file.virtualFile),
+                                )
+                            WriteCommandAction.runWriteCommandAction(project) {
+                                document.insertString(
+                                    0,
+                                    if (name == "Shared") "fun fromHelper(x: Helper)\n"
+                                    else "// different topic\n",
+                                )
+                            }
+                        }
                     }
                 }
+                if (mode == "noai") myFixture.addFileToProject(".noai", "")
                 val space = if (mode == "automatic") "" else " "
                 myFixture.configureByText("Example.txt", "$prefix$space<caret>$suffix")
                 if (mode == "pause") {
@@ -155,13 +180,24 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     "automatic" -> myFixture.type(' ')
                     else -> myFixture.performEditorAction(IdeActions.ACTION_CALL_INLINE_COMPLETION)
                 }
-                if (mode in setOf("excluded", "language", "comment")) {
+                if (mode in setOf("excluded", "language", "comment", "noai")) {
                     PlatformTestUtil.waitWithEventsDispatching(
                         "Filtered session still active",
                         { ghost() == null },
                         8,
                     )
                     check(requests.isEmpty())
+                    if (mode == "noai") {
+                        check(
+                            CompletionFiles(state.inlinePreferences)
+                                .localContext(
+                                    myFixture.file,
+                                    myFixture.editor.document,
+                                    myFixture.editor.caretModel.offset,
+                                    4096,
+                                ) == null,
+                        )
+                    }
                     return@runInEdtAndWait
                 }
                 PlatformTestUtil.waitWithEventsDispatching(
@@ -171,7 +207,9 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                 )
                 check(myFixture.editor.document.text == "$prefix $suffix")
                 when (mode) {
-                    "popup" -> {
+                    "popup",
+                    "relatedPopup",
+                    "stalePopup" -> {
                         val local =
                             FimContext(
                                 FimSchema.UNKNOWN_CHAT,
@@ -184,6 +222,27 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                             service<EditorCompletionService>().lookup(myFixture.editor, local) ==
                                 insert,
                         )
+                        if (related) {
+                            val body = requests.single()
+                            check("class Helper" in body && "class Shared" in body)
+                            check("class Private" !in body && "class Unrelated" !in body)
+                        }
+                        if (mode == "stalePopup") {
+                            val helper =
+                                FileEditorManager.getInstance(project).openFiles.single {
+                                    it.name == "Helper.txt"
+                                }
+                            val doc =
+                                checkNotNull(FileDocumentManager.getInstance().getDocument(helper))
+                            WriteCommandAction.runWriteCommandAction(project) {
+                                doc.insertString(0, "// changed\n")
+                            }
+                            check(
+                                service<EditorCompletionService>()
+                                    .lookup(myFixture.editor, local) == null,
+                            )
+                            return@runInEdtAndWait
+                        }
                         val items = myFixture.completeBasic()
                         check(
                             items?.any {
@@ -213,7 +272,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     }
                 }
             }
-            if (mode in setOf("excluded", "language", "comment", "popup")) return
+            if (popup || mode in setOf("excluded", "language", "comment", "noai")) return
             if (mode == "tab") myFixture.testInlineCompletion { insertWithTab() }
             EdtTestUtil.runInEdtAndWait<Throwable> {
                 if (mode != "tab" && mode != "escape")
@@ -224,8 +283,9 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                 )
             }
             check(requests.single().contains("return <|fim_suffix|>\\n}"))
-            check(requests.single().contains("class Helper") == (mode == "project"))
+            check(requests.single().contains("class Helper") == related)
             check(!requests.single().contains("class Private"))
+            check(!requests.single().contains("class Unrelated"))
         } finally {
             upstream.stop(0)
             store.clear()

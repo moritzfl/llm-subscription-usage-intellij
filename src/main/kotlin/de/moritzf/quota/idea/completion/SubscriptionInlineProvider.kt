@@ -24,12 +24,10 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiDocumentManager
 import de.moritzf.proxy.fim.CompletionSanitizer
 import de.moritzf.proxy.fim.FimContext
-import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.CompletionPolicy
 import de.moritzf.quota.idea.settings.QuotaSettingsState
@@ -101,7 +99,10 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 ?: (file.fileType as? LanguageFileType)?.language?.id
                 ?: ""
         // IntelliJ selects the first enabled provider. Leave excluded files to other providers.
-        if (CompletionFiles.forPreferences(preferences)?.accepts(project, file, language) != true)
+        if (
+            CompletionFiles.forPreferences(preferences)
+                ?.accepts(project, file, language, checkMarkers = false) != true
+        )
             return false
         if (
             event is InlineCompletionEvent.Backspace &&
@@ -147,23 +148,16 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
         val snapshot =
             readAction {
                 val project = request.file.project
-                val file = request.file.virtualFile ?: return@readAction null
+                val pos = request.endOffset
+                val budget = config.maxPromptChars
+                val local =
+                    rules.localContext(request.file, doc, pos, budget) ?: return@readAction null
+                val prefix = local.prefix
                 if (
-                    project.isDisposed ||
-                        project.completionPaused() ||
-                        !TrustedProjects.isProjectTrusted(project) ||
-                        !rules.accepts(project, file, request.file.language.id)
+                    !prefs.comments && CompletionSanitizer.isCommentHole(prefix, local.languageHint)
                 )
                     return@readAction null
-                val pos = request.endOffset
-                if (pos !in 0..doc.textLength) return@readAction null
-                val budget = config.maxPromptChars
-                val prefix = doc.getText(TextRange(maxOf(0, pos - budget), pos))
-                val suffix = doc.getText(TextRange(pos, minOf(doc.textLength, pos + budget / 3)))
-                val language = file.extension ?: request.file.language.id
-                if (!prefs.comments && CompletionSanitizer.isCommentHole(prefix, language))
-                    return@readAction null
-                if (!explicit && !InsertionFilter.shouldRequest(prefix, suffix, prefs.policy))
+                if (!explicit && !InsertionFilter.shouldRequest(prefix, local.suffix, prefs.policy))
                     return@readAction null
                 if (
                     request.lookupElement?.getUserData(SubscriptionPopupContributor.OWN_ITEM) ==
@@ -177,27 +171,24 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                         if (typed.isEmpty() || !lookup.startsWith(typed)) return@readAction null
                         lookup.removePrefix(typed)
                     } else ""
-                val local =
-                    FimContext(
-                        FimSchema.UNKNOWN_CHAT,
-                        prefix,
-                        suffix,
-                        file.name,
-                        languageHint = language,
-                    )
                 val related =
                     if (prefs.relatedFiles)
                         project
                             .service<ProjectCompletionContext>()
                             .collect(request.file, pos, local, rules, budget)
-                    else emptyList()
-                local.copy(prefix = prefix + continuation, extraFiles = related) to continuation
+                    else RelatedContext()
+                Snapshot(
+                    local.copy(prefix = prefix + continuation, extraFiles = related.slices),
+                    continuation,
+                    related.versions,
+                )
             } ?: return InlineCompletionSuggestion.Empty
-        val (context, continuation) = snapshot
+        val (context, continuation, sources) = snapshot
         fun current() =
             doc.modificationStamp == stamp &&
                 settings.completionProfile === profile &&
-                settings.inlinePreferences === prefs
+                settings.inlinePreferences === prefs &&
+                sources.all { it.current() }
 
         suspend fun showIssue(issue: CompletionUpdate.Issue) =
             withContext(Dispatchers.EDT) {
@@ -228,6 +219,7 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                     request.endOffset + continuation.length,
                     explicit,
                     request.event is InlineCompletionEvent.Backspace,
+                    sources,
                 )
                 .collect { result ->
                     if (!current()) return@collect
@@ -244,6 +236,12 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 }
         }
     }
+
+    private data class Snapshot(
+        val context: FimContext,
+        val continuation: String,
+        val sources: List<SourceVersion>,
+    )
 }
 
 @Suppress("UnstableApiUsage")

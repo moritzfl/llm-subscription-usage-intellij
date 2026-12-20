@@ -99,7 +99,7 @@ internal class EditorCompletionService : Disposable {
 
     @Synchronized
     fun lookup(editor: Editor, context: FimContext, position: Int = context.prefix.length) =
-        histories[editor]?.remaining(context, position)
+        histories[editor]?.popup(context, position)
 
     @Synchronized fun hasHistory(editor: Editor) = histories[editor]?.hasSuggestion() == true
 
@@ -141,10 +141,16 @@ internal class EditorCompletionService : Disposable {
         position: Int,
         manual: Boolean,
         cacheOnly: Boolean,
+        sources: List<SourceVersion>,
     ) =
         channelFlow<CompletionUpdate> {
                 val project = editor.project ?: return@channelFlow
-                if (project.isDisposed || project.completionPaused()) return@channelFlow
+                if (
+                    project.isDisposed ||
+                        project.completionPaused() ||
+                        sources.any { !it.current() }
+                )
+                    return@channelFlow
                 val history = history(editor)
                 if (history.suppressed(context, manual, position)) return@channelFlow
                 if (!manual)
@@ -171,7 +177,7 @@ internal class EditorCompletionService : Disposable {
                         }
                     currentCoroutineContext().ensureActive()
                     if (result is CompletionUpdate.Insert) {
-                        history.remember(context, result.text, position)
+                        history.remember(context, result.text, position, sources)
                         send(result)
                     } else if (manual) {
                         send(result)

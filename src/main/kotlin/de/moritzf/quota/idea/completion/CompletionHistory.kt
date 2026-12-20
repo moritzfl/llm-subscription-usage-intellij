@@ -9,6 +9,7 @@ internal class CompletionHistory(private val now: () -> Long = { System.nanoTime
         val position: Int,
         val text: String,
         val at: Long,
+        val sources: List<SourceVersion>,
     )
 
     private data class Dismissed(val before: String, val after: String, val position: Int)
@@ -17,15 +18,27 @@ internal class CompletionHistory(private val now: () -> Long = { System.nanoTime
     private var dismissed: Dismissed? = null
 
     @Synchronized
-    fun remember(context: FimContext, text: String, position: Int = context.prefix.length) {
-        if (text.isNotBlank()) last = Last(context, position, text, now())
+    fun remember(
+        context: FimContext,
+        text: String,
+        position: Int = context.prefix.length,
+        sources: List<SourceVersion> = emptyList(),
+    ) {
+        if (text.isNotBlank()) last = Last(context, position, text, now(), sources)
     }
 
     @Synchronized
     fun hasSuggestion(): Boolean {
         val saved = last ?: return false
-        if (now() - saved.at > 30_000) last = null
+        if (now() - saved.at > 30_000 || saved.sources.any { !it.current() }) last = null
         return last != null
+    }
+
+    @Synchronized
+    fun popup(context: FimContext, position: Int): String? {
+        val saved = last ?: return null
+        if (saved.sources.size != saved.context.extraFiles.size) return null
+        return remaining(context.copy(extraFiles = saved.context.extraFiles), position)
     }
 
     @Synchronized

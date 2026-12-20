@@ -22,6 +22,21 @@ import com.intellij.psi.PsiNamedElement
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimFileSlice
 import de.moritzf.quota.idea.settings.QuotaSettingsState
+import java.lang.ref.WeakReference
+
+/** Recheck a cached suggestion without reopening documents or resolving references in the popup. */
+internal class SourceVersion(private val file: VirtualFile, document: Document) {
+    private val source = WeakReference(document)
+    private val stamp = document.modificationStamp
+    private val path = file.path
+
+    fun current() = file.isValid && path == file.path && source.get()?.modificationStamp == stamp
+}
+
+internal class RelatedContext(
+    val slices: List<FimFileSlice> = emptyList(),
+    val versions: List<SourceVersion> = emptyList(),
+)
 
 /** Project-local edit locations only. Never retain a copy of another file's contents here. */
 @Service(Service.Level.PROJECT)
@@ -65,13 +80,15 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         context: FimContext,
         rules: CompletionFiles,
         budget: Int,
-    ): List<FimFileSlice> {
-        val current = file.virtualFile ?: return emptyList()
+    ): RelatedContext {
+        val current = file.virtualFile ?: return RelatedContext()
         val candidates = linkedMapOf<VirtualFile, Int>()
         val psi = PsiDocumentManager.getInstance(project)
         val slices = mutableListOf<FimFileSlice>()
+        val versions = mutableListOf<SourceVersion>()
         var left = minOf(budget / 4, 6000)
-        if (left < 128) return emptyList()
+        if (left < 128) return RelatedContext()
+        val symbols = RelatedSymbols(context)
         val doc = docs.getCachedDocument(current)
         if (
             !DumbService.isDumb(project) &&
@@ -84,47 +101,15 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                 // Preserve outer signatures when a long class or method pushes them out of view.
                 val localStart = pos - (budget * 2 / 3)
                 if (localStart > 0) {
-                    val signatures =
-                        generateSequence(file.findElementAt(pos - 1)) { it.parent }
-                            .take(32)
-                            .filterIsInstance<PsiNameIdentifierOwner>()
-                            .mapNotNull { it.nameIdentifier?.textOffset }
-                            .filter { it in 0 until localStart }
-                            .map { doc.getLineNumber(it) }
-                            .distinct()
-                            .take(3)
-                            .toList()
-                            .asReversed()
-                            .joinToString("\n") { line ->
-                                val start = doc.getLineStartOffset(line)
-                                doc.getText(
-                                        TextRange(
-                                            start,
-                                            minOf(doc.getLineEndOffset(line), start + 180),
-                                        ),
-                                    )
-                                    .trim()
-                            }
+                    val signatures = enclosingSignatures(file, doc, pos, localStart)
                     val cost = current.name.length + signatures.length + 32
                     if (signatures.isNotBlank() && cost <= left) {
                         slices += FimFileSlice(current.name, signatures)
+                        versions += SourceVersion(current, doc)
                         left -= cost
                     }
                 }
-                val offsets = buildList {
-                    add(pos - 1)
-                    identifier
-                        .findAll(context.prefix.takeLast(256))
-                        .toList()
-                        .takeLast(6)
-                        .asReversed()
-                        .forEach {
-                            add(pos - minOf(256, context.prefix.length) + it.range.first)
-                        }
-                    val head = doc.getText(TextRange(0, minOf(4096, pos)))
-                    importName.findAll(head).take(6).forEach { add(it.range.last) }
-                }
-                for (offset in offsets.distinct()) {
+                for (offset in referenceOffsets(doc, pos, context.prefix, symbols)) {
                     ProgressManager.checkCanceled()
                     if (candidates.size >= 3) break
                     val target = file.findReferenceAt(offset)?.resolve() ?: continue
@@ -136,34 +121,110 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                 // Indexing may start between the dumb-mode check and reference resolution.
             }
         }
-        val edits = synchronized(recent) { recent.toList().asReversed() }
-        val nearby = context.prefix.takeLast(3000)
-        FileEditorManager.getInstance(project).openFiles.take(40).forEach { source ->
-            if (
-                source.nameWithoutExtension.length >= 3 &&
-                    nearby.contains(source.nameWithoutExtension)
-            )
-                candidates.putIfAbsent(
-                    source,
-                    edits.firstOrNull { it.first == source }?.second ?: 0,
-                )
-        }
-        for ((source, offset) in edits) candidates.putIfAbsent(source, offset)
-        for ((source, offset) in candidates) {
-            ProgressManager.checkCanceled()
-            if (slices.size == 3 || left < 128) break
-            if (source == current || !eligible(source, rules)) continue
-            val document = docs.getCachedDocument(source) ?: docs.getDocument(source) ?: continue
-            val actualLanguage = psi.getCachedPsiFile(document)?.language?.id
-            if (actualLanguage != null && !rules.accepts(project, source, actualLanguage)) continue
+        for ((source, document, offset, resolved) in
+            rankedSources(current, candidates, rules, symbols)) {
             val size = minOf(1600, left - source.name.length - 32)
-            if (size <= 0) continue
+            if (size < 96) continue
             val content = excerpt(document, offset, size)
             if (content.isBlank()) continue
+            if (
+                !resolved && size < 1600 && symbols.score(source.nameWithoutExtension, content) == 0
+            )
+                continue
             slices += FimFileSlice(source.name, content)
+            versions += SourceVersion(source, document)
             left -= source.name.length + content.length + 32
+            if (slices.size == 3 || left < 128) break
         }
-        return slices
+        return RelatedContext(slices, versions)
+    }
+
+    private fun enclosingSignatures(
+        file: PsiFile,
+        doc: Document,
+        pos: Int,
+        localStart: Int,
+    ): String =
+        generateSequence(file.findElementAt(pos - 1)) { it.parent }
+            .take(32)
+            .filterIsInstance<PsiNameIdentifierOwner>()
+            .mapNotNull { it.nameIdentifier?.textOffset }
+            .filter { it in 0 until localStart }
+            .map { doc.getLineNumber(it) }
+            .distinct()
+            .take(3)
+            .toList()
+            .asReversed()
+            .joinToString("\n") { line ->
+                val start = doc.getLineStartOffset(line)
+                doc.getText(TextRange(start, minOf(doc.getLineEndOffset(line), start + 180))).trim()
+            }
+
+    private fun referenceOffsets(doc: Document, pos: Int, prefix: String, symbols: RelatedSymbols) =
+        buildSet {
+            add(pos - 1)
+            val near = prefix.takeLast(256)
+            identifier.findAll(near).toList().takeLast(6).asReversed().forEach {
+                add(pos - near.length + it.range.first)
+            }
+            val head = doc.getText(TextRange(0, minOf(4096, pos)))
+            importName
+                .findAll(head)
+                .filter {
+                    symbols.mentions(it.value.substringAfterLast('.').substringAfterLast(' '))
+                }
+                .take(6)
+                .forEach { add(it.range.last) }
+        }
+
+    private data class Candidate(
+        val source: VirtualFile,
+        val document: Document,
+        val offset: Int,
+        val resolved: Boolean,
+        val score: Int = 0,
+    )
+
+    /** Only resolved definitions can load a document. Rank other candidates from cached text. */
+    private fun rankedSources(
+        current: VirtualFile,
+        resolved: Map<VirtualFile, Int>,
+        rules: CompletionFiles,
+        symbols: RelatedSymbols,
+    ): Sequence<Candidate> = sequence {
+        val psi = PsiDocumentManager.getInstance(project)
+        fun candidate(source: VirtualFile, offset: Int, definition: Boolean): Candidate? {
+            ProgressManager.checkCanceled()
+            if (source == current || !eligible(source, rules)) return null
+            val doc =
+                docs.getCachedDocument(source)
+                    ?: (if (definition) docs.getDocument(source) else null)
+                    ?: return null
+            if (doc.textLength > 512_000) return null
+            val actualLanguage = psi.getCachedPsiFile(doc)?.language?.id
+            if (actualLanguage != null && !rules.accepts(project, source, actualLanguage))
+                return null
+            if (definition) return Candidate(source, doc, offset, true)
+            val score = symbols.score(source.nameWithoutExtension, excerpt(doc, offset, 1600))
+            return if (score > 0) Candidate(source, doc, offset, false, score) else null
+        }
+        for ((source, offset) in resolved) {
+            yield(candidate(source, offset, true) ?: continue)
+        }
+        val others = synchronized(recent) { recent.toList().asReversed().toMap(linkedMapOf()) }
+        val open = FileEditorManager.getInstance(project).openFiles.take(40)
+        open
+            .filter { symbols.mentions(it.nameWithoutExtension) }
+            .forEach { others.putIfAbsent(it, 0) }
+        open.take(12).forEach { others.putIfAbsent(it, 0) }
+        yieldAll(
+            others
+                .filterKeys { it !in resolved }
+                .entries
+                .take(24)
+                .mapNotNull { (source, offset) -> candidate(source, offset, false) }
+                .sortedByDescending { it.score },
+        )
     }
 
     private fun eligible(source: VirtualFile, rules: CompletionFiles): Boolean {

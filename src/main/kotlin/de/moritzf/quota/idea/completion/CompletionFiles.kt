@@ -1,10 +1,16 @@
 package de.moritzf.quota.idea.completion
 
+import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
+import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiFile
+import de.moritzf.proxy.fim.FimContext
+import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.quota.idea.settings.InlinePreferences
 import java.io.File
 import java.nio.file.FileSystems
@@ -16,13 +22,43 @@ internal class CompletionFiles(preferences: InlinePreferences) {
     private val disabled =
         preferences.disabledLanguages.split(',').filter(String::isNotBlank).toSet()
     private val matchers =
-        preferences.exclusions.split(',').map(String::trim).filter(String::isNotEmpty).map { pattern
-            ->
-            val glob = if (File.separatorChar == '\\') pattern.replace("/", "\\\\") else pattern
-            FileSystems.getDefault().getPathMatcher("glob:$glob")
-        }
+        preferences.exclusions
+            .split(',')
+            .map(String::trim)
+            .filter(String::isNotEmpty)
+            .flatMap { pattern -> listOf(pattern, pattern.removePrefix("**/")).distinct() }
+            .map { pattern ->
+                val glob = if (File.separatorChar == '\\') pattern.replace("/", "\\\\") else pattern
+                FileSystems.getDefault().getPathMatcher("glob:$glob")
+            }
 
-    fun accepts(project: Project, file: VirtualFile, language: String): Boolean {
+    /** The editor and lookup contributor must use identical permissions and caret windows. */
+    fun localContext(psi: PsiFile, document: Document, pos: Int, budget: Int): FimContext? {
+        val project = psi.project
+        val file = psi.virtualFile ?: return null
+        if (
+            project.isDisposed ||
+                project.completionPaused() ||
+                !TrustedProjects.isProjectTrusted(project) ||
+                pos !in 0..document.textLength ||
+                !accepts(project, file, psi.language.id)
+        )
+            return null
+        return FimContext(
+            FimSchema.UNKNOWN_CHAT,
+            document.getText(TextRange(maxOf(0, pos - budget), pos)),
+            document.getText(TextRange(pos, minOf(document.textLength, pos + budget / 3))),
+            file.name,
+            languageHint = file.extension ?: psi.language.id,
+        )
+    }
+
+    fun accepts(
+        project: Project,
+        file: VirtualFile,
+        language: String,
+        checkMarkers: Boolean = true,
+    ): Boolean {
         if (!file.isValid || file.isDirectory || file.fileType.isBinary || language in disabled)
             return false
         if (FileTypeManager.getInstance().isFileIgnored(file)) return false
@@ -36,7 +72,18 @@ internal class CompletionFiles(preferences: InlinePreferences) {
             if (current == root) break
             current = current.parent ?: return false
         }
-        return allowedPath(file.path.removePrefix(root.path).trimStart('/'))
+        if (!allowedPath(file.path.removePrefix(root.path).trimStart('/'))) return false
+        // Check the project and module independently. Marker lookup runs during background
+        // context capture, never during the provider selection event on the EDT.
+        if (checkMarkers && root.findChild(".noai") != null) return false
+        val base = project.basePath
+        if (base != null && base != root.path) {
+            if (file.path.startsWith("$base/") && !allowedPath(file.path.removePrefix("$base/")))
+                return false
+            if (checkMarkers && file.fileSystem.findFileByPath(base)?.findChild(".noai") != null)
+                return false
+        }
+        return true
     }
 
     internal fun allowedPath(relative: String): Boolean {
@@ -87,6 +134,8 @@ internal class CompletionFiles(preferences: InlinePreferences) {
                 "id_dsa",
                 ".npmrc",
                 ".netrc",
+                ".noai",
+                ".aiignore",
                 "credentials",
                 "credentials.json",
             )
