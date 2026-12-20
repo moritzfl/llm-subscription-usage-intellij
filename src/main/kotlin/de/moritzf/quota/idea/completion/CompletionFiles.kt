@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.completion
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileTypes.FileTypeManager
+import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.TextRange
@@ -19,8 +20,7 @@ import java.util.regex.PatternSyntaxException
 
 /** Match both the current file and every potential context source before reading its text. */
 internal class CompletionFiles(preferences: InlinePreferences) {
-    private val disabled =
-        preferences.disabledLanguages.split(',').filter(String::isNotBlank).toSet()
+    private val languages = CompletionLanguages(preferences)
     private val matchers =
         preferences.exclusions
             .split(',')
@@ -53,13 +53,26 @@ internal class CompletionFiles(preferences: InlinePreferences) {
         )
     }
 
+    /** A .js file can have JavaScript as its file type and ECMAScript 6 as its PSI language. */
+    fun acceptsLanguage(file: VirtualFile, language: String?): Boolean {
+        val type = (file.fileType as? LanguageFileType)?.language?.id
+        val id = language ?: type ?: return false
+        return languages.accepts(id, file.extension) &&
+            (type == null || type == id || languages.accepts(type, file.extension))
+    }
+
     fun accepts(
         project: Project,
         file: VirtualFile,
-        language: String,
+        language: String? = null,
         checkMarkers: Boolean = true,
     ): Boolean {
-        if (!file.isValid || file.isDirectory || file.fileType.isBinary || language in disabled)
+        if (
+            !file.isValid ||
+                file.isDirectory ||
+                file.fileType.isBinary ||
+                !acceptsLanguage(file, language)
+        )
             return false
         if (FileTypeManager.getInstance().isFileIgnored(file)) return false
         val index = ProjectFileIndex.getInstance(project)

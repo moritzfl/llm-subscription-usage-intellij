@@ -3,7 +3,6 @@ package de.moritzf.quota.idea.completion
 import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.editor.Document
-import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
@@ -23,8 +22,6 @@ internal class SourceVersion(private val file: VirtualFile, document: Document) 
         if (!current()) return false
         val language =
             PsiDocumentManager.getInstance(project).getCachedPsiFile(document)?.language?.id
-                ?: (file.fileType as? LanguageFileType)?.language?.id
-                ?: return false
         return rules.accepts(project, file, language)
     }
 }

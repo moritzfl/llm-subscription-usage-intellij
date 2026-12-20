@@ -21,7 +21,6 @@ import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.fileEditor.FileDocumentManager
-import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.UserDataHolderBase
@@ -95,8 +94,6 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
         val file = FileDocumentManager.getInstance().getFile(document) ?: return false
         val language =
             PsiDocumentManager.getInstance(project).getCachedPsiFile(document)?.language?.id
-                ?: (file.fileType as? LanguageFileType)?.language?.id
-                ?: ""
         // IntelliJ selects the first enabled provider. Leave excluded files to other providers.
         if (
             CompletionFiles.forPreferences(preferences)
@@ -262,6 +259,17 @@ class RequestSubscriptionCompletion : DumbAwareAction() {
 
     internal fun invoke(editor: Editor) {
         val handler = InlineCompletion.getHandlerOrNull(editor) ?: return
+        val project = editor.project ?: return
+        val file = FileDocumentManager.getInstance().getFile(editor.document) ?: return
+        val preferences = QuotaSettingsState.getInstance().inlinePreferences
+        val rules = CompletionFiles.forPreferences(preferences) ?: return
+        val language =
+            PsiDocumentManager.getInstance(project).getCachedPsiFile(editor.document)?.language?.id
+        if (!rules.acceptsLanguage(file, language)) {
+            HintManager.getInstance()
+                .showInformationHint(editor, message("settings.completion.languages.blocked"))
+            return
+        }
         handler.cancel()
         handler.invokeEvent(
             InlineCompletionEvent.ManualCall(editor, subscriptionId, UserDataHolderBase()),

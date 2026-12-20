@@ -75,14 +75,20 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
         )
     }
 
-    fun testFocusedTypingYieldsToOtherProvidersInsideWords() {
+    fun testFocusedTypingYieldsToOtherProvidersInsideWords() =
+        verifyTypingYields("Example.txt", "val x = get<caret>Name()")
+
+    fun testTypingYieldsToOtherProvidersForUnlistedLanguages() =
+        verifyTypingYields("example.toml", "answer = <caret>")
+
+    private fun verifyTypingYields(name: String, text: String) {
         val state = QuotaSettingsState.getInstance()
         val saved = state.state
         try {
             state.completionProfile = CompletionProfile(true, "fixture", "fixture")
             state.inlinePreferences = InlinePreferences()
             runInEdtAndWait {
-                myFixture.configureByText("Example.txt", "val x = get<caret>Name()")
+                myFixture.configureByText(name, text)
                 val competing = CompetingProvider()
                 installCompetingProvider(competing, oursFirst = true)
                 myFixture.type('U')

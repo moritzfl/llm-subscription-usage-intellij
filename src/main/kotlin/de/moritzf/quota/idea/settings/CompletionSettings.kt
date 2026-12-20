@@ -57,6 +57,7 @@ data class InlinePreferences(
     var relatedFiles: Boolean = false,
     var disabledLanguages: String = "",
     var exclusions: String = "",
+    var allOtherLanguages: Boolean = false,
 )
 
 /** Pin discovery and inference to the exact selected login, including draft credentials. */

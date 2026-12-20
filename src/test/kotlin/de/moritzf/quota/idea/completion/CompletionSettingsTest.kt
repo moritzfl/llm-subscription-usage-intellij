@@ -1,5 +1,7 @@
 package de.moritzf.quota.idea.completion
 
+import com.intellij.openapi.util.JDOMUtil
+import com.intellij.util.xmlb.XmlSerializer
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.settings.CompletionPolicy
 import de.moritzf.quota.idea.settings.CompletionProfile
@@ -15,6 +17,75 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CompletionSettingsTest {
+    @Test
+    fun allOthersRequiresOptInForNewLanguagesAndUnfamiliarExtensions() {
+        val defaults = CompletionLanguages(InlinePreferences())
+        val enabled = CompletionLanguages(InlinePreferences(allOtherLanguages = true))
+        for ((language, extension) in
+            listOf(
+                "JAVA" to "java",
+                "kotlin" to "kts",
+                "TEXT" to "txt",
+                "Python" to "PY",
+                "TypeScript JSX" to "tsx",
+                "Scala 3" to "scala",
+                "sbt" to "sbt",
+                "HCL-Terraform" to "tf",
+                "Markdown" to "md",
+                "Properties" to "properties",
+            )) {
+            assertTrue(defaults.accepts(language, extension))
+        }
+        for ((language, extension) in
+            listOf(
+                "NewPlugin" to "java",
+                "NewPlugin" to "example",
+                "TEXT" to "log",
+                "TEXT" to null,
+                "Python" to "pyw",
+                "JAVA" to "txt",
+                "TOML" to "toml",
+            )) {
+            assertFalse(defaults.accepts(language, extension))
+            assertTrue(enabled.accepts(language, extension))
+        }
+        val excluded =
+            CompletionLanguages(
+                InlinePreferences(disabledLanguages = "JAVA,NewPlugin", allOtherLanguages = true),
+            )
+        assertFalse(excluded.accepts("JAVA", "java"))
+        assertFalse(excluded.accepts("NewPlugin", "example"))
+    }
+
+    @Test
+    fun legacySettingsDefaultToListedLanguagesAndPersistExplicitOptIn() {
+        fun load(xml: String) =
+            QuotaSettingsState().apply {
+                loadState(
+                    XmlSerializer.deserialize(JDOMUtil.load(xml), QuotaSettingsState::class.java),
+                )
+            }
+        val state =
+            load(
+                """
+                <component name="OpenAiUsageQuotaSettings">
+                  <option name="inlinePreferences">
+                    <InlinePreferences><option name="disabledLanguages" value="JAVA,NewPlugin" /></InlinePreferences>
+                  </option>
+                </component>
+                """
+                    .trimIndent(),
+            )
+        val original = InlinePreferences(disabledLanguages = "JAVA,NewPlugin")
+        assertEquals(original, state.inlinePreferences)
+        for (enabled in listOf(true, false)) {
+            val preferences = original.copy(allOtherLanguages = enabled)
+            QuotaSettingsDraft.from(state).copy(inlinePreferences = preferences).applyTo(state)
+            val xml = JDOMUtil.write(XmlSerializer.serialize(state.state))
+            assertEquals(preferences, load(xml).inlinePreferences)
+        }
+    }
+
     @Test
     fun profileIsOptInAndIndependentOfServerAndRemovedAccount() {
         val state = QuotaSettingsState()

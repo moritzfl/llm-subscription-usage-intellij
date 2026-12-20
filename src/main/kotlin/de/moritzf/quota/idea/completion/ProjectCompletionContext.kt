@@ -8,7 +8,6 @@ import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
-import com.intellij.openapi.fileTypes.LanguageFileType
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.IndexNotReadyException
@@ -212,7 +211,7 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                     ?: return null
             if (doc.textLength > 512_000) return null
             val actualLanguage = psi.getCachedPsiFile(doc)?.language?.id
-            if (actualLanguage != null && !rules.accepts(project, source, actualLanguage))
+            if (actualLanguage != null && !rules.acceptsLanguage(source, actualLanguage))
                 return null
             if (definition) return Candidate(source, doc, offset, true)
             val score = symbols.score(source.nameWithoutExtension, excerpt(doc, offset, 1600))
@@ -237,11 +236,8 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         )
     }
 
-    private fun eligible(source: VirtualFile, rules: CompletionFiles): Boolean {
-        if (!source.isValid || source.length > 512_000) return false
-        val language = (source.fileType as? LanguageFileType)?.language?.id ?: return false
-        return rules.accepts(project, source, language)
-    }
+    private fun eligible(source: VirtualFile, rules: CompletionFiles) =
+        source.isValid && source.length <= 512_000 && rules.accepts(project, source)
 
     private fun excerpt(document: Document, offset: Int, size: Int): String {
         val near = (offset - size / 4).coerceIn(0, maxOf(0, document.textLength - size))
