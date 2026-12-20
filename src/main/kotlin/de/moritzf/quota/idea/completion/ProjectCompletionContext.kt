@@ -15,10 +15,12 @@ import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiComment
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiNameIdentifierOwner
 import com.intellij.psi.PsiNamedElement
+import com.intellij.psi.util.PsiTreeUtil
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimFileSlice
 import de.moritzf.quota.idea.settings.QuotaSettingsState
@@ -99,10 +101,24 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                         left -= cost
                     }
                 }
-                for (offset in referenceOffsets(doc, pos, context.prefix, symbols)) {
+                val head = doc.getText(TextRange(0, minOf(4096, pos)))
+                val receiver = symbols.receiverOffset(pos)
+                for (offset in symbols.referenceOffsets(pos, head)) {
                     ProgressManager.checkCanceled()
                     if (candidates.size >= 3) break
-                    val target = file.findReferenceAt(offset)?.resolve() ?: continue
+                    // Resolving words in comments can start unrelated plugin reference providers.
+                    val leaf = file.findElementAt(offset) ?: continue
+                    if (PsiTreeUtil.getParentOfType(leaf, PsiComment::class.java, false) != null)
+                        continue
+                    val reference = file.findReferenceAt(offset)?.resolve() ?: continue
+                    val target =
+                        if (
+                            offset == receiver &&
+                                reference.containingFile == file &&
+                                reference is PsiNameIdentifierOwner
+                        )
+                            declaredType(file, doc, reference) ?: continue
+                        else reference
                     val source = target.containingFile?.virtualFile ?: continue
                     if (source != current && target is PsiNamedElement && eligible(source, rules))
                         candidates.putIfAbsent(source, target.textOffset)
@@ -129,6 +145,27 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         return RelatedContext(slices, versions)
     }
 
+    /** Follow one explicit type on a local receiver. Never walk its initializer or its body. */
+    private fun declaredType(
+        file: PsiFile,
+        doc: Document,
+        declaration: PsiNameIdentifierOwner,
+    ): PsiNamedElement? {
+        val name = declaration.nameIdentifier?.textRange ?: return null
+        val range = declaration.textRange ?: return null
+        if (!range.contains(name) || range.endOffset > doc.textLength) return null
+        val start = maxOf(range.startOffset, name.startOffset - 128)
+        val end = minOf(range.endOffset, name.endOffset + 128)
+        val after = doc.getText(TextRange(name.endOffset, end))
+        val before = doc.getText(TextRange(start, name.startOffset))
+        val offset =
+            followingType.find(after)?.groups?.get(1)?.let { name.endOffset + it.range.first }
+                ?: precedingType.find(before)?.groups?.get(1)?.let { start + it.range.first }
+                ?: return null
+        ProgressManager.checkCanceled()
+        return file.findReferenceAt(offset)?.resolve() as? PsiNamedElement
+    }
+
     private fun enclosingSignatures(
         file: PsiFile,
         doc: Document,
@@ -149,23 +186,6 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                 val start = doc.getLineStartOffset(line)
                 doc.getText(TextRange(start, minOf(doc.getLineEndOffset(line), start + 180))).trim()
             }
-
-    private fun referenceOffsets(doc: Document, pos: Int, prefix: String, symbols: RelatedSymbols) =
-        buildSet {
-            add(pos - 1)
-            val near = prefix.takeLast(256)
-            identifier.findAll(near).toList().takeLast(6).asReversed().forEach {
-                add(pos - near.length + it.range.first)
-            }
-            val head = doc.getText(TextRange(0, minOf(4096, pos)))
-            importName
-                .findAll(head)
-                .filter {
-                    symbols.mentions(it.value.substringAfterLast('.').substringAfterLast(' '))
-                }
-                .take(6)
-                .forEach { add(it.range.last) }
-        }
 
     private data class Candidate(
         val source: VirtualFile,
@@ -234,8 +254,8 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         )
     }
 
-    companion object {
-        private val importName = Regex("""(?m)^\s*(?:from|import|using)\s+[\w.]+""")
-        private val identifier = Regex("""[A-Za-z_]\w{2,}""")
+    private companion object {
+        val followingType = Regex("""^\s*:\s*([\p{L}_][\p{L}\p{N}_]*)""")
+        val precedingType = Regex("""([\p{L}_][\p{L}\p{N}_]*)\s+$""")
     }
 }

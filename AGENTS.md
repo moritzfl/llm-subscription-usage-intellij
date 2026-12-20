@@ -11,7 +11,7 @@ For provider/model freshness reviews, load the project-local `provider-drift-aud
 ## Validation and boundaries
 
 - Format with `./gradlew ktfmtFormat`; verify with `./gradlew ktfmtCheck` (also in `check`/CI). During edits use focused `./gradlew test --tests some.TestName`. Before broad commits run `./gradlew test verifyPlugin buildPlugin --no-parallel` and `rtk git diff --check`. Keep Gradle runs sequential.
-- Run `./gradlew test -PeditorFixture` separately for native completion changes. Its IntelliJ fixture owns ApplicationManager and cannot share a JVM with MockApplication tests.
+- Run `./gradlew test -PeditorFixture` separately for native completion changes. `*EditorFixtureTest` classes own ApplicationManager and cannot share a JVM with MockApplication tests. Keep the bundled Java plugin test-only; production context retrieval uses language-independent PSI.
 - `ArchitectureBoundariesTest` uses ArchUnit/JUnit 5 on production bytecode, including generated classes. Exceptions must name documented class pairs; do not substitute source/import scans. Shared quota code may depend on libraries/shared code, never provider/proxy/IDE implementations. Shared PDF helpers belong in `quota.shared.document`.
 - Use coroutine virtual time for polling/timeouts. Stop proxy test servers with `gracePeriodMillis = 0` after assertions; keep bounded waits for genuinely concurrent work.
 - Preserve IntelliJ runtime APIs, including `IntelliJVirtualThreads.ofVirtual()`; its verifier warnings are expected. Intentional `@Suppress("UnstableApiUsage")` is acceptable.

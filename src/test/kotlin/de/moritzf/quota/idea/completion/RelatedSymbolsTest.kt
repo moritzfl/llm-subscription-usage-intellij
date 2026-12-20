@@ -12,7 +12,7 @@ class RelatedSymbolsTest {
         RelatedSymbols(
             FimContext(
                 FimSchema.UNKNOWN_CHAT,
-                "import app.OldType\n" +
+                "import app.OldType\nval old: OldType\n" +
                     " ".repeat(300) +
                     "class Checkout { fun total(cart: Basket) = ",
                 "\n}\nval tax: TaxRate",
@@ -29,5 +29,28 @@ class RelatedSymbolsTest {
         assertFalse(symbols.mentions("Check"))
         assertEquals(0, symbols.score("Unrelated", "val cart = cart + cart"))
         assertEquals(0, symbols.score("Unrelated", "class Account { fun login() = true }"))
+    }
+
+    @Test
+    fun unusedImportsDoNotSelectClosedOrOpenFiles() {
+        val head = "import rates.Unused;\nimport rates.TaxRate;\nimport static rates.Money.round;\n"
+        val prefix = head + "TaxRate tax;\nreturn round(tax."
+        val symbols = RelatedSymbols(FimContext(FimSchema.QWEN, prefix, ""))
+        val offsets = symbols.referenceOffsets(prefix.length, head)
+        assertEquals(0, symbols.score("Unused", "class Unused {}"))
+        assertFalse(offsets.any { it < head.indexOf('\n') })
+        assertTrue(head.indexOf("TaxRate;") + "TaxRate".lastIndex in offsets)
+        assertTrue(head.indexOf("round;") + "round".lastIndex in offsets)
+    }
+
+    @Test
+    fun receiverOffsetsReferToTheOriginalDocument() {
+        for (prefix in listOf("return cart.", "return cart?.sub", "this.cart.sub")) {
+            val symbols = RelatedSymbols(FimContext(FimSchema.QWEN, prefix, ""))
+            assertEquals(
+                9000 + prefix.indexOf("cart"),
+                symbols.receiverOffset(9000 + prefix.length),
+            )
+        }
     }
 }

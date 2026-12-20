@@ -104,6 +104,10 @@ dependencies {
         bundledModules(providers.gradleProperty("platformBundledModules").map { it.split(',') })
 
         testFramework(TestFrameworkType.Platform)
+        // Load Java PSI only in the isolated editor fixture. Production works in non-Java IDEs.
+        if (providers.gradleProperty("editorFixture").isPresent) {
+            testBundledPlugin("com.intellij.java")
+        }
     }
 }
 
@@ -167,9 +171,9 @@ tasks {
         // The real IDE fixture owns ApplicationManager. Keep it separate from MockApplication
         // tests.
         if (providers.gradleProperty("editorFixture").isPresent) {
-            filter { includeTestsMatching("*SubscriptionEditorFixtureTest") }
+            filter { includeTestsMatching("*EditorFixtureTest") }
         } else {
-            filter { excludeTestsMatching("*SubscriptionEditorFixtureTest") }
+            filter { excludeTestsMatching("*EditorFixtureTest") }
         }
     }
 

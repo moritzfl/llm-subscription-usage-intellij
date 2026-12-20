@@ -2,6 +2,21 @@
 
 The editor and the settings preview call a subscription provider in process. They work with the local proxy disabled. The external `/v1/completions` endpoint has its own model selection, request limits and HTTP lifecycle.
 
+## Legacy AI Assistant comparison
+
+The reference is JetBrains' [custom completion provider](https://www.jetbrains.com/help/ai-assistant/use-custom-models.html#ai-completion-provider) and [editor behavior](https://www.jetbrains.com/help/ai-assistant/code-completion.html). The scope here is insertion at the caret in trusted project files.
+
+| Legacy control or behavior | LLM Subscription Usage | Regression coverage |
+| --- | --- | --- |
+| API key, URL, model, connection test | Reuse an account. Test AI Completion requests an insertion with the draft model and a fixed sample. | `CompletionSettingsTest`, `CompletionSettingsPanelTest`, `DirectFimTest` |
+| Model context, output limit and prompt schema | Advanced settings separate input and output limits. Auto selects a known format; custom endpoints also offer explicit FIM schemas. | `DirectFimTest` |
+| Automatic and manual invocation, Tab, partial acceptance and dismissal | Editor suggestions require opt-in. IntelliJ handles the editing actions. Request Subscription Completion targets this provider even when another provider comes first. | `SubscriptionEditorFixtureTest` |
+| Language selection, comments, multiple lines, completion popup | Inline settings list languages registered by the IDE. Popup completion can reuse a matching suggestion and extend a selected identifier. | `SubscriptionEditorFixtureTest`, `InsertionFilterTest` |
+| Focused, Balanced and Creative | These policies vary automatic triggers, line limits and repetition filtering. JetBrains' learned filtering and model ranking are proprietary. | `InsertionFilterTest`, `DirectFimTest` |
+| Project-aware completion | Related files require separate opt-in. The editor uses IntelliJ references, enclosing declarations and bounded excerpts from relevant open or recently edited files. | `JavaEditorFixtureTest`, `SubscriptionEditorFixtureTest`, `RelatedSymbolsTest` |
+
+AI Chat input, commit message fields, JetBrains' local model downloads and next edit prediction are outside this editor FIM integration. The fixtures check observable behavior; they cannot establish equal model quality.
+
 ## Where to make a change
 
 | Concern | Owner |
@@ -10,7 +25,7 @@ The editor and the settings preview call a subscription provider in process. The
 | Editor setup check | `CompletionSetupCheck` reads the inline extension list, active keymap, IDE popup settings and available project state on demand. It never simulates editor events, reads another plugin’s settings files or calls a model. |
 | Invocation, language selection, privacy and filtering preferences | `SubscriptionInlineConfigurable` edits `InlinePreferences`. `SettingsApplyCoordinator` publishes applied changes. |
 | IntelliJ events and insertion | `SubscriptionInlineProvider` supplies gray text. IntelliJ owns rendering, key bindings, acceptance and partial acceptance. `SubscriptionPopupContributor` reuses a matching result. |
-| Source selection | `CompletionFiles` checks access and captures the caret window. `ProjectCompletionContext` resolves references and ranks bounded excerpts with `RelatedSymbols`. |
+| Source selection | `CompletionFiles` checks access and captures the caret window. `RelatedSymbols` finds nearby identifiers, member accesses and relevant imports. `ProjectCompletionContext` resolves references and ranks bounded excerpts. |
 | Request lifecycle | `EditorCompletionService` owns cancellation, the account catalog cache, pacing and per-editor `CompletionHistory`. `EditorInference` applies rate limits, quota checks and timeouts. |
 | Model protocol | `DirectFim` resolves the model and route once. `CompletionFormat` budgets and encodes the prompt. `proxy.fim` owns shared payload construction, model eligibility and sanitization. `InsertionFilter` reconciles editor punctuation and line limits. |
 | Provider-specific behavior | Register the provider in `ProviderCatalog`. Its `SubscriptionProxyProvider` handles auth, upstream routing and response adaptation. `callDirect` bridges that contract to in-process callers. |
@@ -19,6 +34,7 @@ The editor and the settings preview call a subscription provider in process. The
 
 - Keep provider selection cheap. IntelliJ can stop at the first enabled provider. Capture editor text in a cancellable read action, then release the read lock before discovery or inference.
 - Check trust, pause state, language and file exclusions before collecting text. Apply source rules to each related document. `EditorSnapshot` checks permissions and source versions again after model discovery, before any code is sent. Only resolve references with committed PSI and available indexes. Never wait for indexing or scan a project on a keystroke.
+- When a member access resolves to a local field or parameter, check its explicit type once. For example, `cart.` can lead to `Basket.java` through `Basket cart`, even when the declaration is outside the prompt. This is a bounded lookup through the IDE's language plugin. Inferred types and chained expressions may have no usable declaration.
 - Keep requests pinned to the selected account. A quota limit can suppress inference; it must never move source code to another account. Keep provider bodies, prompts and exception text out of editor hints and logs.
 - Emit only extensions of already displayed text. Discard results after settings or document changes. The popup checks cached source versions without loading documents or invoking the model.
 - Capture test drafts on the EDT. Run the fixed sample in the background. `CompletionTarget.Editor` exercises the editor schema, stream and insertion filter; `CompletionTarget.Proxy` follows the external endpoint’s advertised format.
@@ -27,4 +43,30 @@ The editor and the settings preview call a subscription provider in process. The
 
 `ArchitectureBoundariesTest` checks production bytecode for dependencies on HTTP handlers, concrete providers and settings panels. `DirectFimTest` exercises native and chat payloads, split streams and cancellation. `EditorInferenceTest` covers quota routing, manual retries and timeouts. `CompletionSettingsPanelTest` checks draft behavior and writes setup screenshots under `build/reports/ui`.
 
-Run `./gradlew test -PeditorFixture` separately. The IntelliJ fixture owns the application instance and uses a loopback model server. It exercises editor actions, acceptance, popup reuse and project exclusions. A competing test provider and a temporary keymap exercise setup checks and targeted manual requests. Live account behavior and interactions with third-party plugins require separate IDE testing.
+Run `./gradlew test -PeditorFixture` separately. The IntelliJ fixtures own the application instance and use a loopback model server. `SubscriptionEditorFixtureTest` exercises editor actions, acceptance, popup reuse and project exclusions. A competing test provider and a temporary keymap exercise setup checks and targeted manual requests.
+
+`JavaEditorFixtureTest` loads the bundled Java plugin for tests only. It keeps reference targets closed, checks the Qwen prompt received by the server, accepts the suggestion with Tab and checks the resulting Java syntax and references. Closed files prevent the open-file fallback from hiding a broken lookup. Live account behavior and interactions with third-party plugins require separate IDE testing.
+
+### Checking a model with related context
+
+Use a disposable Java project with two files in the same source root. Keep `Basket.java` closed:
+
+```java
+public interface Basket {
+    int subtotalInCents();
+}
+```
+
+In `Checkout.java`, replace `<caret>` with the insertion point:
+
+```java
+class Checkout {
+    int total(Basket cart) {
+        return cart.<caret>;
+    }
+}
+```
+
+Invoke **Request Subscription Completion** with **Include related project files** off, then repeat from the same starting text with it on. After accepting each suggestion, use **Go to Declaration** on the inserted method. A syntactically valid call can still refer to a missing method.
+
+In a local IntelliJ fixture with [Qwen2.5-Coder-0.5B, 4-bit](https://huggingface.co/mlx-community/Qwen2.5-Coder-0.5B-4bit/tree/f8c367d0fcad27da91fdc1e8be675ad3c7b08e0a) and greedy decoding, the first call produced `getTotal()` (unresolved). With the interface in the prompt, the model produced `subtotalInCents()` followed by a file separator and more text. Tab inserted only the call, which resolved to `Basket.java`. This example illustrates the check; other models can produce different results.
