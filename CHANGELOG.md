@@ -2,10 +2,18 @@
 
 ## [Unreleased]
 
-- The new monochrome plugin logo pairs a usage gauge with a star. It appears in the percentage bar preview and stays legible at 16 pixels in the status bar and main toolbar.
-- The **Indicator** tab now has three sections: **Quota display**, **Indicator**, and **Popup**. The shared **Show** menu replaces the remaining quota checkbox with **Used quota** and **Remaining quota**.
-- Choose **Usage colors**, **Monochrome**, or **IDE progress bar** independently for the indicator and popup. Live previews show the indicator and a sample subscription with limits and reset times. Usage colors adapt to the IDE theme for better contrast and turn orange at 70% used. Existing monochrome settings carry over to both displays.
-- JetBrains AI browser login keeps the last quota visible during temporary sign-in failures and can recover from an expired license ID token or a login refreshed by another IDE.
+## [1.35.0] - 2026-12-20
+
+- Choose **Usage colors**, **Monochrome**, or **IDE progress bar** separately for the indicator and popup. Usage colors adapt to the IDE theme for better contrast and turn orange at 70% used and red at 90%. Existing monochrome settings carry over to both displays.
+- The **Indicator** tab now has three sections: **Quota display**, **Indicator**, and **Popup**. Use **Show** to switch between **Used quota** and **Remaining quota**. Live previews show the indicator and a sample subscription with limits and reset times.
+- The new monochrome plugin logo pairs a usage gauge with a star. The percentage bar preview always uses this logo, while the live bar shows the provider’s icon.
+- JetBrains AI browser login can recover when a license token expires or another IDE refreshes the session. Temporary sign-in failures keep the last quota visible. Settings distinguish a login check in progress from an expired login.
+- **Audio:** OpenAI/Codex transcription stays available. Removed experimental Codex speech output and its bundled WebRTC libraries. For `subscription_text_to_speech` and `subscription_list_voices`, specify `provider`: `SUPERGROK`, `MISTRAL`, or `MINIMAX`.
+- All three MCP audio tools accept an account name or ID. Mistral defaults to Voxtral Mini Transcribe 3, lists preset and saved voices with pagination, and accepts reference audio on its own. MiniMax requests the full voice list. SuperGrok detects the language for speech synthesis, and the proxy lists its speech and transcription models.
+- `subscription_tools_status` reports each account’s configuration separately from cached quota. It checks for a MiniMax subscription key before reporting search, media, vision, or proxy access as configured.
+- `subscription_quota` keeps logins separate. When rate-limited, it returns the last successful reading marked stale, or an error if none exists. This also covers SuperGrok and LiteLLM.
+- MiniMax image generation uses H3 Image. The proxy also offers H3 Image Highspeed and retains `mm-image-01`. Failed downloads no longer resubmit MiniMax or SuperGrok generation requests.
+- MiniMax can read M Plan’s percentage-only quota report. Image generation, M4 and DeepSeek Flash stay available after the five-hour limit when weekly quota remains. MiniMax tools and the proxy use `api.minimax.cn` for China. In Auto mode, key checks try CN only if Global rejects the key.
 
 ## [1.34.0] - 2026-12-18
 
@@ -890,7 +898,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.34.0...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.35.0...HEAD
+[1.35.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.34.0...1.35.0
 [1.34.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.33.0...1.34.0
 [1.33.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.32.0...1.33.0
 [1.32.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.31.1...1.32.0
