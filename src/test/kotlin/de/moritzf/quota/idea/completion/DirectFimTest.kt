@@ -145,13 +145,13 @@ class DirectFimTest {
             val first = CompletableDeferred<String>()
             val work =
                 launch(Dispatchers.IO) {
-                    DirectFim.complete(
-                        SubscriptionModelCatalog(listOf(provider)),
-                        CompletionsConfig(true, "api-one/starcoder"),
-                        context,
-                    ) {
-                        first.complete(it)
-                    }
+                    DirectFim(
+                            SubscriptionModelCatalog(listOf(provider)),
+                            CompletionsConfig(true, "api-one/starcoder"),
+                        )
+                        .complete(context) {
+                            first.complete(it)
+                        }
                 }
             withTimeout(10_000) {
                 assertEquals("first", first.await())
@@ -206,7 +206,7 @@ data: [DONE]
             val catalog = SubscriptionModelCatalog(listOf(provider))
             val config = CompletionsConfig(true, "api-one/qwen2.5-coder")
             val partial = mutableListOf<String>()
-            val result = DirectFim.complete(catalog, config, context, onLines = { partial += it })
+            val result = DirectFim(catalog, config).complete(context) { partial += it }
             assertEquals("hö\nmore", result.text)
             assertEquals(listOf("hö"), partial)
             assertEquals("/v1/completions", requests.first().first)
@@ -221,28 +221,27 @@ data: [DONE]
             assertTrue(native.getValue("stop").jsonArray.size <= 4)
             assertEquals(
                 "hö",
-                DirectFim.complete(
+                DirectFim(
                         catalog,
                         config,
-                        context,
                         CompletionTarget.Editor(
                             CompletionFormat.PREFIX_SUFFIX,
                             InlinePreferences(multiline = false),
                         ),
-                        onLines = {},
                     )
+                    .complete(context, onLines = {})
                     .text,
             )
             assertTrue(requests.last().second.contains("\"suffix\":"))
             assertTrue(requests.last().second.contains("\"max_tokens\":64"))
             assertEquals(
                 "a + b",
-                DirectFim.complete(
+                DirectFim(
                         catalog,
                         config,
-                        context,
                         CompletionTarget.Editor(CompletionFormat.CHAT),
                     )
+                    .complete(context)
                     .text,
             )
             assertEquals("/v1/chat/completions", requests.last().first)

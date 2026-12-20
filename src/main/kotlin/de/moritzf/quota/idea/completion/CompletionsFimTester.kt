@@ -59,13 +59,11 @@ internal object CompletionsFimTester {
                 languageHint = "kt",
             )
         val result =
-            DirectFim.complete(
-                catalog,
-                config,
-                context,
-                target,
-                onLines = if (target is CompletionTarget.Editor) { _ -> } else null,
-            )
+            DirectFim(catalog, config, target)
+                .complete(
+                    context,
+                    onLines = if (target is CompletionTarget.Editor) { _ -> } else null,
+                )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
         if (result.status !in 200..<300) {
             return CompletionsFimTestResult(

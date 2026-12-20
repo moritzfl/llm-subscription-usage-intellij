@@ -31,6 +31,9 @@ internal object AccountResolver {
         rateLimitedUntilMs[accountId] = nowMs + RATE_LIMIT_STICKY_MS
     }
 
+    fun isRateLimited(accountId: String, nowMs: Long = System.currentTimeMillis()) =
+        (rateLimitedUntilMs[accountId] ?: 0L) > nowMs
+
     fun clearRateLimited(accountId: String) {
         rateLimitedUntilMs.remove(accountId)
     }
@@ -124,10 +127,7 @@ internal object AccountResolver {
         model: String? = null,
         proxyRoute: SubscriptionProxyRoute? = null,
     ): Boolean {
-        val stickyUntil = rateLimitedUntilMs[account.id]
-        if (stickyUntil != null && stickyUntil > nowMs) {
-            return true
-        }
+        if (isRateLimited(account.id, nowMs)) return true
         val quota = quotaLookup(account.id) ?: return false
         return isHardStop(quota, capability, model, proxyRoute)
     }

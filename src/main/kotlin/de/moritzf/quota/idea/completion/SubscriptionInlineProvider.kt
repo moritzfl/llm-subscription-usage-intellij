@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.completion
 
+import com.intellij.codeInsight.hint.HintManager
 import com.intellij.codeInsight.inline.completion.DebouncedInlineCompletionProvider
 import com.intellij.codeInsight.inline.completion.InlineCompletion
 import com.intellij.codeInsight.inline.completion.InlineCompletionEvent
@@ -15,6 +16,7 @@ import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
@@ -34,6 +36,8 @@ import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.QuotaUiUtil
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private val subscriptionId =
     InlineCompletionProviderID("de.moritzf.quota.idea.completion.SubscriptionInlineProvider")
@@ -190,6 +194,29 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 local.copy(prefix = prefix + continuation, extraFiles = related) to continuation
             } ?: return InlineCompletionSuggestion.Empty
         val (context, continuation) = snapshot
+        fun current() =
+            doc.modificationStamp == stamp &&
+                settings.completionProfile === profile &&
+                settings.inlinePreferences === prefs
+
+        suspend fun showIssue(issue: CompletionUpdate.Issue) =
+            withContext(Dispatchers.EDT) {
+                val editor = request.editor
+                val project = editor.project ?: return@withContext
+                if (
+                    !editor.isDisposed &&
+                        !project.isDisposed &&
+                        current() &&
+                        editor.caretModel.offset == request.endOffset &&
+                        !project.completionPaused()
+                ) {
+                    HintManager.getInstance()
+                        .showInformationHint(
+                            editor,
+                            message("settings.completion.issue.${issue.name}"),
+                        )
+                }
+            }
         return InlineCompletionSingleSuggestion.build {
             var shown = ""
             service<EditorCompletionService>()
@@ -203,16 +230,16 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                     request.event is InlineCompletionEvent.Backspace,
                 )
                 .collect { result ->
-                    if (
-                        doc.modificationStamp != stamp ||
-                            settings.completionProfile !== profile ||
-                            settings.inlinePreferences !== prefs
-                    )
-                        return@collect
-                    val text = continuation + result
-                    if (text.startsWith(shown) && text.length > shown.length) {
-                        emit(InlineCompletionGrayTextElement(text.substring(shown.length)))
-                        shown = text
+                    if (!current()) return@collect
+                    when (result) {
+                        is CompletionUpdate.Issue -> if (shown.isEmpty()) showIssue(result)
+                        is CompletionUpdate.Insert -> {
+                            val text = continuation + result.text
+                            if (text.startsWith(shown) && text.length > shown.length) {
+                                emit(InlineCompletionGrayTextElement(text.substring(shown.length)))
+                                shown = text
+                            }
+                        }
                     }
                 }
         }

@@ -8,7 +8,6 @@ import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimModels
 import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
-import de.moritzf.proxy.subscription.SubscriptionProxyModel
 import de.moritzf.proxy.subscription.SubscriptionProxyRequest
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 import de.moritzf.proxy.subscription.callDirect
@@ -32,23 +31,42 @@ internal sealed interface CompletionTarget {
 internal data class FimResult(val status: Int, val text: String, val detail: String)
 
 /** Both preview and editor use this path for model selection, streaming and final insertion. */
-internal object DirectFim {
-    suspend fun complete(
-        catalog: SubscriptionModelCatalog,
-        config: CompletionsConfig,
-        context: FimContext,
-        target: CompletionTarget = CompletionTarget.Editor(),
-        onLines: ((String) -> Unit)? = null,
-    ): FimResult {
-        val model =
-            FimModels.resolve(catalog, config.modelLocalId)
-                ?: error(message("modelTest.completion.unavailable"))
+internal class DirectFim(
+    catalog: SubscriptionModelCatalog,
+    private val config: CompletionsConfig,
+    private val target: CompletionTarget = CompletionTarget.Editor(),
+) {
+    val model =
+        FimModels.resolve(catalog, config.modelLocalId)
+            ?: error(message("modelTest.completion.unavailable"))
+    private val format =
+        when (target) {
+            CompletionTarget.Proxy ->
+                if (FimModels.isNativeFimId(model)) CompletionFormat.PREFIX_SUFFIX
+                else CompletionFormat.CHAT
+            is CompletionTarget.Editor -> target.format.resolve(model)
+        }
+    val route =
+        if (format == CompletionFormat.CHAT) SubscriptionProxyRoute.CHAT_COMPLETIONS
+        else SubscriptionProxyRoute.COMPLETIONS
+
+    init {
         require(FimModels.isEligible(model)) { message("modelTest.completion.ineligible") }
-        val provider =
-            checkNotNull(catalog.providerFor(model)) {
-                message("modelTest.completion.configureAccount")
-            }
-        val request = prepare(model, config, context, target, onLines != null)
+        require(
+            CompletionFormat.isCustom(model) || format == CompletionFormat.AUTO.resolve(model),
+        ) {
+            message("modelTest.completion.ineligible")
+        }
+    }
+
+    private val provider =
+        checkNotNull(catalog.providerFor(model)) {
+            message("modelTest.completion.configureAccount")
+        }
+
+    suspend fun complete(context: FimContext, onLines: ((String) -> Unit)? = null): FimResult {
+        currentCoroutineContext().ensureActive()
+        val request = prepare(context, onLines != null)
         val stream = FimStream(request, context, target, onLines)
         val job = currentCoroutineContext()
         val response =
@@ -84,32 +102,15 @@ internal object DirectFim {
         val stops: List<String>,
     )
 
-    private fun prepare(
-        model: SubscriptionProxyModel,
-        config: CompletionsConfig,
-        context: FimContext,
-        target: CompletionTarget,
-        streaming: Boolean,
-    ): Request {
-        val format: CompletionFormat
+    private fun prepare(context: FimContext, streaming: Boolean): Request {
         val fim: FimContext
         val limit: Int
         when (target) {
             CompletionTarget.Proxy -> {
-                format =
-                    if (FimModels.isNativeFimId(model)) CompletionFormat.PREFIX_SUFFIX
-                    else CompletionFormat.CHAT
                 fim = CompletionsGuard.budget(context, config.maxPromptChars)
                 limit = CompletionsGuard.clampMaxTokens(null, config)
             }
             is CompletionTarget.Editor -> {
-                format = target.format.resolve(model)
-                require(
-                    CompletionFormat.isCustom(model) ||
-                        format == CompletionFormat.AUTO.resolve(model),
-                ) {
-                    message("modelTest.completion.ineligible")
-                }
                 val limits = format.limits(config, model, target.preferences)
                 fim = format.budget(context, limits.maxPromptChars)
                 limit = limits.maxOutputTokens
@@ -124,12 +125,8 @@ internal object DirectFim {
                 stream = streaming,
                 stop = if (singleLine) listOf("\n") else emptyList(),
             )
-        val native = format != CompletionFormat.CHAT
-        val route =
-            if (native) SubscriptionProxyRoute.COMPLETIONS
-            else SubscriptionProxyRoute.CHAT_COMPLETIONS
         val body =
-            if (native) {
+            if (route == SubscriptionProxyRoute.COMPLETIONS) {
                 FimPayload.nativeBody(model.localId, request, format.encode(fim), limit)
             } else {
                 FimPayload.chatBody(

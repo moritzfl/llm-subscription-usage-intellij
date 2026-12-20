@@ -12,12 +12,9 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
-import de.moritzf.proxy.fim.CompletionsGuard
 import de.moritzf.proxy.fim.FimContext
-import de.moritzf.proxy.fim.GuardDecision
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
-import de.moritzf.quota.idea.common.rethrowIfCancellation
-import de.moritzf.quota.idea.settings.AccountResolver
+import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.settings.CompletionProfile
 import de.moritzf.quota.idea.settings.InlinePreferences
 import de.moritzf.quota.idea.settings.QuotaSettingsListener
@@ -35,11 +32,18 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withTimeoutOrNull
 
 @Service(Service.Level.APP)
 internal class EditorCompletionService : Disposable {
-    private val guard = CompletionsGuard()
+    private val inference =
+        EditorInference(
+            catalog = ::models,
+            cachedQuota = { accountId ->
+                ApplicationManager.getApplication()
+                    .getServiceIfCreated(QuotaUsageService::class.java)
+                    ?.getLastQuota(accountId)
+            },
+        )
 
     private data class Active(val project: Project, val job: Job)
 
@@ -137,76 +141,45 @@ internal class EditorCompletionService : Disposable {
         position: Int,
         manual: Boolean,
         cacheOnly: Boolean,
-    ) = channelFlow {
-        val project = editor.project ?: return@channelFlow
-        if (project.isDisposed || project.completionPaused()) return@channelFlow
-        val history = history(editor)
-        if (history.suppressed(context, manual, position)) return@channelFlow
-        if (!manual)
-            history.remaining(context, position)?.let {
-                send(it)
-                return@channelFlow
-            }
-        if (cacheOnly) return@channelFlow
-        val config = profile.config()
-        val key = profile.accountId
-        val job = currentCoroutineContext().job
-        if (
-            guard.tryStart(
-                key,
-                if (manual) config.copy(minIntervalMillis = 0) else config,
-                job,
-                coalesce = false,
-            ) !is GuardDecision.Allow
-        )
-            return@channelFlow
-        val call = Active(project, job)
-        active.getAndSet(call)?.job?.cancel()
-        try {
-            if (
-                settings.completionProfile !== profile ||
-                    settings.inlinePreferences !== preferences ||
-                    project.isDisposed ||
-                    project.completionPaused()
-            )
-                return@channelFlow
-            withTimeoutOrNull(config.timeoutMillis) {
-                val catalog = models(profile)
-                val start = System.nanoTime()
-                val result =
-                    DirectFim.complete(
-                        catalog,
-                        config,
-                        context,
-                        CompletionTarget.Editor(profile.format, preferences),
-                    ) { partial ->
-                        if (partial.isNotBlank()) trySend(partial)
+    ) =
+        channelFlow<CompletionUpdate> {
+                val project = editor.project ?: return@channelFlow
+                if (project.isDisposed || project.completionPaused()) return@channelFlow
+                val history = history(editor)
+                if (history.suppressed(context, manual, position)) return@channelFlow
+                if (!manual)
+                    history.remaining(context, position)?.let {
+                        send(CompletionUpdate.Insert(it))
+                        return@channelFlow
                     }
-                when (result.status) {
-                    429 -> {
-                        guard.noteQuotaError(key)
-                        AccountResolver.markRateLimited(key)
-                    }
-                    in 200..299 -> {
-                        guard.noteSuccess(key)
-                        pacing.observe((System.nanoTime() - start) / 1_000_000)
-                        val text = result.text
-                        if (text.isNotBlank()) {
-                            history.remember(context, text, position)
-                            send(text)
+                if (cacheOnly) return@channelFlow
+                val job = currentCoroutineContext().job
+                val call = Active(project, job)
+                active.getAndSet(call)?.job?.cancel()
+                try {
+                    if (
+                        settings.completionProfile !== profile ||
+                            settings.inlinePreferences !== preferences ||
+                            project.isDisposed ||
+                            project.completionPaused()
+                    )
+                        return@channelFlow
+                    val result =
+                        inference.request(profile, preferences, context, manual, pacing) { partial
+                            ->
+                            if (partial.isNotBlank()) trySend(CompletionUpdate.Insert(partial))
                         }
+                    currentCoroutineContext().ensureActive()
+                    if (result is CompletionUpdate.Insert) {
+                        history.remember(context, result.text, position)
+                        send(result)
+                    } else if (manual) {
+                        send(result)
                     }
+                } finally {
+                    active.compareAndSet(call, null)
                 }
             }
-        } catch (failure: Exception) {
-            // Provider errors can contain editor text. Keep diagnostics in the explicit test.
-            failure.rethrowIfCancellation()
-            currentCoroutineContext().ensureActive()
-        } finally {
-            active.compareAndSet(call, null)
-            guard.finish(key, job)
-        }
-    }
-        .conflate()
-        .flowOn(Dispatchers.IO)
+            .conflate()
+            .flowOn(Dispatchers.IO)
 }

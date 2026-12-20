@@ -17,6 +17,8 @@ import de.moritzf.quota.opencode.OpenCodeQuota
 import de.moritzf.quota.shared.ProviderQuota
 import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.zai.ZaiQuota
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 internal data class OperationQuotaStatus(
@@ -29,6 +31,33 @@ internal data class OperationQuotaStatus(
 )
 
 internal object OperationQuota {
+    /** A cached reading may suppress typing requests, but must never lock out a manual retry. */
+    fun blocksAutomaticCompletion(
+        quota: ProviderQuota?,
+        model: String,
+        route: SubscriptionProxyRoute,
+        now: Instant = Clock.System.now(),
+    ): Boolean {
+        val fetched = quota?.fetchedAt ?: return false
+        if (fetched > now || now - fetched > 5.minutes) return false
+        // Editor Mistral requests use the API key. The Vibe allowance is independent.
+        val status =
+            if (quota is MistralQuota) {
+                fromPercentWindows(
+                    listOfNotNull(
+                        quota.tokenUsage?.let {
+                            NamedWindow("tokens_per_minute", it.usagePercent, it.resetsAt)
+                        },
+                        quota.requestUsage?.let {
+                            NamedWindow("requests_per_minute", it.usagePercent, it.resetsAt)
+                        },
+                    ),
+                    fetched,
+                )
+            } else status(quota, AccountCapability.PROXY, model, route)
+        return status.exhausted && (status.resetsAt == null || status.resetsAt > now)
+    }
+
     fun status(
         quota: ProviderQuota?,
         capability: AccountCapability = AccountCapability.QUOTA,
