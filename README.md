@@ -124,17 +124,21 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 | Tool | What it does |
 |---|---|
 | `subscription_quota` | Check usage for a provider or account; while the provider rate-limits usage reads, the last good reading marked stale |
-| `subscription_tools_status` | Check which accounts and tools are ready |
+| `subscription_tools_status` | Check local tool configuration and cached quota for each account |
 | `codex_web_search` / `supergrok_web_search` / `mistral_web_search` | Get a web-search answer from the named provider |
 | `subscription_web_search` | Get search results from Kimi, Z.ai, MiniMax, or Ollama |
 | `subscription_web_fetch` | Read a web page through Ollama, Z.ai, or Kimi |
 | `subscription_document_to_markdown` | Convert documents with a configured model or local PDFBox |
 | `subscription_vision` | Ask questions about an image using your selected vision model |
-| `subscription_image_generation` / `subscription_image_edit` | Generate images; edit existing images through OpenAI/Codex or SuperGrok |
+| `subscription_image_generation` / `subscription_image_edit` | Generate images, including MiniMax H3 Image; edit existing images through OpenAI/Codex or SuperGrok |
 | `subscription_svg_to_png` | Convert a local SVG to PNG without a subscription |
 | `subscription_speech_to_text` | Transcribe a local file with OpenAI/Codex, SuperGrok, Mistral, MiniMax, or Z.ai. The first three also accept public audio URLs. |
 | `subscription_text_to_speech` / `subscription_list_voices` | Generate speech or list voices. Specify `provider`: `SUPERGROK`, `MISTRAL`, or `MINIMAX`. |
 | `subscription_video_generation` / `supergrok_video_generation` | Generate video with SuperGrok or Z.ai |
+
+Pass `capability` to `subscription_tools_status`, for example `LIST_VOICES`, `TEXT_TO_SPEECH`, `WEB_FETCH`, or `IMAGE_EDIT`. `operation_configured` checks the credentials and settings for that operation. `quota_available` appears when a relevant cached limit is known. The check makes no provider requests. A MiniMax Code login alone can show Credits; tools require a subscription key.
+
+All three audio tools accept `account` by name or ID. Use the same account to list voices and generate speech, especially for saved voices. For Mistral, pass `next_page_token` as `pageToken` to read another page. Use a preset slug or saved voice ID as `voiceId`, or supply a local `refAudioFile` on its own.
 
 ![MCP integration](docs/quota-mcp-integration.png)
 
@@ -195,6 +199,8 @@ The proxy serves your subscriptions and API-key connections as a local OpenAI- a
 3. For supported agents in JetBrains Air, click **Open Air Accounts** and choose **More Providers → OpenAI**. Paste the proxy URL and key, test the connection, then select that account in the agent session. For Junie CLI, use a LiteLLM provider.
 
 The proxy serves `/v1/chat/completions`, `/v1/responses` where supported, `/v1/completions` for FIM, `/v1/models`, and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
+
+For SuperGrok audio, use `sg-grok-tts` or `sg-grok-voice-transcribe-2.0`. OpenAI/Codex supports transcription with `oa-gpt-transcribe`. For MiniMax images, use `mm-MiniMax-H3-Image`, `mm-MiniMax-H3-Image-Highspeed`, or the older `mm-image-01`. Access depends on your plan.
 
 For **GPT-6.3 Astra** (`oa-gpt-6.3-astra`), `max` is the highest fixed reasoning effort. `ultra` uses Codex's `xhigh` setting for a single model call. The client handles subagents. For minimum reasoning, use `low`; the proxy maps `none` to `low`. Explicit `disabled` and `persistent` both send Codex's `disabled` value, which still consumes reasoning tokens. [Persistent mode](https://developers.openai.com/codex/long-running-work) also needs a client that manages the task, tools, and time budget.
 

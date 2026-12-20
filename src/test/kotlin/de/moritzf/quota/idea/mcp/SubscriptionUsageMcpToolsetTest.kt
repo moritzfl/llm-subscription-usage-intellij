@@ -144,6 +144,7 @@ class SubscriptionUsageMcpToolsetTest {
                 String::class,
                 Boolean::class,
                 String::class,
+                String::class,
             ),
             stt.mcpParamClassifiers(),
         )
@@ -156,10 +157,18 @@ class SubscriptionUsageMcpToolsetTest {
                 String::class,
                 String::class,
                 String::class,
+                String::class,
             ),
             tts.mcpParamClassifiers(),
         )
-        assertEquals(listOf(TextToSpeechProvider::class), voices.mcpParamClassifiers())
+        assertEquals(
+            listOf(TextToSpeechProvider::class, String::class, String::class),
+            voices.mcpParamClassifiers(),
+        )
+        for (tool in listOf(stt, tts, voices)) {
+            assertTrue(tool.valueParameters.single { it.name == "account" }.isOptional)
+        }
+        assertTrue(voices.valueParameters.single { it.name == "pageToken" }.isOptional)
         assertTrue(SpeechToTextProvider.OPEN_AI in SpeechToTextProvider.entries)
         assertEquals(
             setOf("SUPERGROK", "MISTRAL", "MINIMAX"),

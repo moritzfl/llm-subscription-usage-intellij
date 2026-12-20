@@ -422,6 +422,8 @@ class SubscriptionUsageMcpToolset : McpToolset {
             description = "Transcription model id. Leave blank for the provider default.",
         )
         model: String = "",
+        @McpDescription(description = "Optional account name or ID. Pins this call to that login.")
+        account: String? = null,
     ): String {
         return interruptibleOperation {
             operations.subscription_speech_to_text(
@@ -431,6 +433,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
                 language,
                 diarize,
                 model,
+                account,
             )
         }
     }
@@ -463,6 +466,10 @@ class SubscriptionUsageMcpToolset : McpToolset {
         model: String = "",
         @McpDescription(description = "Audio format, default mp3. Other formats vary by provider.")
         responseFormat: String = "mp3",
+        @McpDescription(
+            description = "Optional account name or ID. Use the same login as for voice listing.",
+        )
+        account: String? = null,
     ): String {
         return interruptibleOperation {
             operations.subscription_text_to_speech(
@@ -473,6 +480,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
                 refAudioFile,
                 model,
                 responseFormat,
+                account,
             )
         }
     }
@@ -488,8 +496,14 @@ class SubscriptionUsageMcpToolset : McpToolset {
                 "Provider to use. Supported providers are derived from the TextToSpeechProvider enum.",
         )
         provider: TextToSpeechProvider,
+        @McpDescription(description = "Optional account name or ID. Pins this call to that login.")
+        account: String? = null,
+        @McpDescription(description = "Mistral only: next_page_token from a previous page.")
+        pageToken: String? = null,
     ): String {
-        return interruptibleOperation { operations.subscription_list_voices(provider) }
+        return interruptibleOperation {
+            operations.subscription_list_voices(provider, account, pageToken)
+        }
     }
 
     @McpTool(name = "subscription_video_generation")

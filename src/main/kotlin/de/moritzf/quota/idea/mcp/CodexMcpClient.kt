@@ -1061,23 +1061,26 @@ class CodexMcpClient(
                         capability = capability,
                     )
                     ?.snapshot()
+            return forAccount(account?.id)
+        }
+
+        internal fun forAccount(accountId: String?): CodexMcpClient {
             return CodexMcpClient(
                 accessTokenProvider = {
-                    account?.let { account ->
+                    accountId?.let {
                         QuotaAuthService.getInstance()
-                            .getAccessTokenBlocking(account.id, QuotaProviderType.OPEN_AI)
+                            .getAccessTokenBlocking(it, QuotaProviderType.OPEN_AI)
                     }
                 },
                 accountIdProvider = {
-                    account?.let { account ->
-                        QuotaAuthService.getInstance()
-                            .getAccountId(account.id, QuotaProviderType.OPEN_AI)
+                    accountId?.let {
+                        QuotaAuthService.getInstance().getAccountId(it, QuotaProviderType.OPEN_AI)
                     }
                 },
                 tokenRefresher = { staleToken ->
-                    account?.let {
+                    accountId?.let {
                         QuotaAuthService.getInstance()
-                            .forceRefreshBlocking(it.id, QuotaProviderType.OPEN_AI, staleToken)
+                            .forceRefreshBlocking(it, QuotaProviderType.OPEN_AI, staleToken)
                     }
                 },
             )

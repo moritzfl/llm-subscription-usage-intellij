@@ -7,6 +7,7 @@ import de.moritzf.quota.shared.McpJson
 import de.moritzf.quota.shared.MultipartFilePublisher
 import java.io.IOException
 import java.net.URI
+import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
@@ -141,14 +142,26 @@ open class MistralAudioClient(
         }
     }
 
-    open fun listVoices(apiKey: String): String {
-        return fetchVoices(requireApiKey(apiKey), "all", 100)
+    open fun listVoices(apiKey: String, pageToken: String? = null): String {
+        return fetchVoices(requireApiKey(apiKey), "all", 100, pageToken)
     }
 
-    private fun fetchVoices(token: String, type: String, pageSize: Int): String {
+    private fun fetchVoices(
+        token: String,
+        type: String,
+        pageSize: Int,
+        pageToken: String? = null,
+    ): String {
+        val cursor =
+            pageToken
+                ?.takeIf { it.isNotBlank() }
+                ?.let {
+                    "&page_token=${URLEncoder.encode(it, Charsets.UTF_8)}"
+                }
+                .orEmpty()
         val request =
             HttpRequest.newBuilder()
-                .uri(URI.create("$voicesUri?type=$type&page_size=$pageSize"))
+                .uri(URI.create("$voicesUri?type=$type&page_size=$pageSize$cursor"))
                 .timeout(Duration.ofSeconds(30))
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/json")

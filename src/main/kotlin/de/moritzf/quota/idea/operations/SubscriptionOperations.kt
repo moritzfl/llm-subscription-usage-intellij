@@ -73,6 +73,9 @@ internal class SubscriptionOperations(
     val ollamaVisionClient: OllamaVisionClient = OllamaVisionClient.createDefault(),
     val kimiVisionClient: KimiVisionClient =
         KimiVisionClient.createDefault(KimiDeviceIdStore.get()),
+    val projectBaseDirectory: suspend () -> Path? = {
+        currentCoroutineContext().projectOrNull?.projectDirectory
+    },
 ) {
     val azureOcrClient = AzureOcrClient()
     val azureCohereParseClient = AzureCohereParseClient()
@@ -136,10 +139,6 @@ internal class SubscriptionOperations(
                 return null
             }
         return load(account.id)
-    }
-
-    suspend fun projectBaseDirectory(): Path? {
-        return currentCoroutineContext().projectOrNull?.projectDirectory
     }
 
     fun searchError(message: String): String {

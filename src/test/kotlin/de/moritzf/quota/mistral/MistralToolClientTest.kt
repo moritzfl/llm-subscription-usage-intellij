@@ -155,6 +155,11 @@ class MistralToolClientTest {
                 )
             assertEquals(voices, client.listVoices("key"))
             assertEquals("/v2/audio/voices?type=all&page_size=100", requests.remove().first)
+            assertEquals(voices, client.listVoices("key", "a+/=&"))
+            assertEquals(
+                "/v2/audio/voices?type=all&page_size=100&page_token=a%2B%2F%3D%26",
+                requests.remove().first,
+            )
             client.synthesize("key", "Test", "speech.mp3", dir)
             assertEquals("/v2/audio/voices?type=preset&page_size=1", requests.remove().first)
             val request = JsonSupport.json.parseToJsonElement(requests.remove().second).jsonObject
