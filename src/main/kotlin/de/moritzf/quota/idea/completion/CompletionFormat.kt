@@ -96,7 +96,9 @@ enum class CompletionFormat {
     internal fun budget(context: FimContext, maxChars: Int): FimContext {
         var allowance = maxChars
         for (attempt in 1..3) {
-            var available = allowance / 4
+            // Prompt framing reduces the local window. Keep a full-size definition selected on
+            // the first pass unless it would displace more than half the remaining source.
+            var available = minOf(maxChars / 4, allowance / 2)
             val slices =
                 context.extraFiles.take(3).takeWhile {
                     available -= it.path.length + it.content.length + 32

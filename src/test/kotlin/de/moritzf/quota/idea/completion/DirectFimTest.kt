@@ -117,6 +117,25 @@ class DirectFimTest {
     }
 
     @Test
+    fun nativeFramingDoesNotDiscardTheBestDefinitionInALongFile() {
+        val budget = 3072
+        val name = "Basket.java"
+        val definition = FimFileSlice(name, "x".repeat(budget / 4 - name.length - 32))
+        val source =
+            context.copy(
+                filePath = "Checkout.java",
+                prefix = "p".repeat(budget) + "return cart.",
+                suffix = ";\n}",
+                extraFiles = listOf(definition),
+            )
+        val fit = CompletionFormat.QWEN.budget(source, budget)
+        assertEquals(listOf(definition), fit.extraFiles)
+        assertTrue(fit.prefix.endsWith("return cart."))
+        assertEquals(source.suffix, fit.suffix)
+        assertTrue(CompletionFormat.QWEN.encode(fit).prefix.length <= budget)
+    }
+
+    @Test
     fun cancellationInterruptsAnOpenStreamWithoutWaitingForAnotherToken() = runBlocking {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val release = CountDownLatch(1)
@@ -182,7 +201,9 @@ class DirectFimTest {
                 else
                     """data: {"choices":[{"text":"hö\n"}]}
 
-data: {"choices":[{"text":"more"}]}
+data: {"choices":[{"text":"more<|file_"}]}
+
+data: {"choices":[{"text":"sep|>Other.kt"}]}
 
 data: [DONE]
 
@@ -219,6 +240,11 @@ data: [DONE]
             )
             assertFalse("suffix" in native)
             assertTrue(native.getValue("stop").jsonArray.size <= 4)
+            assertTrue(
+                native.getValue("stop").jsonArray.any {
+                    it.jsonPrimitive.content == "<|file_sep|>"
+                },
+            )
             assertEquals(
                 "hö",
                 DirectFim(

@@ -123,7 +123,13 @@ internal class DirectFim(
                 fim.prefix,
                 fim.suffix,
                 stream = streaming,
-                stop = if (singleLine) listOf("\n") else emptyList(),
+                stop =
+                    buildList {
+                        if (singleLine) add("\n")
+                        // Qwen can start generating another file after the insertion. Prioritize
+                        // this boundary within the four stops supported by compatible endpoints.
+                        if (format == CompletionFormat.QWEN) add("<|file_sep|>")
+                    },
             )
         val body =
             if (route == SubscriptionProxyRoute.COMPLETIONS) {
