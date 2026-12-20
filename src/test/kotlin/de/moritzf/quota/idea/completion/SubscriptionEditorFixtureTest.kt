@@ -16,23 +16,17 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.keymap.KeymapManager
-import com.intellij.testFramework.EdtTestUtil
 import com.intellij.testFramework.ExtensionTestUtil
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
-import com.sun.net.httpserver.HttpServer
+import com.intellij.testFramework.runInEdtAndWait
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimSchema
-import de.moritzf.quota.idea.common.QuotaProviderType
-import de.moritzf.quota.idea.compatible.CompatibleApiKeyStore
 import de.moritzf.quota.idea.settings.CompletionProfile
 import de.moritzf.quota.idea.settings.CompletionSetupCheck
 import de.moritzf.quota.idea.settings.InlinePreferences
-import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.settings.SubscriptionInlineConfigurable
-import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
 import javax.swing.KeyStroke
 import kotlinx.coroutines.runBlocking
 
@@ -62,7 +56,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
         val shortcut = KeyboardShortcut(KeyStroke.getKeyStroke("ctrl shift F11"), null)
         keymap.addShortcut(request, shortcut)
         keymap.addShortcut(IdeActions.ACTION_CALL_INLINE_COMPLETION, shortcut)
-        EdtTestUtil.runInEdtAndWait<Throwable> {
+        runInEdtAndWait {
             installCompetingProvider(competing)
         }
         val report = CompletionSetupCheck.inspect(project, keymap)
@@ -87,7 +81,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
         try {
             state.completionProfile = CompletionProfile(true, "fixture", "fixture")
             state.inlinePreferences = InlinePreferences()
-            EdtTestUtil.runInEdtAndWait<Throwable> {
+            runInEdtAndWait {
                 myFixture.configureByText("Example.txt", "val x = get<caret>Name()")
                 val competing = CompetingProvider()
                 installCompetingProvider(competing, oursFirst = true)
@@ -102,7 +96,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
     fun testNewPrivacyMarkerBlocksAlreadyCapturedCode() {
         val rules = CompletionFiles(InlinePreferences())
         lateinit var snapshot: EditorSnapshot
-        EdtTestUtil.runInEdtAndWait<Throwable> {
+        runInEdtAndWait {
             myFixture.configureByText("Example.txt", "val x = <caret>")
             val doc = myFixture.editor.document
             val pos = myFixture.editor.caretModel.offset
@@ -117,30 +111,29 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                 )
         }
         runBlocking { check(snapshot.canSend(project, rules)) }
-        EdtTestUtil.runInEdtAndWait<Throwable> {
+        runInEdtAndWait {
             myFixture.addFileToProject(".noai", "")
         }
         check(snapshot.current())
         runBlocking { check(!snapshot.canSend(project, rules)) }
     }
 
-    private fun verifySettings() =
-        EdtTestUtil.runInEdtAndWait<Throwable> {
-            val settings = InlineCompletionConfigurable()
-            try {
-                check(settings.configurables.any { it is SubscriptionInlineConfigurable })
-                checkNotNull(settings.createComponent())
-                settings.reset()
-                check(
-                    !settings.configurables
-                        .filterIsInstance<SubscriptionInlineConfigurable>()
-                        .single()
-                        .isModified,
-                )
-            } finally {
-                settings.disposeUIResources()
-            }
+    private fun verifySettings() = runInEdtAndWait {
+        val settings = InlineCompletionConfigurable()
+        try {
+            check(settings.configurables.any { it is SubscriptionInlineConfigurable })
+            checkNotNull(settings.createComponent())
+            settings.reset()
+            check(
+                !settings.configurables
+                    .filterIsInstance<SubscriptionInlineConfigurable>()
+                    .single()
+                    .isModified,
+            )
+        } finally {
+            settings.disposeUIResources()
         }
+    }
 
     fun testTab() = verify("tab")
 
@@ -184,43 +177,21 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
             else "// Helper and Private\nfun add(a: Int, b: Int): Int {\n    return"
         val suffix = "\n}\n"
         val insert = if (mode == "line") "a + b\n    // end" else "a + b"
-        val requests = CopyOnWriteArrayList<String>()
-        val upstream = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        upstream.createContext("/v1/completions") { exchange ->
-            requests += exchange.requestBody.bufferedReader().readText()
-            val text = insert.replace("\n", "\\n") + if (mode == "single") "\\nsecond()" else ""
-            val body = """{"choices":[{"text":"$text"}]}""".toByteArray()
-            exchange.responseHeaders.set("Content-Type", "application/json")
-            exchange.sendResponseHeaders(200, body.size.toLong())
-            exchange.responseBody.use { it.write(body) }
-        }
-        val state = QuotaSettingsState.getInstance()
-        val saved = state.state
-        val account = ProviderAccount.create(QuotaProviderType.OPENAI_COMPATIBLE, "Fixture", false)
-        val store = CompatibleApiKeyStore.forAccount(account.id)
-        upstream.start()
-        try {
-            account.setExtra(
-                ProviderAccount.EXTRA_COMPATIBLE_BASE_URL,
-                "http://127.0.0.1:${upstream.address.port}/v1",
+        val preferences =
+            InlinePreferences(
+                automatic = mode != "manual",
+                relatedFiles = related,
+                comments = mode != "comment",
+                multiline = mode != "single",
+                syncLookup = popup,
+                exclusions = if (mode == "excluded") "Example.txt" else "Private.txt",
             )
-            account.setExtra(ProviderAccount.EXTRA_COMPATIBLE_MODELS, "qwen2.5-coder")
-            store.save("test")
-            state.accounts = mutableListOf(account)
-            state.openAiProxyEnabled = false
-            state.completionProfile =
-                CompletionProfile(true, account.id, "api-${account.id}/qwen2.5-coder")
-            state.inlinePreferences =
-                InlinePreferences(
-                    automatic = mode != "manual",
-                    relatedFiles = related,
-                    comments = mode != "comment",
-                    multiline = mode != "single",
-                    syncLookup = popup,
-                    exclusions = if (mode == "excluded") "Example.txt" else "Private.txt",
-                )
+        withEditorModel(
+            preferences,
+            answer = { insert + if (mode == "single") "\nsecond()" else "" },
+        ) { requests ->
             fun ghost() = InlineCompletionContext.getOrNull(myFixture.editor)?.textToInsert()
-            EdtTestUtil.runInEdtAndWait<Throwable> {
+            runInEdtAndWait {
                 if (related) {
                     project.service<ProjectCompletionContext>()
                     for (name in listOf("Helper", "Private", "Unrelated", "Shared")) {
@@ -260,8 +231,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     }
                     check(!project.completionPaused())
                 }
-                if (mode == "language")
-                    state.inlinePreferences.disabledLanguages = myFixture.file.language.id
+                if (mode == "language") preferences.disabledLanguages = myFixture.file.language.id
                 when (mode) {
                     "manual" -> {
                         val competing = CompetingProvider()
@@ -286,7 +256,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     check(requests.isEmpty())
                     if (mode == "noai") {
                         check(
-                            CompletionFiles(state.inlinePreferences)
+                            CompletionFiles(preferences)
                                 .localContext(
                                     myFixture.file,
                                     myFixture.editor.document,
@@ -320,7 +290,7 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                                 insert,
                         )
                         if (related) {
-                            val body = requests.single()
+                            val body = requests.single().extraFiles.joinToString { it.content }
                             check("class Helper" in body && "class Shared" in body)
                             check("class Private" !in body && "class Unrelated" !in body)
                         }
@@ -369,9 +339,10 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     }
                 }
             }
-            if (popup || mode in setOf("excluded", "language", "comment", "noai")) return
+            if (popup || mode in setOf("excluded", "language", "comment", "noai"))
+                return@withEditorModel
             if (mode == "tab") myFixture.testInlineCompletion { insertWithTab() }
-            EdtTestUtil.runInEdtAndWait<Throwable> {
+            runInEdtAndWait {
                 if (mode != "tab" && mode != "escape")
                     myFixture.performEditorAction(IdeActions.ACTION_INSERT_INLINE_COMPLETION)
                 check(ghost() == null)
@@ -379,14 +350,18 @@ class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
                     "$prefix ${if (mode == "escape") "" else insert}<caret>$suffix",
                 )
             }
-            check(requests.single().contains("return <|fim_suffix|>\\n}"))
-            check(requests.single().contains("class Helper") == related)
-            check(!requests.single().contains("class Private"))
-            check(!requests.single().contains("class Unrelated"))
-        } finally {
-            upstream.stop(0)
-            store.clear()
-            state.loadState(saved)
+            val request = requests.single()
+            check(
+                request.schema == FimSchema.QWEN &&
+                    request.prefix == "$prefix " &&
+                    request.suffix == suffix,
+            )
+            check(request.extraFiles.any { "class Helper" in it.content } == related)
+            check(
+                request.extraFiles.none {
+                    "class Private" in it.content || "class Unrelated" in it.content
+                },
+            )
         }
     }
 }
