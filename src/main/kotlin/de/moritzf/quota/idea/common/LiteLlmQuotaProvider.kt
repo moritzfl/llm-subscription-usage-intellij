@@ -45,11 +45,20 @@ internal class LiteLlmQuotaProvider(override val accountId: String) :
                     endpoint == compatibleEndpoint(settings.account(accountId)) &&
                         key == CompatibleApiKeyStore.forAccount(accountId).load()
                 ) {
-                    storeError(
-                        "Key budget unavailable. Check LiteLLM /key/info permissions. Chat can still be used.",
-                        rawJson = (failure as? LiteLlmResponseException)?.rawResponse,
-                        transient = true,
-                    )
+                    val response = failure as? LiteLlmResponseException
+                    if (response != null && isRateLimitFailure(response.statusCode)) {
+                        storeFetchFailure(
+                            response.statusCode,
+                            "LiteLLM rate-limited the key budget request. Try again later.",
+                            response.rawResponse,
+                        )
+                    } else {
+                        storeError(
+                            "Key budget unavailable. Check LiteLLM /key/info permissions. Chat can still be used.",
+                            rawJson = response?.rawResponse,
+                            transient = true,
+                        )
+                    }
                 }
             }
         }

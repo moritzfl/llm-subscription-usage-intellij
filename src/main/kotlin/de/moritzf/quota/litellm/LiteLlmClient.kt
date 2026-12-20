@@ -90,14 +90,18 @@ class LiteLlmClient(
             throw LiteLlmResponseException(
                 "LiteLLM ${uri.path.substringAfterLast('/')} unavailable (HTTP ${response.statusCode()}). Check key permissions and the gateway URL.",
                 raw,
+                response.statusCode(),
             )
         }
         return json ?: throw LiteLlmResponseException("LiteLLM returned an invalid response.", raw)
     }
 }
 
-internal class LiteLlmResponseException(message: String, val rawResponse: String) :
-    IllegalStateException(message)
+internal class LiteLlmResponseException(
+    message: String,
+    val rawResponse: String,
+    val statusCode: Int = 200,
+) : IllegalStateException(message)
 
 internal fun JsonObject.text(key: String) = (get(key) as? JsonPrimitive)?.contentOrNull
 

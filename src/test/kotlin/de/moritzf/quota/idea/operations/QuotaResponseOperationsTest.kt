@@ -1,12 +1,17 @@
 package de.moritzf.quota.idea.operations
 
+import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.mock.MockApplication
 import com.intellij.openapi.util.Disposer
+import com.sun.net.httpserver.HttpServer
 import de.moritzf.quota.claude.ClaudeQuota
+import de.moritzf.quota.idea.MemoryPasswordSafe
 import de.moritzf.quota.idea.common.CachedQuotaProvider
 import de.moritzf.quota.idea.common.JetBrainsQuotaProvider
+import de.moritzf.quota.idea.common.LiteLlmQuotaProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.compatible.CompatibleApiKeyStore
 import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.indicator.JetBrainsUi
@@ -15,6 +20,7 @@ import de.moritzf.quota.jetbrains.JetBrainsCreditPool
 import de.moritzf.quota.jetbrains.JetBrainsQuota
 import de.moritzf.quota.jetbrains.JetBrainsQuotaException
 import de.moritzf.quota.shared.JsonSupport
+import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +29,65 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class QuotaResponseOperationsTest {
+    @Test
+    fun liteLlmRateLimitPreservesTheLastNativeKeyInfoAndKeepsDiagnosticsLocal() {
+        val good = """{"info":{"spend":3,"max_budget":20,"future_limit":{"remaining":7}}}"""
+        val limited = """{"detail":"retry later"}"""
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        var call = 0
+        server.createContext("/key/info") { exchange ->
+            val ok = call++ == 1
+            val body = (if (ok) good else limited).toByteArray()
+            exchange.sendResponseHeaders(if (ok) 200 else 429, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        val settings = QuotaSettingsState()
+        val account =
+            settings.addAccount(QuotaProviderType.LITELLM).apply {
+                id = ProviderAccount.newId()
+                setExtra(
+                    ProviderAccount.EXTRA_COMPATIBLE_BASE_URL,
+                    "http://127.0.0.1:${server.address.port}/v1",
+                )
+            }
+        val provider = LiteLlmQuotaProvider(account.id)
+        val service =
+            QuotaUsageService(
+                providers = listOf(provider),
+                settingsProvider = { settings },
+                updatePublisher = {},
+                scheduleOnInit = false,
+            )
+        val disposable = Disposer.newDisposable()
+        val app = MockApplication.setUp(disposable)
+        app.registerService(QuotaSettingsState::class.java, settings)
+        app.registerService(QuotaUsageService::class.java, service)
+        app.registerService(PasswordSafe::class.java, MemoryPasswordSafe())
+        server.start()
+        try {
+            CompatibleApiKeyStore.forAccount(account.id).save("test-key")
+            val operations = SubscriptionOperations()
+            fun read() =
+                JsonSupport.json
+                    .parseToJsonElement(operations.quotaResult(provider.type, account.id))
+                    .jsonObject
+            assertEquals(setOf("error"), read().keys)
+            assertEquals(JsonSupport.json.parseToJsonElement(good), read())
+            val stale = read()
+            assertEquals(
+                "rate_limited",
+                stale.getValue("stale").jsonObject.getValue("reason").jsonPrimitive.content,
+            )
+            assertEquals(JsonSupport.json.parseToJsonElement(good), stale.getValue("response"))
+            assertFalse("retry later" in stale.toString())
+            assertEquals(limited, provider.getLastRawJson())
+        } finally {
+            server.stop(0)
+            service.dispose()
+            Disposer.dispose(disposable)
+        }
+    }
+
     @Test
     fun jetBrainsMcpNeverExportsRateLimitBodyAndPreservesNativeFields() {
         val settings = QuotaSettingsState()

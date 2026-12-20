@@ -46,30 +46,26 @@ class SuperGrokQuotaProvider(
             // Config-only mid-period payloads used to wipe real %; keep last good reading
             // when the new value is only an inferred 0% for the same period window.
             // Skip this check after a reset — the new value is the actual result, not an inference.
-            if (!forceUpdate && shouldKeepLastQuota(quota)) {
-                lastRawJsonRef.set(quota.rawJson)
-                return
-            }
-            storeQuota(quota, quota.rawJson)
+            val last = lastQuotaRef.get()
+            val keepLast = !forceUpdate && last != null && shouldKeepLastQuota(last, quota)
+            storeQuota(if (keepLast) last else quota, quota.rawJson)
         } catch (exception: SuperGrokQuotaException) {
-            // Incomplete/flaky billing payloads (missing creditUsagePercent) and timeouts:
-            // keep last good reading when we have one. Auth failures still clear the UI.
-            if (
-                exception.statusCode != 401 &&
-                    exception.statusCode != 403 &&
-                    lastQuotaRef.get() != null
-            ) {
-                return
-            }
-            storeError(exception.message ?: "Request failed", exception.rawBody)
+            exception.rethrowIfCancellation()
+            // Keep the last reading visible for incomplete billing payloads and temporary errors.
+            val status = exception.statusCode
+            storeError(
+                exception.message ?: "Request failed",
+                exception.rawBody,
+                transient = status == 200 || isTransientFetchFailure(status),
+                rateLimited = isRateLimitFailure(status),
+            )
         } catch (exception: Exception) {
-            if (lastQuotaRef.get() != null) return
-            storeError(exception.message ?: "Request failed")
+            exception.rethrowIfCancellation()
+            storeError(exception.message ?: "Request failed", transient = true)
         }
     }
 
-    private fun shouldKeepLastQuota(quota: SuperGrokQuota): Boolean {
-        val last = lastQuotaRef.get() ?: return false
+    private fun shouldKeepLastQuota(last: SuperGrokQuota, quota: SuperGrokQuota): Boolean {
         if (!quota.hasUsageState()) return true
         val newUsage = quota.creditUsage ?: return true
         if (newUsage.reported) return false

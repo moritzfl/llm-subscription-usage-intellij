@@ -8,6 +8,7 @@ import de.moritzf.quota.supergrok.SuperGrokResetToken
 import de.moritzf.quota.supergrok.SuperGrokUsageWindow
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -77,7 +78,12 @@ class SuperGrokQuotaProviderTest {
                     FakeSuperGrokClient {
                         fetchCount++
                         if (fetchCount == 1) firstQuota
-                        else throw SuperGrokQuotaException("Grok billing response changed.", 200)
+                        else
+                            throw SuperGrokQuotaException(
+                                "Grok billing response changed.",
+                                200,
+                                """{"new_pool":42}""",
+                            )
                     },
                 tokenProvider = { "token" },
                 tokenRefresher = { null },
@@ -89,10 +95,46 @@ class SuperGrokQuotaProviderTest {
 
         provider.refresh()
         assertSame(firstQuota, provider.getLastQuota())
-        assertNull(
-            provider.getLastError(),
-            "incomplete billing should not surface while last quota exists",
-        )
+        assertTrue(provider.isLastErrorTransient(), "Keep the last quota visible in the popup")
+        assertEquals("""{"new_pool":42}""", provider.getLastRawJson())
+        assertTrue(provider.hasResponseForLastRefresh())
+    }
+
+    @Test
+    fun billingRateLimitsKeepTheLastGoodResponseAndClearOnRecovery() {
+        val good =
+            SuperGrokQuota(
+                creditUsage = SuperGrokUsageWindow(usagePercent = 7.0, reported = true),
+                rawJson = """{"credits":7}""",
+            )
+        val limited = """{"detail":"slow down"}"""
+        var fetch = 0
+        val provider =
+            SuperGrokQuotaProvider(
+                client =
+                    FakeSuperGrokClient {
+                        when (fetch++) {
+                            1 -> good
+                            3 -> SuperGrokQuota(rawJson = """{"config":true}""")
+                            else -> throw SuperGrokQuotaException("Rate limited", 429, limited)
+                        }
+                    },
+                tokenProvider = { "token" },
+            )
+        provider.refresh()
+        assertTrue(provider.isLastRefreshRateLimited())
+        assertNull(provider.getLastGoodRawJsonWhileRateLimited())
+        provider.refresh()
+        provider.refresh()
+        assertSame(good, provider.getLastQuota())
+        assertTrue(provider.isLastErrorTransient())
+        assertEquals(limited, provider.getLastRawJson())
+        assertEquals(good.rawJson, provider.getLastGoodRawJsonWhileRateLimited())
+        provider.refresh()
+        assertSame(good, provider.getLastQuota())
+        assertEquals("""{"config":true}""", provider.getLastRawJson())
+        assertFalse(provider.isLastRefreshRateLimited())
+        assertNull(provider.getLastError())
     }
 
     @Test
