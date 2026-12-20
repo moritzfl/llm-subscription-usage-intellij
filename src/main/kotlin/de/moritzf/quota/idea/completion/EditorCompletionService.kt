@@ -137,20 +137,17 @@ internal class EditorCompletionService : Disposable {
         editor: Editor,
         profile: CompletionProfile,
         preferences: InlinePreferences,
-        context: FimContext,
-        position: Int,
+        snapshot: EditorSnapshot,
+        rules: CompletionFiles,
         manual: Boolean,
         cacheOnly: Boolean,
-        sources: List<SourceVersion>,
     ) =
         channelFlow<CompletionUpdate> {
                 val project = editor.project ?: return@channelFlow
-                if (
-                    project.isDisposed ||
-                        project.completionPaused() ||
-                        sources.any { !it.current() }
-                )
+                if (project.isDisposed || project.completionPaused() || !snapshot.current())
                     return@channelFlow
+                val context = snapshot.context
+                val position = snapshot.position
                 val history = history(editor)
                 if (history.suppressed(context, manual, position)) return@channelFlow
                 if (!manual)
@@ -171,13 +168,24 @@ internal class EditorCompletionService : Disposable {
                     )
                         return@channelFlow
                     val result =
-                        inference.request(profile, preferences, context, manual, pacing) { partial
-                            ->
+                        inference.request(
+                            profile,
+                            preferences,
+                            context,
+                            manual,
+                            pacing,
+                            canSend = {
+                                settings.completionProfile === profile &&
+                                    settings.inlinePreferences === preferences &&
+                                    snapshot.canSend(project, rules)
+                            },
+                        ) { partial ->
                             if (partial.isNotBlank()) trySend(CompletionUpdate.Insert(partial))
                         }
                     currentCoroutineContext().ensureActive()
+                    if (!snapshot.current()) return@channelFlow
                     if (result is CompletionUpdate.Insert) {
-                        history.remember(context, result.text, position, sources)
+                        history.remember(context, result.text, position, snapshot.sources)
                         send(result)
                     } else if (manual) {
                         send(result)

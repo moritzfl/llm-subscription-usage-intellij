@@ -35,6 +35,29 @@ class InsertionFilterTest {
     }
 
     @Test
+    fun earlySelectionUsesTheTypingOffsetAndStopsAtLineBoundaries() {
+        val text = "val a = f())\nval other = 1"
+        assertEquals(true, InsertionFilter.allowsSuffix(text, 10, CompletionPolicy.FOCUSED))
+        assertEquals(false, InsertionFilter.allowsSuffix(text, 7, CompletionPolicy.FOCUSED))
+        assertEquals(false, InsertionFilter.allowsSuffix(text, 8, CompletionPolicy.BALANCED))
+        assertEquals(true, InsertionFilter.allowsSuffix(text, 8, CompletionPolicy.CREATIVE))
+        assertEquals(
+            false,
+            InsertionFilter.allowsSuffix(" ".repeat(512), 0, CompletionPolicy.FOCUSED),
+        )
+    }
+
+    @Test
+    fun popupOnlyExtendsTheSameIdentifier() {
+        assertEquals("Name", InsertionFilter.lookupContinuation("val x = user", "userName"))
+        assertEquals("", InsertionFilter.lookupContinuation("user", "user"))
+        for (lookup in listOf("other", "user\nanother", "user: value", "user" + "x".repeat(256))) {
+            assertEquals(null, InsertionFilter.lookupContinuation("user", lookup))
+        }
+        assertEquals(null, InsertionFilter.lookupContinuation("val ", "user"))
+    }
+
+    @Test
     fun policyControlsWhereAutomaticRequestsAreSent() {
         assertEquals(false, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.FOCUSED))
         assertEquals(true, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.BALANCED))

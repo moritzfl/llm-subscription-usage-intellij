@@ -6,14 +6,32 @@ import de.moritzf.quota.idea.settings.CompletionPolicy
 
 /** Reconcile the insertion with punctuation the editor has already paired at the caret. */
 internal object InsertionFilter {
-    fun shouldRequest(prefix: String, suffix: String, policy: CompletionPolicy): Boolean {
-        if (prefix.isBlank()) return false
+    fun shouldRequest(prefix: String, suffix: String, policy: CompletionPolicy) =
+        prefix.isNotBlank() && allowsSuffix(suffix, 0, policy)
+
+    /** Also used during provider selection. Inspect only a bounded part of the current line. */
+    fun allowsSuffix(text: CharSequence, pos: Int, policy: CompletionPolicy): Boolean {
+        if (pos !in 0..text.length) return false
         return when (policy) {
             CompletionPolicy.CREATIVE -> true
-            CompletionPolicy.BALANCED -> suffix.firstOrNull()?.isJavaIdentifierPart() != true
-            CompletionPolicy.FOCUSED ->
-                suffix.substringBefore('\n').trim().all { it in ")]};,'\"`" }
+            CompletionPolicy.BALANCED -> text.getOrNull(pos)?.isJavaIdentifierPart() != true
+            CompletionPolicy.FOCUSED -> {
+                for (i in pos until minOf(text.length, pos + 256)) {
+                    val c = text[i]
+                    if (c == '\n') return true
+                    if (!c.isWhitespace() && c !in ")]};,'\"`") return false
+                }
+                text.length - pos <= 256
+            }
         }
+    }
+
+    /** A popup can contain arbitrary text from another plugin. Only extend a typed identifier. */
+    fun lookupContinuation(prefix: String, lookup: String): String? {
+        if (lookup.length !in 1..256 || !lookup.all { it.isJavaIdentifierPart() }) return null
+        val typed = prefix.takeLastWhile { it.isJavaIdentifierPart() }
+        if (typed.isEmpty() || !lookup.startsWith(typed)) return null
+        return lookup.substring(typed.length)
     }
 
     fun apply(

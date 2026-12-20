@@ -27,7 +27,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiDocumentManager
 import de.moritzf.proxy.fim.CompletionSanitizer
-import de.moritzf.proxy.fim.FimContext
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.CompletionPolicy
 import de.moritzf.quota.idea.settings.QuotaSettingsState
@@ -109,6 +108,15 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 !service<EditorCompletionService>().hasHistory(editor)
         )
             return false
+        if (event is InlineCompletionEvent.DocumentChange) {
+            val pos = event.typing.range.endOffset
+            return pos > 0 &&
+                InsertionFilter.allowsSuffix(document.charsSequence, pos, preferences.policy)
+        }
+        if (event is InlineCompletionEvent.LookupChange) {
+            val item = event.event.item ?: return false
+            if (item.getUserData(SubscriptionPopupContributor.OWN_ITEM) == true) return false
+        }
         return true
     }
 
@@ -147,7 +155,9 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
         val stamp = doc.modificationStamp
         val snapshot =
             readAction {
+                if (doc.modificationStamp != stamp || !request.file.isValid) return@readAction null
                 val project = request.file.project
+                val origin = request.file.virtualFile ?: return@readAction null
                 val pos = request.endOffset
                 val budget = config.maxPromptChars
                 val local =
@@ -167,9 +177,7 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 val lookup = request.lookupElement?.lookupString
                 val continuation =
                     if (lookup != null && prefs.syncLookup) {
-                        val typed = prefix.takeLastWhile { it.isJavaIdentifierPart() }
-                        if (typed.isEmpty() || !lookup.startsWith(typed)) return@readAction null
-                        lookup.removePrefix(typed)
+                        InsertionFilter.lookupContinuation(prefix, lookup) ?: return@readAction null
                     } else ""
                 val related =
                     if (prefs.relatedFiles)
@@ -177,18 +185,18 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                             .service<ProjectCompletionContext>()
                             .collect(request.file, pos, local, rules, budget)
                     else RelatedContext()
-                Snapshot(
+                EditorSnapshot(
                     local.copy(prefix = prefix + continuation, extraFiles = related.slices),
                     continuation,
+                    pos + continuation.length,
+                    SourceVersion(origin, doc),
                     related.versions,
                 )
             } ?: return InlineCompletionSuggestion.Empty
-        val (context, continuation, sources) = snapshot
         fun current() =
-            doc.modificationStamp == stamp &&
-                settings.completionProfile === profile &&
+            settings.completionProfile === profile &&
                 settings.inlinePreferences === prefs &&
-                sources.all { it.current() }
+                snapshot.current()
 
         suspend fun showIssue(issue: CompletionUpdate.Issue) =
             withContext(Dispatchers.EDT) {
@@ -215,18 +223,17 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                     request.editor,
                     profile,
                     prefs,
-                    context,
-                    request.endOffset + continuation.length,
+                    snapshot,
+                    rules,
                     explicit,
                     request.event is InlineCompletionEvent.Backspace,
-                    sources,
                 )
                 .collect { result ->
                     if (!current()) return@collect
                     when (result) {
                         is CompletionUpdate.Issue -> if (shown.isEmpty()) showIssue(result)
                         is CompletionUpdate.Insert -> {
-                            val text = continuation + result.text
+                            val text = snapshot.continuation + result.text
                             if (text.startsWith(shown) && text.length > shown.length) {
                                 emit(InlineCompletionGrayTextElement(text.substring(shown.length)))
                                 shown = text
@@ -236,12 +243,6 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 }
         }
     }
-
-    private data class Snapshot(
-        val context: FimContext,
-        val continuation: String,
-        val sources: List<SourceVersion>,
-    )
 }
 
 @Suppress("UnstableApiUsage")

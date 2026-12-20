@@ -24,12 +24,38 @@ import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.settings.SubscriptionInlineConfigurable
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.runBlocking
 
 /** Run with ./gradlew test -PeditorFixture. The platform test DSL dispatches Tab on the EDT. */
 class SubscriptionEditorFixtureTest : BasePlatformTestCase() {
     override fun runInDispatchThread() = false
 
     fun testSettings() = verifySettings()
+
+    fun testNewPrivacyMarkerBlocksAlreadyCapturedCode() {
+        val rules = CompletionFiles(InlinePreferences())
+        lateinit var snapshot: EditorSnapshot
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            myFixture.configureByText("Example.txt", "val x = <caret>")
+            val doc = myFixture.editor.document
+            val pos = myFixture.editor.caretModel.offset
+            val context = checkNotNull(rules.localContext(myFixture.file, doc, pos, 4096))
+            snapshot =
+                EditorSnapshot(
+                    context,
+                    "",
+                    pos,
+                    SourceVersion(myFixture.file.virtualFile, doc),
+                    emptyList(),
+                )
+        }
+        runBlocking { check(snapshot.canSend(project, rules)) }
+        EdtTestUtil.runInEdtAndWait<Throwable> {
+            myFixture.addFileToProject(".noai", "")
+        }
+        check(snapshot.current())
+        runBlocking { check(!snapshot.canSend(project, rules)) }
+    }
 
     private fun verifySettings() =
         EdtTestUtil.runInEdtAndWait<Throwable> {

@@ -22,16 +22,6 @@ import com.intellij.psi.PsiNamedElement
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimFileSlice
 import de.moritzf.quota.idea.settings.QuotaSettingsState
-import java.lang.ref.WeakReference
-
-/** Recheck a cached suggestion without reopening documents or resolving references in the popup. */
-internal class SourceVersion(private val file: VirtualFile, document: Document) {
-    private val source = WeakReference(document)
-    private val stamp = document.modificationStamp
-    private val path = file.path
-
-    fun current() = file.isValid && path == file.path && source.get()?.modificationStamp == stamp
-}
 
 internal class RelatedContext(
     val slices: List<FimFileSlice> = emptyList(),

@@ -12,6 +12,7 @@ import de.moritzf.quota.idea.settings.CompletionProfile
 import de.moritzf.quota.idea.settings.InlinePreferences
 import de.moritzf.quota.idea.settings.OperationQuota
 import de.moritzf.quota.shared.ProviderQuota
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,6 +43,7 @@ internal class EditorInference(
         context: FimContext,
         manual: Boolean,
         pacing: CompletionPacing,
+        canSend: suspend () -> Boolean,
         onPartial: (String) -> Unit,
     ): CompletionUpdate {
         val config = profile.config()
@@ -64,6 +66,7 @@ internal class EditorInference(
                         )
                 )
                     return@withTimeoutOrNull Issue.QUOTA
+                if (!canSend()) throw CancellationException("Completion context changed")
                 val decision =
                     guard.tryStart(
                         key,

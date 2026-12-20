@@ -95,8 +95,24 @@ class EditorInferenceTest {
             },
         )
 
-    private suspend fun request(manual: Boolean = true) =
-        inference.request(profile, InlinePreferences(), context, manual, CompletionPacing()) {}
+    private suspend fun request(manual: Boolean = true, canSend: suspend () -> Boolean = { true }) =
+        inference.request(
+            profile,
+            InlinePreferences(),
+            context,
+            manual,
+            CompletionPacing(),
+            canSend,
+        ) {}
+
+    @Test
+    fun staleSnapshotCancelsBeforeSendingOrSpendingRequestBudget() = runTest {
+        profile.requestsPerMinute = 1
+        assertFailsWith<CancellationException> { request { false } }
+        assertEquals(0, calls)
+        assertIs<CompletionUpdate.Insert>(request())
+        assertEquals(1, calls)
+    }
 
     @Test
     fun exhaustedChatDoesNotSpendAutomaticRequestBudgetOrDisableNativeFim() = runTest {
