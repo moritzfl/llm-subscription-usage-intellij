@@ -8,7 +8,6 @@ import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.accessibility.ScreenReader
 import de.moritzf.quota.idea.common.QuotaBundle.message
-import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.ui.indicator.CompactQuotaIcon
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
@@ -39,10 +38,8 @@ internal class IndicatorStyleChoices(
     select: (QuotaDisplayMode) -> Unit,
 ) : JPanel() {
     private val grid = GridLayout(1, 1, JBUI.scale(10), JBUI.scale(8))
-    private val bar = QuotaPercentageBar()
+    private val bar = QuotaPercentageBar().apply { setProviderIcon(QuotaIcons.STATUS) }
     private val cake = JBLabel()
-    // Pick once per settings dialog. A change of tab, style or usage must not shuffle the badge.
-    private val sampleProvider = QuotaProviderRegistry.defaultProviderOrder().random()
     private val singleBar = JBLabel()
     private val compactSamples =
         listOf(QuotaIcons.OPENAI to 30, QuotaIcons.CLAUDE to 75, QuotaIcons.GITHUB to 95)
@@ -89,17 +86,16 @@ internal class IndicatorStyleChoices(
         animation.stop()
     }
 
-    fun showSource(type: QuotaProviderType?) {
+    fun showCompactSource(type: QuotaProviderType?) {
         sourceType = type
-        val badge = ProviderUiRegistry.forType(type ?: sampleProvider).icon
-        bar.setProviderIcon(badge)
+        val badge = type?.let { ProviderUiRegistry.forType(it).icon } ?: QuotaIcons.STATUS
         singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining, colorMode)
     }
 
     fun showQuota(remaining: Boolean, colors: QuotaColorMode) {
         showRemaining = remaining
         colorMode = colors
-        showSource(sourceType)
+        showCompactSource(sourceType)
         updatePreview()
     }
 

@@ -14,7 +14,7 @@ import javax.swing.Icon
 import javax.swing.SwingConstants
 import kotlin.math.roundToInt
 
-/** The status bar and the settings preview use the same provider badge and usage tracks. */
+/** The live bar shows the provider badge; the settings preview uses the plugin logo. */
 internal class QuotaPercentageBar : BorderLayoutPanel() {
     private val source = JBLabel().apply { border = JBUI.Borders.emptyRight(3) }
     private val indicator = QuotaPercentageIndicator()

@@ -7,9 +7,9 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
+import com.intellij.ui.dsl.builder.Panel
 import com.intellij.ui.dsl.builder.TopGap
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
@@ -38,7 +38,10 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             location == QuotaIndicatorLocation.STATUS_BAR &&
                 displayMode == QuotaDisplayMode.COMPACT_BARS
 
-    private val locations = WrappingChoices()
+    private val locations =
+        WrappingChoices().apply {
+            add(JBLabel(message("settings.indicator.location")))
+        }
     private val locationGroup = ButtonGroup()
     private val locationButtons =
         QuotaIndicatorLocation.entries.associateWith { choice ->
@@ -65,12 +68,6 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     private val indicatorColors = colorSelector()
     private val popupColors = colorSelector()
     private val popupPreview = QuotaPopupPreview()
-    private val displayOptions =
-        WrappingChoices().apply {
-            add(labeled(message("settings.indicator.show"), quota))
-            add(labeled(message("settings.indicator.color"), indicatorColors))
-            add(labeled(message("settings.indicator.popupColor"), popupColors))
-        }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
             accessibleContext.accessibleName = message("settings.indicator.source")
@@ -87,27 +84,28 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
             type.id to JBCheckBox(type.displayName).apply { addActionListener { updateSource() } }
         }
     private val manage = ActionLink(message("settings.accounts.manage")) { openAccounts() }
+    private val sourceLabel = JBLabel(message("settings.indicator.source"))
     private val controls = WrappingChoices()
     private val hint = JBLabel().apply { foreground = UIUtil.getContextHelpForeground() }
 
     val component = panel {
-        group(message("settings.indicator.location"), indent = false) {
-            row { cell(locations).align(AlignX.FILL).resizableColumn() }
-            indent {
-                row { comment(message("settings.indicator.help"), MAX_LINE_LENGTH_WORD_WRAP) }
-            }
-        }
         group(message("settings.indicator.display")) {
-            row { cell(styles).align(AlignX.FILL).resizableColumn() }
-            row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
-            row { cell(displayOptions).align(AlignX.FILL).resizableColumn() }
+            choiceRow(message("settings.indicator.show"), quota)
             row { comment(message("settings.indicator.colors.help"), MAX_LINE_LENGTH_WORD_WRAP) }
+        }
+        group(message("settings.indicator")) {
+            row { cell(locations).align(AlignX.FILL).resizableColumn() }
+            row { comment(message("settings.indicator.help"), MAX_LINE_LENGTH_WORD_WRAP) }
+            choiceRow(message("settings.indicator.color"), indicatorColors)
+            row { cell(styles).align(AlignX.FILL).resizableColumn() }.topGap(TopGap.SMALL)
+            row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
+            row { cell(controls).align(AlignX.FILL).resizableColumn() }
+            row { statusCell(hint) }
+        }
+        group(message("settings.indicator.popup")) {
+            choiceRow(message("settings.indicator.popupColor"), popupColors)
             // Align the visible border with the style cards, keeping its padding inside the row.
             row { cell(BorderLayoutPanel().addToCenter(popupPreview)) }.topGap(TopGap.SMALL)
-        }
-        group(message("settings.indicator.source"), indent = false) {
-            row { cell(controls).align(AlignX.FILL).resizableColumn() }
-            indent { row { statusCell(hint) } }
         }
     }
 
@@ -129,17 +127,14 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
                 }
         }
 
-    private fun labeled(text: String, field: JComponent) =
-        BorderLayoutPanel(0, 0).apply {
-            isOpaque = false
-            addToTop(
-                JBLabel(text).apply {
-                    labelFor = field
-                    border = JBUI.Borders.emptyBottom(3)
-                },
-            )
-            addToCenter(field)
-        }
+    private fun Panel.choiceRow(text: String, field: JComponent) {
+        val choices =
+            WrappingChoices().apply {
+                add(JBLabel(text).apply { labelFor = field })
+                add(field)
+            }
+        row { cell(choices).align(AlignX.FILL).resizableColumn() }
+    }
 
     private fun updatePreviews() {
         styles.showQuota(showRemaining, indicatorColors.item)
@@ -184,9 +179,12 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     private fun updateDisplay() {
         styles.showSelection(location, displayMode, apiOnly)
         controls.removeAll()
+        controls.add(sourceLabel)
         if (multipleProviders && !apiOnly) {
+            sourceLabel.labelFor = null
             available.keys.forEach { controls.add(compactChecks.getValue(it.storageId)) }
         } else {
+            sourceLabel.labelFor = source
             controls.add(source)
         }
         controls.add(manage)
@@ -197,7 +195,7 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
 
     private fun updateSource() {
         val selected = source.item
-        styles.showSource(selected.providerType)
+        styles.showCompactSource(selected.providerType)
         val accounts = available[selected].orEmpty()
         val description =
             when {

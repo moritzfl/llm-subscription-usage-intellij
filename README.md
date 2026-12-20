@@ -72,7 +72,7 @@ Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking on
 2. Open `Settings` > `Tools` > `LLM Subscription Usage` > `Accounts`. Click **Add Account…** or **+** and choose a provider.
 3. Sign in or enter the requested credentials, then click **Apply**. Click the status bar indicator for details.
 
-Use **Indicator** to change what you see in the IDE. **MCP URL Sync** keeps client configuration files up to date, and **Proxy** connects other apps to your providers. Both are optional.
+Use the **Indicator** tab to customize the indicator and popup. **MCP URL Sync** keeps client configuration files up to date, and **Proxy** connects other apps to your providers. Both are optional.
 
 ## Quota tracking
 
@@ -84,16 +84,18 @@ To see several providers at once, choose **Indicator → Status bar → Compact 
 
 <img src="docs/indicator-settings.png" alt="Indicator settings with Compact bars selected and a popup preview showing sample 5-hour and weekly quotas" width="760" />
 
-For a single account, choose **Icon only**, **Percentage bar** (status bar only), **Compact bars** (one vertical bar on the main toolbar) or **Cake diagram**. The percentage bar and cake diagram previews cycle through 0–100% using sample data. Under **Quota source**, choose what to track:
+For a single account, choose **Icon only**, **Percentage bar** (status bar only), **Compact bars** (one vertical bar on the main toolbar) or **Cake diagram**. The percentage bar and cake diagram previews cycle through 0–100% using sample data. The percentage bar uses the plugin logo in the preview and the provider’s icon in the status bar.
 
-- **Last used** follows the account where a quota refresh most recently detected increased usage. Each limit is checked separately. For example, if weekly usage rises from 40% to 40.2% to 40.6%, the third reading crosses the **0.5 percentage point** threshold. Until the first detected increase, the indicator shows the default account of the last provider to refresh successfully. The preview picks a random provider icon each time you open settings.
-- **A specific provider** shows its default account and uses that provider’s icon in the preview.
+Under **Quota source**, choose what to track:
+
+- **Last used** follows the account where a quota refresh most recently detected increased usage. Each limit is checked separately. For example, if weekly usage rises from 40% to 40.2% to 40.6%, the third reading crosses the **0.5 percentage point** threshold.
+- **A specific provider** shows its default account.
 
 For Mistral, **Last used** follows whichever of Vibe or included API recorded the latest usage increase, even when the other allowance has higher usage. The choice persists across restarts. If both increase in one refresh, the previous choice is kept because that poll cannot order them. Pinning Mistral directly keeps the existing highest-usage/exhaustion selection.
 
-Under **Indicator → Show**, choose **Used quota** to count up from 0% or **Remaining quota** to count down from 100%. The choice applies to the indicator and the popup.
+Under **Quota display → Show**, choose **Used quota** to count up from 0% or **Remaining quota** to count down from 100%. The choice applies to the indicator and the popup.
 
-Set **Indicator color** and **Popup bar color** independently. The popup preview below the menus shows 5-hour and weekly limits for a sample subscription. Both previews update before you click **Apply**.
+The **Indicator** and **Popup** sections each have a color menu and a live preview. Try different colors before clicking **Apply**. The popup preview shows 5-hour and weekly limits for a sample subscription.
 
 - **Usage colors** (default): green below 70% used, orange from 70%, red from 90%. The thresholds always follow consumption, even when showing remaining quota.
 - **Monochrome**: neutral gray for bars and the cake diagram.
