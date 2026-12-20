@@ -1,8 +1,11 @@
 package de.moritzf.quota.idea.completion
 
 import com.sun.net.httpserver.HttpServer
+import de.moritzf.proxy.fim.ChatFimPromptBuilder
 import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.fim.FimContext
+import de.moritzf.proxy.fim.FimFileSlice
+import de.moritzf.proxy.fim.FimPromptParser
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.quota.compatible.CompatibleEndpoint
@@ -11,17 +14,108 @@ import de.moritzf.quota.shared.JsonSupport
 import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class DirectFimTest {
     private val context =
         FimContext(FimSchema.UNKNOWN_CHAT, "val sum = ", "\n}", languageHint = "kt")
+
+    @Test
+    fun nativeAndChatBudgetsIncludePromptAndKeepCaretNeighborhood() {
+        val source =
+            context.copy(
+                filePath = "A.kt",
+                prefix = "p".repeat(9000) + context.prefix,
+                suffix = context.suffix + "s".repeat(9000),
+                extraFiles =
+                    listOf(
+                        FimFileSlice("Helper.kt", "class Helper"),
+                        FimFileSlice("Huge.kt", "a".repeat(8000)),
+                    ),
+            )
+        for (format in CompletionFormat.entries - CompletionFormat.AUTO) {
+            val fit = format.budget(source, 4096)
+            assertTrue(fit.prefix.endsWith(context.prefix))
+            assertTrue(fit.suffix.startsWith(context.suffix))
+            assertEquals(source.extraFiles.take(1), fit.extraFiles)
+            val prompt =
+                if (format == CompletionFormat.CHAT) {
+                    ChatFimPromptBuilder.SYSTEM_PROMPT + ChatFimPromptBuilder.userPrompt(fit)
+                } else format.encode(fit).let { it.prefix + it.suffix }
+            assertTrue(prompt.length <= 4096, format.name)
+            assertTrue("class Helper" in prompt)
+            if (format == CompletionFormat.QWEN) {
+                val parsed = FimPromptParser.parse(prompt)
+                assertEquals(fit.prefix, parsed.prefix)
+                assertEquals(fit.filePath, parsed.filePath)
+                assertEquals("Helper.kt", parsed.extraFiles.single().path)
+            }
+        }
+        assertFailsWith<IllegalStateException> { CompletionFormat.CHAT.budget(context, 40) }
+    }
+
+    @Test
+    fun cancellationInterruptsAnOpenStreamWithoutWaitingForAnotherToken() = runBlocking {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val release = CountDownLatch(1)
+        server.createContext("/v1/completions") { exchange ->
+            exchange.requestBody.use { it.readBytes() }
+            exchange.responseHeaders.set("Content-Type", "text/event-stream")
+            exchange.sendResponseHeaders(200, 0)
+            exchange.responseBody.use { output ->
+                output.write("data: {\"choices\":[{\"text\":\"first\\n\"}]}\n\n".toByteArray())
+                output.flush()
+                release.await(15, TimeUnit.SECONDS)
+            }
+        }
+        server.start()
+        try {
+            val provider =
+                CompatibleSubscriptionProxyProvider(
+                    "one",
+                    "Local",
+                    CompatibleEndpoint(
+                        URI("http://127.0.0.1:${server.address.port}/v1"),
+                        listOf("starcoder"),
+                    ),
+                    { "draft" },
+                )
+            val first = CompletableDeferred<String>()
+            val work =
+                launch(Dispatchers.IO) {
+                    DirectFim.complete(
+                        SubscriptionModelCatalog(listOf(provider)),
+                        CompletionsConfig(true, "api-one/starcoder"),
+                        context,
+                    ) {
+                        first.complete(it)
+                    }
+                }
+            withTimeout(10_000) {
+                assertEquals("first", first.await())
+                work.cancelAndJoin()
+            }
+            assertTrue(work.isCancelled)
+        } finally {
+            release.countDown()
+            server.stop(0)
+        }
+    }
 
     @Test
     fun customEndpointUsesSelectedRouteAndDecodesSplitStreams() = runBlocking {
@@ -76,6 +170,7 @@ data: [DONE]
                 native["prompt"]?.jsonPrimitive?.content,
             )
             assertFalse("suffix" in native)
+            assertTrue(native.getValue("stop").jsonArray.size <= 4)
             assertEquals(
                 "hö",
                 DirectFim.complete(
@@ -94,6 +189,7 @@ data: [DONE]
                 DirectFim.complete(catalog, config, context, CompletionFormat.CHAT).text,
             )
             assertEquals("/v1/chat/completions", requests.last().first)
+            assertFalse("prompt_cache_key" in requests.last().second)
         } finally {
             server.stop(0)
         }

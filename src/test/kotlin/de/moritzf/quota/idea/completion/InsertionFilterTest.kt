@@ -1,0 +1,51 @@
+package de.moritzf.quota.idea.completion
+
+import de.moritzf.proxy.fim.FimContext
+import de.moritzf.proxy.fim.FimSchema
+import de.moritzf.quota.idea.settings.CompletionPolicy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class InsertionFilterTest {
+    private fun fill(
+        prefix: String,
+        model: String,
+        suffix: String,
+        multiline: Boolean = true,
+    ): String {
+        val context = FimContext(FimSchema.UNKNOWN_CHAT, prefix, suffix)
+        return prefix + InsertionFilter.apply(context, model, multiline) + suffix
+    }
+
+    @Test
+    fun policyControlsWhereAutomaticRequestsAreSent() {
+        assertEquals(false, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.FOCUSED))
+        assertEquals(true, InsertionFilter.shouldRequest("foo", " + b", CompletionPolicy.BALANCED))
+        assertEquals(true, InsertionFilter.shouldRequest("foo", "bar", CompletionPolicy.CREATIVE))
+        assertEquals(false, InsertionFilter.shouldRequest("foo", "bar", CompletionPolicy.BALANCED))
+        assertEquals(true, InsertionFilter.shouldRequest("foo(", ")", CompletionPolicy.FOCUSED))
+    }
+
+    @Test
+    fun preservesInnerCallsAndRemovesOnlyUnmatchedTerminators() {
+        assertEquals("if (x > 0) {", fill("if (", "x > 0)", ") {"))
+        assertEquals("if (x > 0) {", fill("if (", "x > 0) {", ") {"))
+        assertEquals("print(foo())", fill("print(", "foo()", ")"))
+        assertEquals("print(foo())", fill("print(", "foo())", ")"))
+        assertEquals("foo(bar(baz()))", fill("foo(bar(", "baz())", "))"))
+        assertEquals("list[items[i]]", fill("list[", "items[i]", "]"))
+        assertEquals("int x = value();", fill("int x = v", "alue();", ";"))
+        assertEquals("f(g(\"(\"))", fill("f(", "g(\"(\"))", ")"))
+        assertEquals("val s = \"text\"", fill("val s = \"", "text\"", "\""))
+        assertEquals("x = n + 1", fill("x = ", "n ", "+ 1"))
+    }
+
+    @Test
+    fun limitsLinesAndRemovesEchoedBlocks() {
+        assertEquals("a\nbar", fill("", "a\nbar\nc", "\nbar"))
+        assertEquals("a\n}", fill("", "a\n}\nnext()", "\n}"))
+        assertEquals("if (ok) {\n}\n}", fill("", "if (ok) {\n}", "\n}"))
+        assertEquals("a(\"{\")\n}", fill("", "a(\"{\")\n}\nnext()", "\n}"))
+        assertEquals("a", fill("", "a\nmore", "", multiline = false))
+    }
+}
