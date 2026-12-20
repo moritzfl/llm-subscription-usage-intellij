@@ -18,6 +18,8 @@ import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.completion.SubscriptionInlineProvider
 import de.moritzf.quota.idea.completion.completionPaused
 
+internal data class CompletionSetupSection(val title: String, val items: List<String>)
+
 /** Snapshot only. Never invoke another provider with an editor event or read its settings files. */
 internal data class CompletionSetupCheck(
     val registered: Boolean,
@@ -33,45 +35,76 @@ internal data class CompletionSetupCheck(
     val noAi: Boolean = false,
     val restrictedRoot: Boolean = false,
 ) {
-    fun messages(preferences: InlinePreferences): List<String> = buildList {
-        if (untrusted) add(message("settings.completion.check.untrusted"))
-        if (noAi) add(message("settings.completion.check.noai"))
-        else if (restrictedRoot) {
-            add(message("settings.completion.check.root"))
-            if (preferences.commitMessages) add(message("settings.completion.check.root.commits"))
-        }
-        if (paused) add(message("settings.completion.check.paused"))
-        if (!preferences.automatic) add(message("settings.completion.check.manualOnly"))
-        if (preferences.syncLookup) {
-            if (!autoPopup) add(message("settings.completion.check.popupOff"))
-            if (powerSave) add(message("settings.completion.check.powerSave"))
-        }
-        when {
-            !registered -> add(message("settings.completion.check.missing"))
-            earlier.isNotEmpty() -> {
-                add(message("settings.completion.check.earlier", earlier.joinToString()))
-                add(message("settings.completion.check.order"))
+    fun sections(preferences: InlinePreferences): List<CompletionSetupSection> = buildList {
+        val project = buildList {
+            if (untrusted) add(message("settings.completion.check.untrusted"))
+            if (noAi) add(message("settings.completion.check.noai"))
+            else if (restrictedRoot) {
+                add(message("settings.completion.check.root"))
+                if (preferences.commitMessages)
+                    add(message("settings.completion.check.root.commits"))
             }
-            later.isNotEmpty() -> add(message("settings.completion.check.first"))
-            else -> add(message("settings.completion.check.alone"))
+            if (paused) add(message("settings.completion.check.paused"))
+            if (!preferences.automatic) add(message("settings.completion.check.manualOnly"))
+            if (preferences.syncLookup) {
+                if (!autoPopup) add(message("settings.completion.check.popupOff"))
+                if (powerSave) add(message("settings.completion.check.powerSave"))
+            }
         }
-        if (later.isNotEmpty())
-            add(message("settings.completion.check.others", later.joinToString()))
-        if (registered && (earlier.isNotEmpty() || later.isNotEmpty())) {
-            add(message("settings.completion.check.priority"))
-            if (preferences.automatic) add(message("settings.completion.check.prefer"))
+        if (project.isNotEmpty())
+            add(
+                CompletionSetupSection(
+                    message("settings.completion.check.section.project"),
+                    project,
+                ),
+            )
+        val providers = buildList {
+            when {
+                !registered -> add(message("settings.completion.check.missing"))
+                earlier.isNotEmpty() -> {
+                    add(message("settings.completion.check.earlier", earlier.joinToString()))
+                    add(message("settings.completion.check.order"))
+                }
+                later.isNotEmpty() -> add(message("settings.completion.check.first"))
+                else -> add(message("settings.completion.check.alone"))
+            }
+            if (later.isNotEmpty())
+                add(message("settings.completion.check.others", later.joinToString()))
+            if (registered && (earlier.isNotEmpty() || later.isNotEmpty())) {
+                add(message("settings.completion.check.priority"))
+                if (preferences.automatic) add(message("settings.completion.check.prefer"))
+            }
         }
-        add(
-            if (accept == null) message("settings.completion.check.noAccept")
-            else message("settings.completion.check.accept", accept),
-        )
-        add(
-            if (manual.isEmpty()) message("settings.completion.check.unbound")
-            else message("settings.completion.check.bound", manual.joinToString()),
-        )
-        if (shared.isNotEmpty())
-            add(message("settings.completion.check.shared", shared.joinToString()))
+        if (providers.isNotEmpty())
+            add(
+                CompletionSetupSection(
+                    message("settings.completion.check.section.providers"),
+                    providers,
+                ),
+            )
+        val shortcuts = buildList {
+            add(
+                if (accept == null) message("settings.completion.check.noAccept")
+                else message("settings.completion.check.accept", accept),
+            )
+            add(
+                if (manual.isEmpty()) message("settings.completion.check.unbound")
+                else message("settings.completion.check.bound", manual.joinToString()),
+            )
+            if (shared.isNotEmpty())
+                add(message("settings.completion.check.shared", shared.joinToString()))
+        }
+        if (shortcuts.isNotEmpty())
+            add(
+                CompletionSetupSection(
+                    message("settings.completion.check.section.shortcuts"),
+                    shortcuts,
+                ),
+            )
     }
+
+    fun messages(preferences: InlinePreferences): List<String> =
+        sections(preferences).flatMap { it.items }
 
     companion object {
         private const val REQUEST = "openai.usage.quota.requestCompletion"

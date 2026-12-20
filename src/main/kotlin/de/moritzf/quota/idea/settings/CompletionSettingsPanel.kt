@@ -21,7 +21,6 @@ import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.compatible.isCompatibleConnection
 import de.moritzf.quota.idea.completion.CompletionFormat
-import de.moritzf.quota.idea.ui.QuotaUiUtil
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.event.DocumentEvent
@@ -85,7 +84,7 @@ internal class CompletionSettingsPanel(
         JButton(message("settings.completion.check")).apply {
             toolTipText = message("settings.completion.check.help")
         }
-    private val report = JBLabel()
+    private val report = CompletionSetupReport()
     private lateinit var reportRow: Row
     private lateinit var popupLink: Row
     private lateinit var advanced: CollapsibleRow
@@ -129,7 +128,7 @@ internal class CompletionSettingsPanel(
                     JetBrainsAiSettingsNavigator.openKeymap(check)
                 }
             }
-            reportRow = row { statusCell(report) }.visible(false)
+            reportRow = row { cell(report).align(AlignX.FILL).resizableColumn() }.visible(false)
             popupLink =
                 row {
                         link(message("settings.completion.popup")) {
@@ -214,7 +213,7 @@ internal class CompletionSettingsPanel(
         val prefs = preferences.copy()
         check.isEnabled = false
         popupLink.visible(false)
-        report.text = wrappingHtml(message("settings.completion.check.running"))
+        report.showMessage(message("settings.completion.check.running"))
         reportRow.visible(true)
         checks.start { gen ->
             val result =
@@ -235,10 +234,8 @@ internal class CompletionSettingsPanel(
                 }
             checks.onEdt(gen) {
                 check.isEnabled = true
-                val lines =
-                    result?.messages(prefs) ?: listOf(message("settings.completion.check.failed"))
-                report.text =
-                    lines.joinToString("<br>", "<html>", "</html>") { QuotaUiUtil.escapeHtml(it) }
+                if (result == null) report.showMessage(message("settings.completion.check.failed"))
+                else report.show(result.sections(prefs))
                 popupLink.visible(prefs.syncLookup && result?.autoPopup == false)
             }
         }

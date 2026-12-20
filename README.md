@@ -249,7 +249,7 @@ IntelliJ has no setting to reorder inline providers. The order of sections on th
 - **For a single suggestion**, use **Find Action → Request Subscription Completion** in the editor. This targets LLM Subscription Usage even if another provider comes first. You can assign it a shortcut in **Settings → Keymap**. The IDE’s **Call Inline Completion** action uses the normal provider order.
 - **Use the model’s faster service tier** affects request speed and quota usage only. It leaves the provider order unchanged.
 
-**Check editor setup** shows registration order. A listed provider may be inactive for your language or project. Turning off its suggestions can leave it on the list. Plugins that draw their own suggestions outside IntelliJ’s inline completion API may be absent.
+**Check editor setup** groups project warnings, registration order, and shortcut guidance into labeled sections. A listed provider may be inactive for your language or project. Turning off its suggestions can leave it on the list. Plugins that draw their own suggestions outside IntelliJ’s inline completion API may be absent.
 
 The check also reports missing or shared manual shortcuts, the active keymap’s acceptance shortcut and IDE popup settings that affect synchronization. When the IDE supplies a project, it checks trust, pause state and `.noai` markers in the project and module content roots. It sends no code and changes no settings. Apply changes and rerun the check to see updated results.
 

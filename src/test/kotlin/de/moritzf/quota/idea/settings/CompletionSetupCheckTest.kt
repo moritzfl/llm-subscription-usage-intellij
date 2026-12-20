@@ -99,6 +99,28 @@ class CompletionSetupCheckTest {
     }
 
     @Test
+    fun groupsGuidanceAndHidesEmptySections() {
+        val preferences = InlinePreferences(syncLookup = true)
+        val sections = setup.sections(preferences)
+        assertEquals(
+            listOf(
+                message("settings.completion.check.section.project"),
+                message("settings.completion.check.section.providers"),
+                message("settings.completion.check.section.shortcuts"),
+            ),
+            sections.map { it.title },
+        )
+        assertEquals(setup.messages(preferences), sections.flatMap { it.items })
+        assertEquals(
+            listOf(
+                message("settings.completion.check.section.providers"),
+                message("settings.completion.check.section.shortcuts"),
+            ),
+            setup.sections(InlinePreferences()).map { it.title },
+        )
+    }
+
+    @Test
     fun setupRunsOnDemandWithoutReadingCredentialsOrChangingDrafts() = onFormEdt {
         val state = QuotaSettingsState()
         val updates = mutableListOf<() -> Unit>()
@@ -120,26 +142,39 @@ class CompletionSetupCheckTest {
                 components.filterIsInstance<JButton>().single {
                     it.text == message("settings.completion.check")
                 }
-            val labels = components.filterIsInstance<JLabel>()
+            fun labels() = panel.component.descendants().filterIsInstance<JLabel>()
             assertEquals(0, calls)
             check.doClick(0)
             assertFalse(check.isEnabled)
             panel.reset(state.completionProfile)
             updates.removeFirst()()
             assertTrue(check.isEnabled)
-            assertFalse(labels.any { "Provider B" in it.text.orEmpty() })
+            assertFalse(labels().any { "Provider B" in it.text.orEmpty() })
             check.doClick(0)
             updates.removeFirst()()
-            val report = labels.single { "Provider B" in it.text.orEmpty() }
-            assertTrue("Provider &lt;A&gt;" in report.text)
+            assertTrue(labels().any { "Provider B" in it.text.orEmpty() })
+            assertTrue(labels().any { "Provider &lt;A&gt;" in it.text.orEmpty() })
+            assertTrue(
+                labels().any { it.text == message("settings.completion.check.section.providers") },
+            )
+            assertTrue(
+                labels().any { it.text == message("settings.completion.check.section.shortcuts") },
+            )
+            assertTrue(labels().any { it.text.orEmpty().startsWith("<html>•") })
             val tab = verticalScrollPane(panel.component)
-            tab.setSize(520, 800)
-            layoutHeadless(tab)
-            tab.writeUiSnapshot("editor-completion-check")
-            assertFalse(tab.horizontalScrollBar.isVisible)
+            for (width in listOf(460, 520, 760)) {
+                tab.setSize(width, 800)
+                layoutHeadless(tab)
+                assertFalse(tab.horizontalScrollBar.isVisible, "Report overflows at $width px")
+                if (width == 520) tab.writeUiSnapshot("editor-completion-check")
+            }
             check.doClick(0)
             updates.removeFirst()()
-            assertEquals(wrappingHtml(message("settings.completion.check.failed")), report.text)
+            assertTrue(
+                labels().any {
+                    it.text == wrappingHtml(message("settings.completion.check.failed"))
+                },
+            )
             assertTrue(check.isEnabled)
             assertFalse(panel.isModified(state))
         } finally {
