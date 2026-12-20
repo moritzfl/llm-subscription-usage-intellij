@@ -73,7 +73,8 @@ object CompletionSanitizer {
             val piece = suffix.take(n)
             if (piece.isBlank() || (n < 8 && !isSafeSuffixOverlap(piece))) continue
             if (output.startsWith(piece)) return output.drop(n)
-            if (output.endsWith(piece)) return output.dropLast(n)
+            if (output.endsWith(piece) && !closesInsertedBlock(output, piece))
+                return output.dropLast(n)
         }
         return output
     }
@@ -284,15 +285,49 @@ object CompletionSanitizer {
         for (n in max downTo 2) {
             val piece = suffix.take(n)
             if (!isSafeSuffixOverlap(piece)) continue
-            if (output.endsWith(piece)) return output.dropLast(n)
+            if (output.endsWith(piece) && !closesInsertedBlock(output, piece))
+                return output.dropLast(n)
         }
         return output
     }
 
     private fun isSafeSuffixOverlap(piece: String): Boolean {
-        if (piece.contains('\n')) return true
+        if (piece.contains('\n')) return piece.isNotBlank()
         val trimmed = piece.trim()
         return trimmed == "*/" || trimmed == "-->"
+    }
+
+    private fun closesInsertedBlock(output: String, piece: String): Boolean {
+        val closer = piece.trim().singleOrNull() ?: return false
+        if (closer !in ")]}") return false
+        return output.lastIndexOf(closer) !in unmatchedClosers(output)
+    }
+
+    /** Punctuation already present after the caret can still close a newly inserted expression. */
+    internal fun unmatchedClosers(text: String): Set<Int> {
+        val expected = ArrayDeque<Char>()
+        val unmatched = mutableSetOf<Int>()
+        var quote: Char? = null
+        var escaped = false
+        for ((i, c) in text.withIndex()) {
+            if (quote != null) {
+                if (!escaped && c == quote) quote = null
+                escaped = !escaped && c == '\\'
+                continue
+            }
+            when (c) {
+                '"',
+                '\'',
+                '`' -> quote = c
+                '(' -> expected.addLast(')')
+                '[' -> expected.addLast(']')
+                '{' -> expected.addLast('}')
+                ')',
+                ']',
+                '}' -> if (expected.lastOrNull() == c) expected.removeLast() else unmatched.add(i)
+            }
+        }
+        return unmatched
     }
 
     data class StopCut(val content: String, val sequence: String)

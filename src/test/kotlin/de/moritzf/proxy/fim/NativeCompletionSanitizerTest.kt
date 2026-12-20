@@ -79,6 +79,9 @@ class NativeCompletionSanitizerTest {
 
     @Test
     fun preservesRealNestedClosersAndMultilineInsertions() {
+        val nested = "if (ok) {\n    run()\n}"
+        assertEquals(nested, CompletionSanitizer.sanitizeNative(nested, "", "\n}", emptyList()))
+        assertEquals(nested, CompletionSanitizer.sanitize(nested, "", "\n}"))
         assertEquals(
             "a + b\n        }",
             CompletionSanitizer.sanitizeNative(
