@@ -26,6 +26,7 @@ open class SuperGrokAudioClient(
         localFile: Path? = null,
         language: String? = null,
         diarize: Boolean = false,
+        model: String = "",
     ): String {
         val token = requireToken(accessToken)
         val url = audioUrl?.trim().orEmpty()
@@ -33,11 +34,14 @@ open class SuperGrokAudioClient(
         if (!hasFile && url.isEmpty()) {
             throw SuperGrokQuotaException("Provide audioUrl or a local audio file path.")
         }
+        if (hasFile && url.isNotEmpty()) {
+            throw SuperGrokQuotaException("Pass either audioUrl or localFile, not both.")
+        }
         if (hasFile && !Files.isRegularFile(localFile)) {
             throw SuperGrokQuotaException("Local audio file was not found.")
         }
         val request =
-            multipartStt(token, localFile, url.takeIf { it.isNotEmpty() }, language, diarize)
+            multipartStt(token, localFile, url.takeIf { it.isNotEmpty() }, language, diarize, model)
         return parseOk(sendString(request), "Grok speech-to-text failed") {
             McpJson.providerJson(it)
         }
@@ -58,12 +62,12 @@ open class SuperGrokAudioClient(
             throw SuperGrokQuotaException("Speech text is required.")
         }
         val format = responseFormat.trim().ifBlank { DEFAULT_SPEECH_FORMAT }
-        val bytes = requestSpeechBytes(token, input, voiceId, language, format)
         val output =
             resolveSpeechOutput(targetFile, baseDirectory, format)
                 ?: throw SuperGrokQuotaException(
                     "Provide targetFile so the audio is written to disk.",
                 )
+        val bytes = requestSpeechBytes(token, input, voiceId, language, format)
         val parent = output.parent
         if (parent != null) {
             Files.createDirectories(parent)
@@ -139,9 +143,11 @@ open class SuperGrokAudioClient(
         url: String?,
         language: String?,
         diarize: Boolean,
+        model: String,
     ): HttpRequest {
         val boundary = "----GrokAudio${UUID.randomUUID().toString().replace("-", "")}"
         val fields = buildList {
+            model.trim().takeIf { it.isNotEmpty() }?.let { add("model" to it) }
             language?.trim()?.takeIf { it.isNotEmpty() }?.let { add("language" to it) }
             if (diarize) add("diarize" to "true")
             url?.let { add("url" to it) }

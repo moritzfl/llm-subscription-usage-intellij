@@ -24,6 +24,7 @@ class SuperGrokAudioClientTest {
                 client.transcribe(
                     accessToken = "grok-token",
                     audioUrl = "https://example.com/a.mp3",
+                    model = "grok-voice-transcribe-2.0",
                 )
             assertEquals(
                 "hello grok",
@@ -37,6 +38,7 @@ class SuperGrokAudioClientTest {
             assertEquals("POST", request.method)
             assertEquals("/stt", request.path)
             assertTrue(request.body.contains("https://example.com/a.mp3"))
+            assertTrue(request.body.contains("name=\"model\"\r\n\r\ngrok-voice-transcribe-2.0"))
         }
     }
 

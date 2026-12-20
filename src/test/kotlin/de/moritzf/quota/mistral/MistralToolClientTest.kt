@@ -1,11 +1,20 @@
 package de.moritzf.quota.mistral
 
+import com.sun.net.httpserver.HttpServer
+import de.moritzf.quota.shared.JsonSupport
+import java.net.InetSocketAddress
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
+import java.util.concurrent.LinkedBlockingQueue
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.jupiter.api.io.TempDir
 
 class MistralToolClientTest {
     @Test
@@ -122,9 +131,52 @@ class MistralToolClientTest {
     }
 
     @Test
-    fun firstPresetVoiceIdReadsListItems() {
-        val body = """{"items":[{"id":"voice-1","name":"Ada"},{"id":"voice-2"}]}"""
-        assertEquals("voice-1", MistralAudioClient.firstPresetVoiceId(body))
+    fun voicesReturnNativePageAndDefaultSpeechUsesPresetSlug(@TempDir dir: Path) {
+        val voices =
+            """{"data":[{"slug":"voice_478","id":"v1"}],"next_page_token":"next","more":1}"""
+        val requests = LinkedBlockingQueue<Pair<String, String>>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/") { exchange ->
+            requests +=
+                exchange.requestURI.toString() to exchange.requestBody.readBytes().decodeToString()
+            val body =
+                (if (exchange.requestMethod == "GET") voices else """{"audio_data":"AQI="}""")
+                    .toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val base = URI.create("http://127.0.0.1:${server.address.port}")
+            val client =
+                MistralAudioClient(
+                    speechUri = base.resolve("/v1/audio/speech"),
+                    voicesUri = base.resolve("/v2/audio/voices"),
+                )
+            assertEquals(voices, client.listVoices("key"))
+            assertEquals("/v2/audio/voices?type=all&page_size=100", requests.remove().first)
+            client.synthesize("key", "Test", "speech.mp3", dir)
+            assertEquals("/v2/audio/voices?type=preset&page_size=1", requests.remove().first)
+            val request = JsonSupport.json.parseToJsonElement(requests.remove().second).jsonObject
+            assertEquals("voice_478", request["voice_id"]?.jsonPrimitive?.content)
+            assertEquals("mp3", request["response_format"]?.jsonPrimitive?.content)
+            assertTrue("ref_audio" !in request)
+            val clip = dir.resolve("speech.mp3")
+            assertEquals(listOf<Byte>(1, 2), Files.readAllBytes(clip).toList())
+            client.synthesize("key", "Test", "reference.mp3", dir, refAudioFile = clip)
+            val (path, body) = requests.remove()
+            assertEquals("/v1/audio/speech", path)
+            val reference = JsonSupport.json.parseToJsonElement(body).jsonObject
+            assertTrue("voice_id" !in reference)
+            assertEquals("AQI=", reference["ref_audio"]?.jsonPrimitive?.content)
+            assertFailsWith<MistralQuotaException> {
+                client.synthesize("key", "Test", "bad.mp3", dir, "voice_id", clip)
+            }
+            assertTrue(requests.isEmpty())
+        } finally {
+            server.stop(0)
+        }
+        assertEquals("v1", MistralAudioClient.firstPresetVoiceId("""{"data":[{"id":"v1"}]}"""))
         assertEquals(null, MistralAudioClient.firstPresetVoiceId("{}"))
     }
 

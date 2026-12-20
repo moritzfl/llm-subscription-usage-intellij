@@ -107,7 +107,7 @@ open class MiniMaxAudioClient(
                     "MiniMax API key missing. Add a MiniMax API key in settings.",
                 )
             }
-        val body = JsonSupport.json.encodeToString(MiniMaxGetVoiceRequestDto())
+        val body = JsonSupport.json.encodeToString(MiniMaxGetVoiceRequestDto(voiceType = "all"))
         val response = send(postJson(token, apiHost(region).resolve(VOICE_PATH), body))
         val status = response.statusCode()
         val responseBody = response.body()
@@ -321,7 +321,7 @@ internal data class MiniMaxVoiceSettingDto(@SerialName("voice_id") val voiceId: 
 
 @Serializable
 internal data class MiniMaxGetVoiceRequestDto(
-    @SerialName("voice_type") val voiceType: String = "system",
+    @SerialName("voice_type") val voiceType: String,
 )
 
 @Serializable

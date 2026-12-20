@@ -13,7 +13,7 @@ class OpenAiMediaTest {
     fun advertisesWorkingMediaIdsPerProvider() {
         assertEquals(setOf("oa-gpt-transcribe"), OpenAiMedia.advertisedMediaIds(setOf("openai")))
         assertEquals(
-            setOf("sg-grok-imagine-image"),
+            setOf("sg-grok-imagine-image", "sg-grok-tts", "sg-grok-voice-transcribe-2.0"),
             OpenAiMedia.advertisedMediaIds(setOf("supergrok")),
         )
         assertTrue("mi-voxtral-mini-tts-3-0" in OpenAiMedia.advertisedMediaIds(setOf("mistral")))

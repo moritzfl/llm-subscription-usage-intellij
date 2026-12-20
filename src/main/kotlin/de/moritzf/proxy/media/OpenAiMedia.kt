@@ -20,6 +20,8 @@ internal object OpenAiMedia {
         return buildList {
             if ("supergrok" in providerIds) {
                 add(AdvertisedMediaModel("sg-grok-imagine-image", "supergrok", "image"))
+                add(AdvertisedMediaModel("sg-grok-tts", "supergrok", "audio"))
+                add(AdvertisedMediaModel("sg-grok-voice-transcribe-2.0", "supergrok", "audio"))
             }
             if ("minimax" in providerIds) {
                 add(AdvertisedMediaModel("mm-image-01", "minimax", "image"))

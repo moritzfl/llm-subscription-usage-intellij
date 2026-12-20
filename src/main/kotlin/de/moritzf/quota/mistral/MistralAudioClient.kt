@@ -86,12 +86,18 @@ open class MistralAudioClient(
                 ?: throw MistralQuotaException(
                     "Provide targetFile so the audio is written to disk.",
                 )
-        val resolvedVoice =
-            voiceId?.trim()?.takeIf { it.isNotEmpty() } ?: firstPresetVoiceId(fetchVoices(token))
-        val refAudio = readRefAudio(refAudioFile)
-        if (resolvedVoice == null && refAudio == null) {
-            throw MistralQuotaException("No Mistral voice available. Pass voiceId or refAudioFile.")
+        if (!voiceId.isNullOrBlank() && refAudioFile != null) {
+            throw MistralQuotaException("Pass either voiceId or refAudioFile, not both.")
         }
+        val refAudio = readRefAudio(refAudioFile)
+        val resolvedVoice =
+            if (refAudio != null) null
+            else
+                voiceId?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: firstPresetVoiceId(fetchVoices(token, "preset", 1))
+                    ?: throw MistralQuotaException(
+                        "No Mistral voice available. Pass voiceId or refAudioFile.",
+                    )
         val body =
             JsonSupport.json.encodeToString(
                 MistralSpeechRequestDto(
@@ -136,13 +142,13 @@ open class MistralAudioClient(
     }
 
     open fun listVoices(apiKey: String): String {
-        return fetchVoices(requireApiKey(apiKey))
+        return fetchVoices(requireApiKey(apiKey), "all", 100)
     }
 
-    private fun fetchVoices(token: String): String {
+    private fun fetchVoices(token: String, type: String, pageSize: Int): String {
         val request =
             HttpRequest.newBuilder()
-                .uri(URI.create("$voicesUri?type=preset&limit=100"))
+                .uri(URI.create("$voicesUri?type=$type&page_size=$pageSize"))
                 .timeout(Duration.ofSeconds(30))
                 .header("Authorization", "Bearer $token")
                 .header("Accept", "application/json")
@@ -182,7 +188,7 @@ open class MistralAudioClient(
         val body = response.body()
         if (status == 401 || status == 403) {
             throw MistralQuotaException(
-                "Session expired. Check your Mistral API key.",
+                "$failure (HTTP $status). Check the Mistral API key and audio permissions for this account.",
                 status,
                 body,
             )
@@ -201,7 +207,7 @@ open class MistralAudioClient(
         private val TRANSCRIPTIONS_URI =
             URI.create("https://api.mistral.ai/v1/audio/transcriptions")
         private val SPEECH_URI = URI.create("https://api.mistral.ai/v1/audio/speech")
-        private val VOICES_URI = URI.create("https://api.mistral.ai/v1/audio/voices")
+        private val VOICES_URI = URI.create("https://api.mistral.ai/v2/audio/voices")
 
         fun createDefault(): MistralAudioClient = MistralAudioClient()
 
@@ -228,13 +234,11 @@ open class MistralAudioClient(
             val root =
                 runCatching { JsonSupport.json.parseToJsonElement(body) as? JsonObject }.getOrNull()
                     ?: return null
-            val items = root["items"] as? JsonArray ?: return null
+            val items = root["data"] as? JsonArray ?: return null
             return items.firstNotNullOfOrNull { item ->
-                (item as? JsonObject)
-                    ?.get("id")
-                    ?.let { it as? JsonPrimitive }
-                    ?.contentOrNull
-                    ?.takeIf { it.isNotBlank() }
+                val voice = item as? JsonObject ?: return@firstNotNullOfOrNull null
+                (voice["slug"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
+                    ?: (voice["id"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
             }
         }
 
@@ -289,7 +293,7 @@ internal data class MistralSpeechRequestDto(
     val input: String,
     @SerialName("voice_id") val voiceId: String? = null,
     @SerialName("ref_audio") val refAudio: String? = null,
-    @SerialName("response_format") val responseFormat: String = "mp3",
+    @SerialName("response_format") val responseFormat: String,
 )
 
 @Serializable

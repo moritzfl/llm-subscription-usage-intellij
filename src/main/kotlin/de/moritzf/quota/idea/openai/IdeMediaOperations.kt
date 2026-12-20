@@ -143,6 +143,7 @@ internal class IdeMediaOperations(
                                 token,
                                 localFile = path,
                                 language = language,
+                                model = model,
                             )
                         }
                     "mistral" ->

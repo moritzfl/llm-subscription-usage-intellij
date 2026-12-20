@@ -19,6 +19,25 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class MiniMaxAudioClientTest {
     @Test
+    fun voiceListSpecifiesTypeAndPreservesSavedVoicesAndMetadata() {
+        val body = """{"system_voice":[],"voice_cloning":[{"voice_id":"custom"}],"extra":true}"""
+        TestMiniMaxAudioServer(body).use { server ->
+            val client = MiniMaxAudioClient(globalApiHost = server.baseUri)
+            assertEquals(body, client.listVoices("key", MiniMaxRegion.GLOBAL))
+            val request = assertNotNull(server.requests.poll(2, TimeUnit.SECONDS))
+            assertEquals("/v1/get_voice", request.path)
+            assertEquals(
+                "all",
+                JsonSupport.json
+                    .parseToJsonElement(request.body)
+                    .jsonObject["voice_type"]
+                    ?.jsonPrimitive
+                    ?.content,
+            )
+        }
+    }
+
+    @Test
     fun hexToBytesDecodesAudioPayload() {
         assertEquals(
             listOf(0x0A, 0xFF),
