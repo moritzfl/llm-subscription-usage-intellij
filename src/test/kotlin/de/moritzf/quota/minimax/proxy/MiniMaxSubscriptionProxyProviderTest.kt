@@ -26,6 +26,18 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class MiniMaxSubscriptionProxyProviderTest {
     @Test
+    fun usesTheMPlanApiHostForEachRegion() {
+        assertEquals(
+            URI.create("https://api.minimax.io/v1"),
+            MiniMaxSubscriptionProxyProvider.baseUriFor(MiniMaxRegion.GLOBAL),
+        )
+        assertEquals(
+            URI.create("https://api.minimax.cn/v1"),
+            MiniMaxSubscriptionProxyProvider.baseUriFor(MiniMaxRegion.CN),
+        )
+    }
+
+    @Test
     fun advertisesMiniMaxModelsWithMmPrefixAndRewritesUpstreamModel() {
         TestUpstream().use { upstream ->
             val proxy = newProxy(upstream.baseUri)

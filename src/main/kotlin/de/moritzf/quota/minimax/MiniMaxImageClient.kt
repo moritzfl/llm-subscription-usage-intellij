@@ -21,8 +21,8 @@ import kotlinx.serialization.json.intOrNull
 
 open class MiniMaxImageClient(
     private val httpClient: HttpClient = defaultHttpClient(),
-    private val globalApiHost: URI = GLOBAL_API_HOST,
-    private val cnApiHost: URI = CN_API_HOST,
+    private val globalApiHost: URI = MiniMaxRegion.GLOBAL.apiHost,
+    private val cnApiHost: URI = MiniMaxRegion.CN.apiHost,
 ) {
     open fun generateImage(
         apiKey: String,
@@ -180,8 +180,6 @@ open class MiniMaxImageClient(
         const val HIGHSPEED_MODEL = "MiniMax-H3-Image-Highspeed"
         private const val H3_IMAGE_PATH = "/v1/images/generations"
         private const val IMAGE_PATH = "/v1/image_generation"
-        private val GLOBAL_API_HOST = URI.create("https://api.minimax.io")
-        private val CN_API_HOST = URI.create("https://api.minimaxi.com")
 
         fun createDefault(): MiniMaxImageClient = MiniMaxImageClient()
 

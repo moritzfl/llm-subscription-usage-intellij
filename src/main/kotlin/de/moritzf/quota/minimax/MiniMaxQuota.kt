@@ -1,6 +1,7 @@
 package de.moritzf.quota.minimax
 
 import de.moritzf.quota.shared.ProviderQuota
+import java.net.URI
 import java.time.Duration
 import kotlin.time.Instant
 import kotlinx.serialization.Serializable
@@ -83,11 +84,9 @@ data class MiniMaxUsageWindow(
 }
 
 @Serializable
-enum class MiniMaxRegion(private val label: String) {
-    GLOBAL("GLOBAL"),
-    CN("CN");
-
-    override fun toString(): String = label
+enum class MiniMaxRegion(internal val apiHost: URI) {
+    GLOBAL(URI.create("https://api.minimax.io/")),
+    CN(URI.create("https://api.minimax.cn/")),
 }
 
 enum class MiniMaxRegionPreference(private val label: String) {

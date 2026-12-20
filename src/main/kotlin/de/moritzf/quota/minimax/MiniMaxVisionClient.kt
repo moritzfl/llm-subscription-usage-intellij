@@ -22,8 +22,8 @@ import kotlinx.serialization.json.put
  */
 open class MiniMaxVisionClient(
     private val httpClient: HttpClient = defaultHttpClient(),
-    private val globalApiHost: URI = GLOBAL_API_HOST,
-    private val cnApiHost: URI = CN_API_HOST,
+    private val globalApiHost: URI = MiniMaxRegion.GLOBAL.apiHost,
+    private val cnApiHost: URI = MiniMaxRegion.CN.apiHost,
 ) {
     open fun ask(
         apiKey: String,
@@ -108,8 +108,6 @@ open class MiniMaxVisionClient(
         /** The only choice for the vision model setting; the endpoint picks the model itself. */
         const val MODEL = "coding-plan-vlm"
         private const val VLM_PATH = "v1/coding_plan/vlm"
-        private val GLOBAL_API_HOST = URI.create("https://api.minimax.io/")
-        private val CN_API_HOST = URI.create("https://api.minimaxi.com/")
 
         fun createDefault(): MiniMaxVisionClient = MiniMaxVisionClient()
 

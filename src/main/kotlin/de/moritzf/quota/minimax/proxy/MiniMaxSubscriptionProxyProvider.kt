@@ -65,17 +65,11 @@ class MiniMaxSubscriptionProxyProvider(
         private val ADAPTIVE_ONLY =
             setOf("minimax-m4", "minimax-m4-highspeed", "minimax-m3.1-flash")
         private val DEEPSEEK_EFFORTS = listOf("none", "low", "medium", "high", "xhigh", "max")
-        private val GLOBAL_BASE_URI = URI.create("https://api.minimax.io/v1")
-        private val CN_BASE_URI = URI.create("https://api.minimaxi.com/v1")
         private val DEFAULT_REQUEST_LOG_DIR =
             System.getProperty("java.io.tmpdir") +
                 "/openai-usage-quota-intellij/subscription-proxy-minimax-requests"
 
-        fun baseUriFor(region: MiniMaxRegion): URI =
-            when (region) {
-                MiniMaxRegion.GLOBAL -> GLOBAL_BASE_URI
-                MiniMaxRegion.CN -> CN_BASE_URI
-            }
+        fun baseUriFor(region: MiniMaxRegion): URI = region.apiHost.resolve("v1")
 
         /** The plan lists IDs only. https://platform.minimax.io/docs/guides/text-models-matrix */
         private fun modelDetails(model: StaticModel): StaticModel {

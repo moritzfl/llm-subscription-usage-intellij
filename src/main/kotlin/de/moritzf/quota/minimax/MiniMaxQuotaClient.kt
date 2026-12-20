@@ -108,8 +108,8 @@ open class MiniMaxQuotaClient(
         // percentages.
         private val GLOBAL_ENDPOINTS =
             listOf(
-                URI.create("https://api.minimax.io/v1/token_plan/remains"),
-                URI.create("https://api.minimax.io/backend/account/token_plan/remains_percent"),
+                MiniMaxRegion.GLOBAL.apiHost.resolve("v1/token_plan/remains"),
+                MiniMaxRegion.GLOBAL.apiHost.resolve("backend/account/token_plan/remains_percent"),
                 URI.create("https://www.minimax.io/v1/token_plan/remains"),
                 URI.create("https://api.minimax.io/v1/api/openplatform/coding_plan/remains"),
                 URI.create("https://api.minimax.io/v1/coding_plan/remains"),
@@ -117,8 +117,8 @@ open class MiniMaxQuotaClient(
             )
         private val CN_ENDPOINTS =
             listOf(
-                URI.create("https://api.minimax.cn/v1/token_plan/remains"),
-                URI.create("https://api.minimax.cn/backend/account/token_plan/remains_percent"),
+                MiniMaxRegion.CN.apiHost.resolve("v1/token_plan/remains"),
+                MiniMaxRegion.CN.apiHost.resolve("backend/account/token_plan/remains_percent"),
                 URI.create("https://api.minimaxi.com/v1/token_plan/remains"),
                 URI.create("https://api.minimaxi.com/v1/api/openplatform/coding_plan/remains"),
                 URI.create("https://api.minimaxi.com/v1/coding_plan/remains"),

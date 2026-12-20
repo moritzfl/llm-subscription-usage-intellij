@@ -22,8 +22,8 @@ import kotlinx.serialization.json.intOrNull
 
 open class MiniMaxAudioClient(
     private val httpClient: HttpClient = defaultHttpClient(),
-    private val globalApiHost: URI = GLOBAL_API_HOST,
-    private val cnApiHost: URI = CN_API_HOST,
+    private val globalApiHost: URI = MiniMaxRegion.GLOBAL.apiHost,
+    private val cnApiHost: URI = MiniMaxRegion.CN.apiHost,
 ) {
     open fun synthesize(
         apiKey: String,
@@ -249,8 +249,6 @@ open class MiniMaxAudioClient(
         private const val VOICE_PATH = "v1/get_voice"
         private const val TRANSCRIBE_PATH = "v1/speech_to_text"
         private const val MAX_TRANSCRIBE_BYTES = 50L * 1024L * 1024L
-        private val GLOBAL_API_HOST = URI.create("https://api.minimax.io/")
-        private val CN_API_HOST = URI.create("https://api.minimaxi.com/")
 
         fun createDefault(): MiniMaxAudioClient = MiniMaxAudioClient()
 

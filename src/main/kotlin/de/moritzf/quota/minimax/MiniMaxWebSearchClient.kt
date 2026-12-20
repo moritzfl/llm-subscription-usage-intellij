@@ -16,8 +16,8 @@ import kotlinx.serialization.json.intOrNull
 
 open class MiniMaxWebSearchClient(
     private val httpClient: HttpClient = defaultHttpClient(),
-    private val globalApiHost: URI = GLOBAL_API_HOST,
-    private val cnApiHost: URI = CN_API_HOST,
+    private val globalApiHost: URI = MiniMaxRegion.GLOBAL.apiHost,
+    private val cnApiHost: URI = MiniMaxRegion.CN.apiHost,
 ) {
     open fun webSearch(
         apiKey: String,
@@ -128,8 +128,6 @@ open class MiniMaxWebSearchClient(
     companion object {
         const val DEFAULT_LIMIT = 5
         private const val WEB_SEARCH_PATH = "/v1/coding_plan/search"
-        private val GLOBAL_API_HOST = URI.create("https://api.minimax.io")
-        private val CN_API_HOST = URI.create("https://api.minimaxi.com")
 
         fun createDefault(): MiniMaxWebSearchClient = MiniMaxWebSearchClient()
 
