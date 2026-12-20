@@ -8,19 +8,21 @@ internal class RelatedSymbols(context: FimContext) {
     private val before = maskImports(context.prefix.takeLast(3000))
     private val after = maskImports(context.suffix.take(512))
     private val nearby = symbols("$before $after")
-    private val atCaret = symbols(before.takeLast(256) + " " + after.take(128))
+    private val near = before.takeLast(256)
+    private val atCaret = symbols(near + " " + after.take(128))
+    private val access = memberAccess(near)
+    val memberPrefix = access?.groupValues?.get(2).orEmpty()
 
     fun mentions(name: String) = name in nearby
 
-    /** The receiver of a member access, including partial names such as `cart?.sub`. */
+    /** A simple receiver, including `cart?.sub` and zero-argument calls such as `cart().sub`. */
     fun receiverOffset(pos: Int): Int? {
-        val near = before.takeLast(256)
-        val receiver = memberAccess.find(near)?.groups?.get(1) ?: return null
+        val receiver = access?.groups?.get(1) ?: return null
         return pos - near.length + receiver.range.first
     }
 
     fun referenceOffsets(pos: Int, head: String) = buildSet {
-        val near = before.takeLast(256)
+        receiverOffset(pos)?.let { add(it) }
         if (near.lastOrNull()?.isWhitespace() == false) add(pos - 1)
         identifier
             .findAll(near)
@@ -31,6 +33,12 @@ internal class RelatedSymbols(context: FimContext) {
             .forEach {
                 add(pos - near.length + it.range.first)
             }
+        // The other side of a gap can identify the API, e.g. `return <caret> + Prices.tax()`.
+        identifier
+            .findAll(after.take(256).substringBefore('\n'))
+            .filter { it.value !in common }
+            .take(3)
+            .forEach { add(pos + it.range.first) }
         importName
             .findAll(head)
             .filter { mentions(it.groupValues[1].substringAfterLast('.')) }
@@ -61,13 +69,16 @@ internal class RelatedSymbols(context: FimContext) {
             .filter { it.length in 3..100 && it !in common }
             .toSet()
 
-    private companion object {
-        val memberAccess = Regex("""([\p{L}_][\p{L}\p{N}_]*)\??\.[\p{L}\p{N}_]*$""")
-        val importLine = Regex("""(?m)^[ \t]*(?:from|import|using)[ \t]+[^\n;]*""")
-        val importName =
+    companion object {
+        private val member = Regex("""([\p{L}_][\p{L}\p{N}_]*)(?:\(\))?\??\.([\p{L}\p{N}_]*)\z""")
+
+        fun memberAccess(prefix: String) = member.find(prefix.takeLast(256))
+
+        private val importLine = Regex("""(?m)^[ \t]*(?:from|import|using)[ \t]+[^\n;]*""")
+        private val importName =
             Regex("""(?m)^[ \t]*(?:from|import|using)[ \t]+(?:static[ \t]+)?([\w.]+)""")
-        val identifier = Regex("""[\p{L}_][\p{L}\p{N}_]*""")
-        val common =
+        private val identifier = Regex("""[\p{L}_][\p{L}\p{N}_]*""")
+        private val common =
             ("abstract and boolean class const data def double else export false final float for " +
                     "from fun function get import int interface let list new null object override package " +
                     "private protected public return self set static string this true type using val var " +

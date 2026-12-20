@@ -25,6 +25,29 @@ class InsertionFilterTest {
     }
 
     @Test
+    fun fitsMemberCompletionsBetweenTypedNamesAndExistingArguments() {
+        for (answer in listOf("total()", "subtotal()", "cart.subtotal()", "subtotal();")) {
+            assertEquals("return cart.subtotal();", fill("return cart.sub", answer, "();"))
+        }
+        assertEquals("cart?.save(item)", fill("cart?.sa", "save(item)", "(item)"))
+        assertEquals(
+            "return cart?.save(item)",
+            fill("return cart?.sa", "cart?.save(item)", "(item)"),
+        )
+        assertEquals("return cart().subtotal()", fill("return cart().", "cart().subtotal()", ""))
+        assertEquals("return cart.subtotal()", fill("return cart.", "cart.subtotal()", ""))
+        assertEquals("obj.add()", fill("obj.a", "dd()", ""))
+        assertEquals("obj.add()", fill("obj.add", "add()", "()"))
+        assertEquals("0.00001", fill("0.00", "001", ""))
+        assertEquals("foo()()", fill("foo", "()()", ""))
+        assertEquals("return net + tax;", fill("return ", "net + tax;", " + tax;"))
+        assertEquals(
+            "Fix totals before checkout",
+            fill("Fix ", "totals before checkout", " before checkout"),
+        )
+    }
+
+    @Test
     fun avoidsDuplicateFollowingStatementAndRepetitionLoops() {
         assertEquals("    \n    return value", fill("    ", "return value", "\n    return value"))
         assertEquals("work()", fill("", "work()\nwork()\nwork()\nwork()", ""))

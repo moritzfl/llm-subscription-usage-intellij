@@ -89,38 +89,30 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
                 pos in 1..file.textLength
         ) {
             try {
-                // Preserve outer signatures when a long class or method pushes them out of view.
-                val localStart = pos - (budget * 2 / 3)
-                if (localStart > 0) {
-                    val signatures = enclosingSignatures(file, doc, pos, localStart)
-                    val cost = current.name.length + signatures.length + 32
-                    if (signatures.isNotBlank() && cost <= left) {
-                        slices += FimFileSlice(current.name, signatures)
-                        versions += SourceVersion(current, doc)
-                        left -= cost
-                    }
+                val local = (pos - budget * 2 / 3) until (pos + context.suffix.length)
+                val lines = sortedSetOf<Int>()
+                if (local.first > 0) lines.addAll(enclosingLines(file, doc, pos, local.first))
+                for ((source, at) in definitions(file, doc, pos, symbols, rules)) {
+                    if (source == current) {
+                        // Keep distant helpers and nested members in one current-file excerpt.
+                        if (lines.size < 3 && at in 0 until doc.textLength && at !in local)
+                            lines.add(doc.getLineNumber(at))
+                    } else candidates.putIfAbsent(source, at)
+                    if (candidates.size == 3) break
                 }
-                val head = doc.getText(TextRange(0, minOf(4096, pos)))
-                val receiver = symbols.receiverOffset(pos)
-                for (offset in symbols.referenceOffsets(pos, head)) {
-                    ProgressManager.checkCanceled()
-                    if (candidates.size >= 3) break
-                    // Resolving words in comments can start unrelated plugin reference providers.
-                    val leaf = file.findElementAt(offset) ?: continue
-                    if (PsiTreeUtil.getParentOfType(leaf, PsiComment::class.java, false) != null)
-                        continue
-                    val reference = file.findReferenceAt(offset)?.resolve() ?: continue
-                    val target =
-                        if (
-                            offset == receiver &&
-                                reference.containingFile == file &&
-                                reference is PsiNameIdentifierOwner
-                        )
-                            declaredType(file, doc, reference) ?: continue
-                        else reference
-                    val source = target.containingFile?.virtualFile ?: continue
-                    if (source != current && target is PsiNamedElement && eligible(source, rules))
-                        candidates.putIfAbsent(source, target.textOffset)
+                val signatures =
+                    lines.joinToString("\n") { line ->
+                        val start = doc.getLineStartOffset(line)
+                        doc.getText(
+                                TextRange(start, minOf(doc.getLineEndOffset(line), start + 180)),
+                            )
+                            .trim()
+                    }
+                val cost = current.name.length + signatures.length + 32
+                if (signatures.isNotBlank() && cost <= left) {
+                    slices += FimFileSlice(current.name, signatures)
+                    versions += SourceVersion(current, doc)
+                    left -= cost
                 }
             } catch (_: IndexNotReadyException) {
                 // Indexing may start between the dumb-mode check and reference resolution.
@@ -144,6 +136,62 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         return RelatedContext(slices, versions)
     }
 
+    private fun definitions(
+        file: PsiFile,
+        doc: Document,
+        pos: Int,
+        symbols: RelatedSymbols,
+        rules: CompletionFiles,
+    ): Sequence<Pair<VirtualFile, Int>> = sequence {
+        val head = doc.getText(TextRange(0, minOf(4096, pos)))
+        val receiver = symbols.receiverOffset(pos)
+        val seen = mutableSetOf<PsiNamedElement>()
+        for (offset in symbols.referenceOffsets(pos, head)) {
+            ProgressManager.checkCanceled()
+            // Resolving words in comments can start unrelated plugin reference providers.
+            val leaf = file.findElementAt(offset) ?: continue
+            if (PsiTreeUtil.getParentOfType(leaf, PsiComment::class.java, false) != null) continue
+            val reference = file.findReferenceAt(offset)?.resolve() as? PsiNamedElement ?: continue
+            val target =
+                if (
+                    offset == receiver &&
+                        reference.containingFile == file &&
+                        reference is PsiNameIdentifierOwner
+                )
+                    declaredType(file, doc, reference) ?: reference
+                else reference
+            if (!seen.add(target)) continue
+            val targetFile = target.containingFile ?: continue
+            val source = targetFile.virtualFile ?: continue
+            if (source == file.virtualFile) {
+                if (targetFile != file) continue
+            } else if (
+                !eligible(source, rules) || !rules.acceptsLanguage(source, targetFile.language.id)
+            )
+                continue
+            val member =
+                if (offset == receiver) matchingMember(target, symbols.memberPrefix) else null
+            yield(source to (member ?: target.textOffset))
+        }
+    }
+
+    /**
+     * A large type's opening lines often contain none of its relevant API. Prefer a matching
+     * declaration over its header, without descending into method bodies or searching an index.
+     */
+    private fun matchingMember(target: PsiNamedElement, prefix: String): Int? {
+        if (prefix.length < 2) return null
+        var child = target.firstChild
+        var left = 384
+        while (child != null && left-- > 0) {
+            ProgressManager.checkCanceled()
+            if (child is PsiNameIdentifierOwner && child.name?.startsWith(prefix) == true)
+                return child.nameIdentifier?.textOffset
+            child = child.nextSibling
+        }
+        return null
+    }
+
     /** Follow one explicit type on a local receiver. Never walk its initializer or its body. */
     private fun declaredType(
         file: PsiFile,
@@ -165,12 +213,12 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
         return file.findReferenceAt(offset)?.resolve() as? PsiNamedElement
     }
 
-    private fun enclosingSignatures(
+    private fun enclosingLines(
         file: PsiFile,
         doc: Document,
         pos: Int,
         localStart: Int,
-    ): String =
+    ): List<Int> =
         generateSequence(file.findElementAt(pos - 1)) { it.parent }
             .take(32)
             .filterIsInstance<PsiNameIdentifierOwner>()
@@ -180,11 +228,6 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
             .distinct()
             .take(3)
             .toList()
-            .asReversed()
-            .joinToString("\n") { line ->
-                val start = doc.getLineStartOffset(line)
-                doc.getText(TextRange(start, minOf(doc.getLineEndOffset(line), start + 180))).trim()
-            }
 
     private data class Candidate(
         val source: VirtualFile,
@@ -251,7 +294,7 @@ internal class ProjectCompletionContext(private val project: Project) : Disposab
     }
 
     private companion object {
-        val followingType = Regex("""^\s*:\s*([\p{L}_][\p{L}\p{N}_]*)""")
-        val precedingType = Regex("""([\p{L}_][\p{L}\p{N}_]*)\s+$""")
+        val followingType = Regex("""^(?:\(\))?\s*:\s*([\p{L}_][\p{L}\p{N}_]*)""")
+        val precedingType = Regex("""([\p{L}_][\p{L}\p{N}_]*)(?:<[^<>\n]+>)?\s+$""")
     }
 }

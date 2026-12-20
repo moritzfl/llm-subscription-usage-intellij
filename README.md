@@ -248,7 +248,7 @@ The check also reports missing or shared manual shortcuts, the active keymap’s
 
 **Privacy:** Suggestions can send nearby code and the file name to the selected account. Enable this only in trusted projects whose source you’re allowed to share. **Include related project files** is off by default. When enabled across trusted projects, it adds up to three excerpts within one quarter of the input budget.
 
-Enclosing declarations and resolved references take priority, including definitions in closed files. For example, when you type `cart.`, the plugin can follow `Basket cart` to the declaration of `Basket` and include its methods. Open files and recent edits qualify when their names or identifiers match nearby code.
+Enclosing declarations and resolved references take priority, including definitions in closed files. For example, when you type `cart.subt`, the plugin can follow `Basket cart` to `Basket` and include the part of the class that declares `subtotalInCents()`. When filling a gap, it also checks references after the caret on the same line. Open files and recent edits qualify when their names or identifiers match nearby code.
 
 An empty `.noai` in the project root disables editor completion for that project. A `.noai` in a module content root excludes that root. The plugin also skips excluded roots, symbolic links within those roots, common private keys and environment files. Configure additional comma-separated globs (for example `*.secret, private/**`) under Inline. These filters cannot detect secrets embedded in other source files. The editor uses its own exclusions independently of AI Assistant’s `.aiignore`.
 

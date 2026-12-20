@@ -45,12 +45,24 @@ class RelatedSymbolsTest {
 
     @Test
     fun receiverOffsetsReferToTheOriginalDocument() {
-        for (prefix in listOf("return cart.", "return cart?.sub", "this.cart.sub")) {
+        for (prefix in
+            listOf("return cart.", "return cart?.sub", "this.cart.sub", "return cart().sub")) {
             val symbols = RelatedSymbols(FimContext(FimSchema.QWEN, prefix, ""))
             assertEquals(
                 9000 + prefix.indexOf("cart"),
                 symbols.receiverOffset(9000 + prefix.length),
             )
+            assertEquals(prefix.substringAfterLast('.'), symbols.memberPrefix)
         }
+    }
+
+    @Test
+    fun usesOnlyTheRestOfTheCurrentLineForSuffixReferences() {
+        val suffix = " + Prices.tax(sku);\nOther.unrelated();"
+        val symbols = RelatedSymbols(FimContext(FimSchema.QWEN, "return ", suffix))
+        assertEquals(
+            listOf("Prices", "tax", "sku").map { 500 + suffix.indexOf(it) },
+            symbols.referenceOffsets(500, "").toList(),
+        )
     }
 }

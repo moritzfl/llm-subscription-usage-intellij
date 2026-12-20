@@ -42,8 +42,10 @@ internal object InsertionFilter {
     ): String {
         val suffix = context.suffix
         val rest = suffix.substringBefore('\n').trimEnd()
+        val insertion =
+            if (context.isCommitMessage) suggestion else trimMemberEcho(context.prefix, suggestion)
         val candidate =
-            if (multiline && rest.isBlank()) suggestion else suggestion.substringBefore('\n')
+            if (multiline && rest.isBlank()) insertion else insertion.substringBefore('\n')
         val limited =
             when (policy) {
                 CompletionPolicy.CREATIVE -> candidate
@@ -62,6 +64,16 @@ internal object InsertionFilter {
             val start = text.length - size
             if (!text.regionMatches(start, rest, 0, size)) continue
             val first = rest.first()
+            if (first.isWhitespace() && size == rest.length && rest.trimStart().length >= 3)
+                return text.take(start)
+            if (
+                first == '(' &&
+                    size >= 2 &&
+                    (text.endsWith(')') || text.endsWith(");")) &&
+                    (text.getOrNull(start - 1) ?: context.prefix.lastOrNull())
+                        ?.isJavaIdentifierPart() == true
+            )
+                return text.take(start)
             if (first in ")]}" && start !in unmatched) continue
             if (
                 first in "\"'`" &&
@@ -80,6 +92,15 @@ internal object InsertionFilter {
         if (limited.endsWith(' ') && !rest.first().isWhitespace() && rest.first() !in ")]};,")
             return "$text "
         return text
+    }
+
+    /** A model can return `subtotal()` or `cart.subtotal()` for `return cart.sub<caret>`. */
+    private fun trimMemberEcho(prefix: String, suggestion: String): String {
+        val access = RelatedSymbols.memberAccess(prefix) ?: return suggestion
+        if (suggestion.startsWith(access.value)) return suggestion.drop(access.value.length)
+        val typed = access.groupValues[2]
+        if (typed.length >= 2 && suggestion.startsWith(typed)) return suggestion.drop(typed.length)
+        return suggestion
     }
 
     /** Stop a model looping on the same statement. Repeated closing delimiters are common. */

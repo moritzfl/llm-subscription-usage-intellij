@@ -125,6 +125,71 @@ class JavaEditorFixtureTest : BasePlatformTestCase() {
         }
     }
 
+    fun testPartialMemberNameFindsDistantMethodOnGenericReturnType() {
+        val source =
+            "class Checkout {\n    Basket<String> cart() { return null; }\n" +
+                "    // other helpers\n".repeat(165) +
+                "    int total() { return cart().subt<caret>; }\n}"
+        val type =
+            "interface Basket<T> {\n" +
+                (1..72).joinToString("") { "    int unrelatedMethod$it(T item);\n" } +
+                "    int subtotalInCents();\n}"
+        complete(
+            source,
+            files = mapOf("Basket.java" to type),
+            answer = { prompt ->
+                if (prompt.extraFiles.any { "int subtotalInCents();" in it.content })
+                    "otalInCents()"
+                else "ract()"
+            },
+            insertion = "otalInCents()",
+            resolve = "subtotalInCents" to "Basket.java",
+        ) { prompt ->
+            assertFalse("Basket" in prompt.prefix)
+            val excerpt = prompt.extraFiles.single { it.path == "Basket.java" }.content
+            assertFalse("interface Basket" in excerpt)
+            assertTrue("int subtotalInCents();" in excerpt)
+        }
+    }
+
+    fun testReferencesAfterTheCaretIdentifyTheMissingOperand() {
+        complete(
+            source = "class Checkout { int total() { return <caret> + Prices.tax(); } }",
+            files =
+                mapOf(
+                    "Prices.java" to
+                        "class Prices { static int tax() { return 7; } static int net() { return 42; } }",
+                ),
+            answer = { "Prices.net()" },
+            insertion = "Prices.net()",
+            resolve = "net" to "Prices.java",
+        ) { prompt ->
+            assertEquals("Prices.java", prompt.extraFiles.single().path)
+            assertTrue("int net()" in prompt.extraFiles.single().content)
+        }
+    }
+
+    fun testSameFileMemberBeyondSuffixUsesOneDeclarationLine() {
+        val source =
+            "class Checkout {\n    int total(Basket cart) { return cart.subt<caret>(); }\n" +
+                "    // other helpers\n".repeat(165) +
+                "    interface Basket {\n        int unrelated();\n        int subtotalInCents();\n    }\n}"
+        complete(
+            source,
+            answer = { prompt ->
+                if (prompt.extraFiles.singleOrNull()?.content == "int subtotalInCents();")
+                    "subtotalInCents();"
+                else "subtract()"
+            },
+            insertion = "otalInCents",
+            resolve = "subtotalInCents" to "Checkout.java",
+        ) { prompt ->
+            assertFalse("subtotalInCents" in prompt.suffix)
+            assertEquals("Checkout.java", prompt.extraFiles.single().path)
+            assertEquals("int subtotalInCents();", prompt.extraFiles.single().content)
+        }
+    }
+
     fun testEnclosingDeclarationsAndMultilineBlock() {
         val source =
             "class Checkout {\n    int capped(int amount, int limit) {\n" +
@@ -198,7 +263,9 @@ class JavaEditorFixtureTest : BasePlatformTestCase() {
                 val prompt = requests.single()
                 assertEquals(FimSchema.QWEN, prompt.schema)
                 assertTrue(prefix.endsWith(prompt.prefix))
-                assertEquals(source.substringAfter("<caret>"), prompt.suffix)
+                val suffix = source.substringAfter("<caret>")
+                if (suffix.length <= 512) assertEquals(suffix, prompt.suffix)
+                else assertTrue(prompt.suffix.length >= 512 && suffix.startsWith(prompt.suffix))
                 verify(prompt)
                 assertEquals(insertion, ghost())
             }
@@ -208,7 +275,11 @@ class JavaEditorFixtureTest : BasePlatformTestCase() {
                 PsiDocumentManager.getInstance(project).commitAllDocuments()
                 assertNull(PsiTreeUtil.findChildOfType(myFixture.file, PsiErrorElement::class.java))
                 if (resolve != null) {
-                    val offset = myFixture.file.text.lastIndexOf(resolve.first)
+                    val offset =
+                        myFixture.file.text.lastIndexOf(
+                            resolve.first,
+                            myFixture.editor.caretModel.offset,
+                        )
                     val target = myFixture.file.findReferenceAt(offset)?.resolve()
                     assertEquals(resolve.second, target?.containingFile?.name)
                 }
