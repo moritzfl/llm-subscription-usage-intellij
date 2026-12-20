@@ -56,8 +56,25 @@ class SubscriptionMediaOperationsTest {
                     projectBaseDirectory = { dir },
                 )
             val provider = TextToSpeechProvider.MISTRAL
+            fun error(body: String) =
+                JsonSupport.json
+                    .parseToJsonElement(body)
+                    .jsonObject
+                    .getValue("error")
+                    .jsonPrimitive
+                    .content
             assertTrue(
-                "No Mistral account" in operations.subscription_list_voices(provider, "missing"),
+                "No Mistral account" in
+                    error(operations.subscription_list_voices(provider, "missing")),
+            )
+            assertEquals(
+                "Only Mistral accepts pageToken.",
+                error(
+                    operations.subscription_list_voices(
+                        TextToSpeechProvider.MINIMAX,
+                        pageToken = "next",
+                    ),
+                ),
             )
             assertTrue(requests.isEmpty())
             operations.subscription_list_voices(provider, "work", "next")
@@ -88,6 +105,12 @@ class SubscriptionMediaOperationsTest {
                 "/voices?type=all&page_size=100" to "Bearer personal-key",
                 requests.remove(),
             )
+            MistralApiKeyStore.forAccount(work.id).save(null)
+            assertTrue(
+                "Mistral API key missing" in
+                    error(operations.subscription_list_voices(provider, work.id)),
+            )
+            assertTrue(requests.isEmpty(), "A pinned login must never fall back to the default key")
         }
 
     @Test

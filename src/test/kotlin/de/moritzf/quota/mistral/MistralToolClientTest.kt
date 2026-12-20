@@ -122,6 +122,7 @@ class MistralToolClientTest {
             assertTrue("\"hi\"" in result, result)
             val (contentType, body) = captured.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
             assertTrue(contentType.startsWith("multipart/form-data; boundary="), contentType)
+            assertTrue("name=\"model\"\r\n\r\nvoxtral-mini-transcribe-3" in body, body)
             assertTrue("name=\"file_url\"\r\n\r\nhttps://example.com/a.mp3" in body, body)
             assertTrue("name=\"timestamp_granularities\"\r\n\r\nsegment" in body, body)
             assertTrue("name=\"file\"" !in body, body)

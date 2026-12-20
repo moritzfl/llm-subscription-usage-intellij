@@ -213,7 +213,7 @@ open class MistralAudioClient(
     }
 
     companion object {
-        const val DEFAULT_TRANSCRIBE_MODEL = "voxtral-mini-latest"
+        const val DEFAULT_TRANSCRIBE_MODEL = "voxtral-mini-transcribe-3"
         /** Voxtral 3; the Voxtral 2 model rejects the current preset voices. */
         const val DEFAULT_SPEECH_MODEL = "voxtral-mini-tts-3-0"
         const val DEFAULT_SPEECH_FORMAT = "mp3"

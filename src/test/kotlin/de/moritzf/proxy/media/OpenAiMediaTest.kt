@@ -16,7 +16,10 @@ class OpenAiMediaTest {
             setOf("sg-grok-imagine-image", "sg-grok-tts", "sg-grok-voice-transcribe-2.0"),
             OpenAiMedia.advertisedMediaIds(setOf("supergrok")),
         )
-        assertTrue("mi-voxtral-mini-tts-3-0" in OpenAiMedia.advertisedMediaIds(setOf("mistral")))
+        assertEquals(
+            setOf("mi-voxtral-mini-tts-3-0", "mi-voxtral-mini-transcribe-3"),
+            OpenAiMedia.advertisedMediaIds(setOf("mistral")),
+        )
         assertTrue(OpenAiMedia.isChatDiscoveryId("mistral-small-latest"))
         assertTrue(OpenAiMedia.isChatDiscoveryId("codestral-latest"))
         assertTrue(!OpenAiMedia.isChatDiscoveryId("voxtral-mini-tts-2603"))

@@ -200,7 +200,7 @@ The proxy serves your subscriptions and API-key connections as a local OpenAI- a
 
 The proxy serves `/v1/chat/completions`, `/v1/responses` where supported, `/v1/completions` for FIM, `/v1/models`, and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
 
-For SuperGrok audio, use `sg-grok-tts` or `sg-grok-voice-transcribe-2.0`. OpenAI/Codex supports transcription with `oa-gpt-transcribe`. For MiniMax images, use `mm-MiniMax-H3-Image`, `mm-MiniMax-H3-Image-Highspeed`, or the older `mm-image-01`. Access depends on your plan.
+For SuperGrok audio, use `sg-grok-tts` or `sg-grok-voice-transcribe-2.0`. For Mistral, use `mi-voxtral-mini-tts-3-0` or `mi-voxtral-mini-transcribe-3`. OpenAI/Codex supports transcription with `oa-gpt-transcribe`. For MiniMax images, use `mm-MiniMax-H3-Image`, `mm-MiniMax-H3-Image-Highspeed`, or the older `mm-image-01`. Access depends on your plan.
 
 For **GPT-6.3 Astra** (`oa-gpt-6.3-astra`), `max` is the highest fixed reasoning effort. `ultra` uses Codex's `xhigh` setting for a single model call. The client handles subagents. For minimum reasoning, use `low`; the proxy maps `none` to `low`. Explicit `disabled` and `persistent` both send Codex's `disabled` value, which still consumes reasoning tokens. [Persistent mode](https://developers.openai.com/codex/long-running-work) also needs a client that manages the task, tools, and time budget.
 

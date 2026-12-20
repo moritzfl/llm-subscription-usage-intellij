@@ -36,7 +36,7 @@ internal object OpenAiMedia {
             }
             if ("mistral" in providerIds) {
                 add(AdvertisedMediaModel("mi-voxtral-mini-tts-3-0", "mistral", "audio"))
-                add(AdvertisedMediaModel("mi-voxtral-mini-latest", "mistral", "audio"))
+                add(AdvertisedMediaModel("mi-voxtral-mini-transcribe-3", "mistral", "audio"))
             }
             if ("openai" in providerIds) {
                 add(AdvertisedMediaModel("oa-gpt-transcribe", "openai", "audio"))
