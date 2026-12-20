@@ -11,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -23,6 +24,56 @@ class JetBrainsNativeQuotaClientTest {
         val authorization: String?,
         val grazie: String?,
     )
+
+    @Test
+    fun onlyRejectionsOfLoginCredentialsAllowRecoveryAndSensitiveBodiesStayPrivate() {
+        var path = "/oauth2/token"
+        var status = 400
+        var error = "invalid_grant"
+        withServer(
+            CopyOnWriteArrayList(),
+            { request ->
+                when (request.path) {
+                    path -> status to """{"error":"$error","private":"test-only"}"""
+                    "/oauth2/token" -> 200 to """{"access_token":"test-management"}"""
+                    "/user-management/api/ai-access-options" ->
+                        200 to
+                            """{"aiAccessOptions":[{"aiAccessEnabled":true,"licenseId":"one"}]}"""
+                    "/auth/jetbrains-jwt/provide-access/license/v2" ->
+                        200 to """{"token":"test-license"}"""
+                    else -> error("Unexpected ${request.path}")
+                }
+            },
+        ) { base ->
+            val client = client(base)
+            fun failure() =
+                assertFailsWith<JetBrainsQuotaException> {
+                    client.fetchQuota(credentials(), null)
+                }
+            val rejected = failure()
+            assertEquals(
+                JetBrainsQuotaException.Credential.REFRESH_TOKEN,
+                rejected.rejectedCredential,
+            )
+            assertNull(rejected.rawBody)
+            error = "invalid_scope"
+            assertNull(failure().rejectedCredential)
+            path = "/auth/jetbrains-jwt/provide-access/license/v2"
+            status = 401
+            val identity = failure()
+            assertEquals(JetBrainsQuotaException.Credential.ID_TOKEN, identity.rejectedCredential)
+            assertNull(identity.rawBody)
+            for (code in listOf(403, 429, 503)) {
+                status = code
+                assertNull(failure().rejectedCredential)
+            }
+            path = "/user/v5/quota/get"
+            status = 401
+            val quota = failure()
+            assertNull(quota.rejectedCredential)
+            assertTrue(quota.rawBody!!.contains("invalid_scope"))
+        }
+    }
 
     @Test
     fun licensePreservesProviderSectionsWhenOptionalRefillFails() {
@@ -77,6 +128,7 @@ class JetBrainsNativeQuotaClientTest {
     @Test
     fun workspaceRetriesWithoutOrganizationAndKeepsQuotaAndRefill() {
         val requests = CopyOnWriteArrayList<Request>()
+        var refusal = 403 to """{"error":"rejected"}"""
         withServer(
             requests,
             { request ->
@@ -88,7 +140,7 @@ class JetBrainsNativeQuotaClientTest {
                                 200 to """{"access_token":"management-token"}"""
                             "org-service" -> 200 to """{"access_token":"org-token"}"""
                             "ai-access" ->
-                                if (form.containsKey("org_id")) 403 to """{"error":"rejected"}"""
+                                if (form.containsKey("org_id")) refusal
                                 else 200 to """{"access_token":"seat-token"}"""
                             else -> error("Unexpected audience")
                         }
@@ -118,6 +170,19 @@ class JetBrainsNativeQuotaClientTest {
             assertEquals("Bearer seat-token", requests.last().authorization)
             assertTrue(quota.rawJson!!.contains("\"unknown\":true"))
             assertTrue(quota.rawJson!!.contains("\"extra\":\"retained\""))
+            for (status in listOf(400, 401)) {
+                requests.clear()
+                refusal = status to """{"error":"invalid_grant"}"""
+                val failure =
+                    assertFailsWith<JetBrainsQuotaException> {
+                        client(base).fetchQuota(credentials(), "workspace:workspace-1")
+                    }
+                assertEquals(
+                    JetBrainsQuotaException.Credential.REFRESH_TOKEN,
+                    failure.rejectedCredential,
+                )
+                assertEquals(1, requests.count { it.body.contains("audience=ai-access") })
+            }
             assertFalse(quota.rawJson!!.contains("seat-token"))
         }
     }

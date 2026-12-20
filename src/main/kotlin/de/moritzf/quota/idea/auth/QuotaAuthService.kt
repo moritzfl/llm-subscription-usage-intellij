@@ -397,7 +397,14 @@ class QuotaAuthService(
     fun getAccessTokenBlocking(type: QuotaProviderType = QuotaProviderType.OPEN_AI): String? =
         getAccessTokenBlocking(type.id, type)
 
-    fun getAccessTokenBlocking(accountId: String, type: QuotaProviderType): String? {
+    fun getAccessTokenBlocking(accountId: String, type: QuotaProviderType): String? =
+        getCredentialsForRequestBlocking(accountId, type)?.accessToken
+
+    /** Return the validated snapshot. A second Password Safe read may see a different rotation. */
+    internal fun getCredentialsForRequestBlocking(
+        accountId: String,
+        type: QuotaProviderType,
+    ): OAuthCredentials? {
         val state = stateFor(accountId, type)
         var credentials = getCredentialsBlocking(state) ?: return null
         if (matchingFailure(state, credentials)?.reconnectRequired == true) return null
@@ -408,23 +415,32 @@ class QuotaAuthService(
             credentials =
                 refreshCredentialsBlocking(state) ?: getCredentialsBlocking(state) ?: return null
         }
-        val failure = matchingFailure(state, credentials)
-        return credentials.accessToken?.takeIf {
-            // Early refresh is best-effort. Never reuse an expired, rejected, or superseded token.
-            nowMs() < credentials.expiresAt &&
-                failure?.reconnectRequired != true &&
-                failure?.accessTokenUnusable != true
-        }
+        return usableCredentials(state, credentials)
     }
 
-    /** Credentials for a provider request, refreshed through the account-scoped coordinator. */
-    internal fun getCredentialsForRequestBlocking(
+    /** Wait for a concurrent rotation, without presenting a rejected refresh token again. */
+    internal fun awaitCurrentCredentialsBlocking(
         accountId: String,
         type: QuotaProviderType,
     ): OAuthCredentials? {
-        val accessToken = getAccessTokenBlocking(accountId, type) ?: return null
-        val credentials = getCredentialsBlocking(stateFor(accountId, type)) ?: return null
-        return credentials.takeIf { it.accessToken == accessToken }
+        val state = stateFor(accountId, type)
+        return withRefreshCoordination(state) {
+            getCredentialsBlocking(state)?.let { usableCredentials(state, it) }
+        }
+    }
+
+    private fun usableCredentials(
+        state: ProviderAuthState,
+        credentials: OAuthCredentials,
+    ): OAuthCredentials? {
+        val failure = matchingFailure(state, credentials)
+        return credentials.takeIf {
+            // Early refresh is best-effort. Never reuse an expired, rejected, or superseded token.
+            !it.accessToken.isNullOrBlank() &&
+                nowMs() < it.expiresAt &&
+                failure?.reconnectRequired != true &&
+                failure?.accessTokenUnusable != true
+        }
     }
 
     fun hasCredentialsBlocking(type: QuotaProviderType): Boolean =
@@ -452,7 +468,13 @@ class QuotaAuthService(
         accountId: String,
         type: QuotaProviderType,
         staleAccessToken: String?,
-    ): String? {
+    ): String? = forceRefreshCredentialsBlocking(accountId, type, staleAccessToken)?.accessToken
+
+    internal fun forceRefreshCredentialsBlocking(
+        accountId: String,
+        type: QuotaProviderType,
+        staleAccessToken: String?,
+    ): OAuthCredentials? {
         val state = stateFor(accountId, type)
         return withRefreshCoordination(state) {
             val clearMarker = currentCredentialClearMarker(state)
@@ -463,7 +485,7 @@ class QuotaAuthService(
                     latestCredentials.accessToken == staleAccessToken
             if (!rejected && !isExpired(latestCredentials)) {
                 // Another request already refreshed past the rejected token.
-                return@withRefreshCoordination latestCredentials.accessToken
+                return@withRefreshCoordination usableCredentials(state, latestCredentials)
             }
 
             if (latestCredentials.personalAccessToken) {
@@ -486,8 +508,7 @@ class QuotaAuthService(
                     "force-refresh",
                     rejected,
                 )
-                ?.takeIf { nowMs() < it.expiresAt }
-                ?.accessToken
+                ?.let { usableCredentials(state, it) }
         }
     }
 

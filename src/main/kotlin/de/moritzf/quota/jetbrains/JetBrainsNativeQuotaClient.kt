@@ -126,6 +126,7 @@ class JetBrainsNativeQuotaClient(
                             mapOf("Authorization" to "Bearer $idToken"),
                         ),
                         "license access",
+                        JetBrainsQuotaException.Credential.ID_TOKEN,
                     )
                 val token =
                     tokenResponse.sensitiveObject("license access").text("token")
@@ -164,7 +165,8 @@ class JetBrainsNativeQuotaClient(
                         switchAudience(refresh, "ai-access", scope)
                     } catch (exception: JetBrainsQuotaException) {
                         if (
-                            exception.statusCode !in listOf(400, 401, 403) ||
+                            exception.statusCode !in listOf(400, 403) ||
+                                exception.rejectedCredential != null ||
                                 source.organizationId == null
                         )
                             throw exception
@@ -277,12 +279,18 @@ class JetBrainsNativeQuotaClient(
                     .POST(HttpRequest.BodyPublishers.ofString(body))
                     .build(),
                 "account access",
+                JetBrainsQuotaException.Credential.REFRESH_TOKEN,
             )
         return response.sensitiveObject("account access").text("access_token")
             ?: throw JetBrainsQuotaException("JetBrains AI did not return account access.")
     }
 
-    private fun request(request: HttpRequest, label: String, redactBody: Boolean = true): String {
+    private fun request(
+        request: HttpRequest,
+        label: String,
+        redactBody: Boolean = true,
+        credential: JetBrainsQuotaException.Credential? = null,
+    ): String {
         val response =
             try {
                 httpClient.send(request, HttpResponse.BodyHandlers.ofString())
@@ -303,26 +311,28 @@ class JetBrainsNativeQuotaClient(
                 }
             } else response.body()
         if (response.statusCode() !in 200..299) {
+            val invalidGrant =
+                credential == JetBrainsQuotaException.Credential.REFRESH_TOKEN &&
+                    response.statusCode() == 400 &&
+                    runCatching { body.sensitiveObject(label).text("error") }.getOrNull() ==
+                        "invalid_grant"
             throw JetBrainsQuotaException(
                 "JetBrains AI $label request failed (HTTP ${response.statusCode()}).",
                 response.statusCode(),
                 if (redactBody) body else null,
+                rejectedCredential =
+                    credential.takeIf { response.statusCode() == 401 || invalidGrant },
             )
         }
         return body
     }
 
     /** Auth responses may contain credentials, so they are never retained in diagnostics. */
-    private fun sensitiveRequest(request: HttpRequest, label: String): String =
-        try {
-            request(request, label, redactBody = false)
-        } catch (exception: JetBrainsQuotaException) {
-            throw JetBrainsQuotaException(
-                exception.message.orEmpty(),
-                exception.statusCode,
-                cause = exception.cause,
-            )
-        }
+    private fun sensitiveRequest(
+        request: HttpRequest,
+        label: String,
+        credential: JetBrainsQuotaException.Credential? = null,
+    ): String = request(request, label, redactBody = false, credential = credential)
 
     private fun post(uri: URI, body: String, headers: Map<String, String>): HttpRequest =
         HttpRequest.newBuilder()

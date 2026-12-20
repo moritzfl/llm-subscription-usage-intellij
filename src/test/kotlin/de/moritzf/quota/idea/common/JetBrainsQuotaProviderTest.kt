@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.common
 
+import de.moritzf.quota.idea.auth.OAuthConnectionState
 import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.jetbrains.JetBrainsCreditPool
 import de.moritzf.quota.jetbrains.JetBrainsQuota
@@ -18,6 +19,42 @@ import kotlinx.coroutines.CancellationException
 import org.junit.jupiter.api.Timeout
 
 class JetBrainsQuotaProviderTest {
+    @Test
+    fun temporaryBrowserRefreshFailureKeepsTheReadingAndDoesNotAskForLogin() {
+        val account =
+            ProviderAccount("work", "jetbrains", "Work").apply {
+                setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+                setExtra(ProviderAccount.EXTRA_JETBRAINS_SOURCE, "workspace:one")
+            }
+        var connection = OAuthConnectionState.CONNECTED
+        val provider =
+            JetBrainsQuotaProvider(
+                accountId = account.id,
+                account = { account },
+                login = { source ->
+                    assertEquals("workspace:one", source)
+                    if (connection == OAuthConnectionState.CONNECTED) quota("work") else null
+                },
+                connectionState = { connection },
+            )
+        provider.refresh()
+        connection = OAuthConnectionState.TEMPORARY_FAILURE
+        provider.refresh()
+        assertTrue(provider.isLastErrorTransient())
+        assertFalse(provider.getLastError().orEmpty().contains("Log in"))
+        assertEquals("work", provider.getLastQuota()?.source)
+        connection = OAuthConnectionState.CONNECTED
+        provider.refresh()
+        assertNull(provider.getLastError())
+        connection = OAuthConnectionState.RECONNECT_REQUIRED
+        provider.refresh()
+        assertFalse(provider.isLastErrorTransient())
+        assertTrue(provider.getLastError().orEmpty().contains("Log in again"))
+        connection = OAuthConnectionState.LOGGED_OUT
+        provider.refresh()
+        assertNull(provider.getLastQuota())
+    }
+
     @Test
     fun interruptionRemainsCancellation() {
         val provider =

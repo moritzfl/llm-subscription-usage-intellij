@@ -5,6 +5,7 @@
 - The new monochrome plugin logo pairs a usage gauge with a star and stays legible at 16 pixels in the status bar and main toolbar.
 - Under **Indicator**, choose **Usage colors**, **Monochrome**, or **IDE progress bar** separately for the indicator and popup bars. Preview both before applying. Usage colors adapt to the IDE theme for better contrast and turn orange at 70% used. Existing monochrome settings carry over to both displays.
 - The **Show** menu replaces the remaining quota checkbox with two explicit choices: **Used quota** and **Remaining quota**.
+- JetBrains AI browser login keeps the last quota visible during temporary sign-in failures and can recover from an expired license ID token or a login refreshed by another IDE.
 
 ## [1.34.0] - 2026-12-18
 

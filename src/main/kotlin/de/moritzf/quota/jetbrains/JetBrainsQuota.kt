@@ -48,7 +48,13 @@ class JetBrainsQuotaException(
     val statusCode: Int = 0,
     val rawBody: String? = null,
     cause: Throwable? = null,
-) : Exception(message, cause)
+    val rejectedCredential: Credential? = null,
+) : Exception(message, cause) {
+    enum class Credential {
+        ID_TOKEN,
+        REFRESH_TOKEN,
+    }
+}
 
 /** The CLI already expresses amounts in AI credits, including fields named `*Dollars`. */
 internal fun parseJetBrainsCliQuota(raw: String): JetBrainsQuota {

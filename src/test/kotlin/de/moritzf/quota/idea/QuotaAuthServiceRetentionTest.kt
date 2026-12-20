@@ -9,6 +9,8 @@ import de.moritzf.quota.idea.auth.OAuthTokenOperations
 import de.moritzf.quota.idea.auth.OAuthTokenRequestException
 import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.common.withJetBrainsLogin
+import de.moritzf.quota.jetbrains.JetBrainsQuotaException
 import de.moritzf.quota.shared.JsonSupport
 import de.moritzf.quota.shared.auth.OAuthCredentials
 import java.io.IOException
@@ -20,6 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +32,142 @@ import org.junit.jupiter.api.io.TempDir
 
 class QuotaAuthServiceRetentionTest {
     @field:TempDir lateinit var directory: Path
+
+    @Test
+    fun jetBrainsUsesOneValidatedSnapshotForAllThreeTokens() {
+        val reads = AtomicInteger()
+        val store =
+            object : OAuthCredentialStore {
+                override val coordinator = OAuthCredentialCoordinator()
+
+                override fun load(): OAuthCredentials =
+                    credentials("login-${reads.incrementAndGet()}").apply {
+                        idToken = "$accessToken-identity"
+                    }
+
+                override fun save(credentials: OAuthCredentials) = error("Unexpected save")
+
+                override fun clear() = error("Unexpected clear")
+            }
+        val auth = service(store) { error("Unexpected refresh") }
+        try {
+            val before = reads.get()
+            val result = auth.withJetBrainsLogin("work") { it }
+            assertEquals(before + 1, reads.get())
+            assertEquals("login-${before + 1}-identity", result?.idToken)
+            assertEquals("login-${before + 1}-refresh", result?.refreshToken)
+        } finally {
+            auth.dispose()
+        }
+    }
+
+    @Test
+    fun jetBrainsRenewsRejectedIdentityOnceAndRetainsTheRotatedLogin() {
+        val store = Store(AtomicReference(credentials("first").apply { idToken = "first-id" }))
+        var refreshes = 0
+        val auth =
+            service(store) {
+                refreshes++
+                credentials("next").apply { idToken = "next-id" }
+            }
+        val rejected =
+            JetBrainsQuotaException(
+                "license",
+                401,
+                rejectedCredential = JetBrainsQuotaException.Credential.ID_TOKEN,
+            )
+        try {
+            val visits = mutableListOf<String?>()
+            val result =
+                auth.withJetBrainsLogin("work") {
+                    visits += it.idToken
+                    if (it.idToken == "first-id") throw rejected
+                    it.refreshToken.orEmpty()
+                }
+            assertEquals(listOf<String?>("first-id", "next-id"), visits)
+            assertEquals("next-refresh", result)
+            assertEquals("next-id", store.current.get()?.idToken)
+            assertEquals(1, refreshes)
+            var requests = 0
+            assertFailsWith<JetBrainsQuotaException> {
+                auth.withJetBrainsLogin("work") {
+                    requests++
+                    throw rejected
+                }
+            }
+            assertEquals(1, requests, "The same rejected ID token must not be sent twice")
+        } finally {
+            auth.dispose()
+        }
+    }
+
+    @Test
+    fun jetBrainsRejectedRefreshTokenIsNotReplayedWhenTheAccessTokenEntersEarlyRefresh() {
+        var now = System.currentTimeMillis()
+        val store = Store(AtomicReference(credentials("old", 6 * 60_000)))
+        var refreshes = 0
+        val auth =
+            service(store, nowMs = { now }) {
+                refreshes++
+                credentials("unexpected")
+            }
+        try {
+            var requests = 0
+            assertFailsWith<JetBrainsQuotaException> {
+                auth.withJetBrainsLogin("work") {
+                    requests++
+                    now += 90_000
+                    throw JetBrainsQuotaException(
+                        "account access",
+                        400,
+                        rejectedCredential = JetBrainsQuotaException.Credential.REFRESH_TOKEN,
+                    )
+                }
+            }
+            assertEquals(1, requests)
+            assertEquals(0, refreshes)
+        } finally {
+            auth.dispose()
+        }
+    }
+
+    @Test
+    fun jetBrainsAdoptsConcurrentRotationButNeverRetriesAcrossUsersOrAfterLogout() {
+        val store = Store(AtomicReference(credentials("old").apply { accountId = "work" }))
+        val auth = service(store) { error("Do not replay a rejected refresh token") }
+        val rejected =
+            JetBrainsQuotaException(
+                "account access",
+                400,
+                rejectedCredential = JetBrainsQuotaException.Credential.REFRESH_TOKEN,
+            )
+        try {
+            val seen = mutableListOf<String?>()
+            auth.withJetBrainsLogin("work") {
+                seen += it.accessToken
+                store.current.set(credentials("rotated").apply { accountId = "work" })
+                if (it.accessToken == "old") throw rejected
+            }
+            assertEquals(listOf<String?>("old", "rotated"), seen)
+            var requests = 0
+            assertFailsWith<JetBrainsQuotaException> {
+                auth.withJetBrainsLogin("work") {
+                    requests++
+                    store.current.set(credentials("different").apply { accountId = "other" })
+                    throw rejected
+                }
+            }
+            assertEquals(1, requests)
+            assertNull(
+                auth.withJetBrainsLogin<Unit>("work") {
+                    store.current.set(null)
+                    throw rejected
+                },
+            )
+        } finally {
+            auth.dispose()
+        }
+    }
 
     @Test fun separateServicesShareSuccessfulRefresh() = concurrentRefresh(rejected = false)
 
