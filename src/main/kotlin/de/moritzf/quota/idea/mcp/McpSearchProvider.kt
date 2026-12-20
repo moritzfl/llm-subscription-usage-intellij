@@ -39,7 +39,6 @@ enum class SpeechToTextProvider(val providerType: QuotaProviderType) {
 }
 
 enum class TextToSpeechProvider(val providerType: QuotaProviderType) {
-    OPEN_AI(QuotaProviderType.OPEN_AI),
     SUPERGROK(QuotaProviderType.SUPERGROK),
     MISTRAL(QuotaProviderType.MISTRAL),
     MINIMAX(QuotaProviderType.MINIMAX),

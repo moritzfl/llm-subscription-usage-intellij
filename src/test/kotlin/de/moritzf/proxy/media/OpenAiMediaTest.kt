@@ -11,6 +11,7 @@ import kotlinx.serialization.json.jsonPrimitive
 class OpenAiMediaTest {
     @Test
     fun advertisesWorkingMediaIdsPerProvider() {
+        assertEquals(setOf("oa-gpt-transcribe"), OpenAiMedia.advertisedMediaIds(setOf("openai")))
         assertEquals(
             setOf("sg-grok-imagine-image"),
             OpenAiMedia.advertisedMediaIds(setOf("supergrok")),

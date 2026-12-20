@@ -6,5 +6,5 @@ class ArchitectureSharedFixtures {
 
     class Proxy(val store: de.moritzf.proxy.server.ApiKeyStore)
 
-    class Valid(val pcm: RealtimeSpeechSession.Pcm, val path: java.nio.file.Path)
+    class Valid(val quota: ProviderQuota, val path: java.nio.file.Path)
 }

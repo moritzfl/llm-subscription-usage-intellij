@@ -19,7 +19,7 @@ import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.proxy.server.ApiKeyStore
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.mcp.SubscriptionUsageMcpToolset
-import de.moritzf.quota.shared.RealtimeSpeechSession
+import de.moritzf.quota.shared.MultipartFilePublisher
 import java.net.URI
 
 @AnalyzeClasses(locations = [ArchitectureBoundariesTest.ProductionClasses::class])
@@ -39,7 +39,7 @@ class ArchitectureBoundariesTest {
     @ArchTest
     fun productionImportExcludesTestFixtures(classes: JavaClasses) {
         check(classes.contain(QuotaProviderType::class.java))
-        check(classes.contain(RealtimeSpeechSession::class.java))
+        check(classes.contain(MultipartFilePublisher::class.java))
         check(classes.contain("de.moritzf.quota.idea.operations.SubscriptionSearchOperationsKt"))
         check(!classes.contain(ArchitectureBoundariesTest::class.java))
     }

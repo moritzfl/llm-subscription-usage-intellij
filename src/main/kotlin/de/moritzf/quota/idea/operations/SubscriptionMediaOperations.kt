@@ -114,7 +114,7 @@ internal suspend fun SubscriptionOperations.subscription_speech_to_text(
 
 internal suspend fun SubscriptionOperations.subscription_text_to_speech(
     text: String,
-    provider: TextToSpeechProvider = TextToSpeechProvider.OPEN_AI,
+    provider: TextToSpeechProvider,
     targetFile: String? = null,
     voiceId: String? = null,
     refAudioFile: String? = null,
@@ -122,19 +122,6 @@ internal suspend fun SubscriptionOperations.subscription_text_to_speech(
     responseFormat: String = "mp3",
 ): String {
     return when (provider) {
-        TextToSpeechProvider.OPEN_AI ->
-            codexResult(
-                codexClient(AccountCapability.TEXT_TO_SPEECH)
-                    .synthesize(
-                        text,
-                        targetFile,
-                        projectBaseDirectory(),
-                        voiceId,
-                        model,
-                        responseFormat,
-                    ),
-            )
-
         TextToSpeechProvider.SUPERGROK ->
             superGrokTextToSpeech(text, targetFile, voiceId, language = null, responseFormat)
 
@@ -160,11 +147,9 @@ internal suspend fun SubscriptionOperations.subscription_text_to_speech(
 }
 
 internal suspend fun SubscriptionOperations.subscription_list_voices(
-    provider: TextToSpeechProvider = TextToSpeechProvider.OPEN_AI,
+    provider: TextToSpeechProvider,
 ): String {
     return when (provider) {
-        TextToSpeechProvider.OPEN_AI ->
-            codexResult(codexClient(AccountCapability.LIST_VOICES).listVoices())
         TextToSpeechProvider.SUPERGROK -> superGrokListVoices()
         TextToSpeechProvider.MISTRAL -> mistralListVoices()
         TextToSpeechProvider.MINIMAX -> miniMaxListVoices()

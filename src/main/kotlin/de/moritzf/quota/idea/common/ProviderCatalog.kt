@@ -504,7 +504,6 @@ internal object ProviderCatalog {
                         imageGeneration = true,
                         imageEdit = true,
                         speechToText = true,
-                        textToSpeech = true,
                         documentToMarkdown = true,
                         vision = true,
                         subscriptionProxy = true,

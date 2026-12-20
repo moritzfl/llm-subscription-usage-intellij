@@ -117,21 +117,6 @@ internal class IdeMediaOperations(
                             Files.readAllBytes(path)
                         }
                     }
-                "openai" ->
-                    withTempAudio("proxy-tts-", ".$format") { path ->
-                        requireCodex(
-                            codex(AccountCapability.TEXT_TO_SPEECH)
-                                .synthesize(
-                                    text = input,
-                                    targetFile = path.fileName.toString(),
-                                    baseDirectory = path.parent,
-                                    voiceId = voice,
-                                    model = model,
-                                    responseFormat = format,
-                                ),
-                        )
-                        Files.readAllBytes(path)
-                    }
                 else ->
                     throw MediaOperationException(
                         "Speech synthesis is not available for $providerId.",

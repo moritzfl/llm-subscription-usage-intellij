@@ -400,7 +400,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
     @McpTool(name = "subscription_speech_to_text")
     @McpDescription(
         description =
-            "Transcribes audio with a subscription-backed provider. Pass a public audioUrl or a localFile path. Returns the provider transcription JSON.",
+            "Transcribes a localFile and returns the provider JSON. OpenAI, SuperGrok and Mistral also accept a public audioUrl instead of a file.",
     )
     suspend fun subscription_speech_to_text(
         @McpDescription(
@@ -438,7 +438,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
     @McpTool(name = "subscription_text_to_speech")
     @McpDescription(
         description =
-            "Generates speech audio with a subscription-backed provider and writes it to disk. OpenAI experimental realtime voice: model=gpt-live-1-codex, responseFormat=wav, voiceId=marin or cedar. Requires voice-session access and may paraphrase. Pass targetFile or a unique speech file is written in the project. Optional voiceId or refAudioFile selects the voice.",
+            "Generates speech with the selected provider. Writes to targetFile or a unique speech file in the project.",
     )
     suspend fun subscription_text_to_speech(
         @McpDescription(description = "Text to speak.") text: String,
@@ -446,7 +446,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
             description =
                 "Provider to use. Supported providers are derived from the TextToSpeechProvider enum.",
         )
-        provider: TextToSpeechProvider = TextToSpeechProvider.OPEN_AI,
+        provider: TextToSpeechProvider,
         @McpDescription(
             description =
                 "Optional relative project path for the audio file (for example out/speech.mp3). Defaults to a unique speech-<uuid> file in the project.",
@@ -454,14 +454,14 @@ class SubscriptionUsageMcpToolset : McpToolset {
         targetFile: String? = null,
         @McpDescription(
             description =
-                "Optional saved voice id. When blank, the first preset voice is used unless refAudioFile is set.",
+                "Optional voice id from subscription_list_voices. Defaults to a provider preset.",
         )
         voiceId: String? = null,
-        @McpDescription(description = "Optional local reference audio for one-off voice cloning.")
+        @McpDescription(description = "Mistral only: local reference audio instead of voiceId.")
         refAudioFile: String? = null,
         @McpDescription(description = "Speech model id. Leave blank for the provider default.")
         model: String = "",
-        @McpDescription(description = "Audio format: mp3, wav, flac, opus, or pcm.")
+        @McpDescription(description = "Audio format, default mp3. Other formats vary by provider.")
         responseFormat: String = "mp3",
     ): String {
         return interruptibleOperation {
@@ -487,7 +487,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
             description =
                 "Provider to use. Supported providers are derived from the TextToSpeechProvider enum.",
         )
-        provider: TextToSpeechProvider = TextToSpeechProvider.OPEN_AI,
+        provider: TextToSpeechProvider,
     ): String {
         return interruptibleOperation { operations.subscription_list_voices(provider) }
     }

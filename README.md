@@ -58,7 +58,7 @@ Track and use your LLM subscriptions directly in IntelliJ IDEA.
 
 Availability depends on your account and selected model. Search, media, documents, and vision are exposed through MCP.
 
-- **Voice** — speech-to-text and text-to-speech; (✓) means speech-to-text only. Experimental OpenAI speech output is not counted here.
+- **Voice** — speech-to-text and text-to-speech; (✓) means speech-to-text only.
 - **Docs** — PDF/image-to-Markdown conversion. ✓ uses a dedicated document/OCR service; (✓) requires a **general-purpose model that accepts PDF files natively**. Image/vision support alone is insufficient for PDF conversion.
 - **Vision** — image questions through an image-capable model. PDF support is not required. Select a separate **Vision model** in settings; it defaults to **Off**.
 - **Proxy** — use subscriptions in OpenAI-compatible clients for chat and other supported requests.
@@ -132,8 +132,8 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 | `subscription_vision` | Ask questions about an image using your selected vision model |
 | `subscription_image_generation` / `subscription_image_edit` | Generate images; edit existing images through OpenAI/Codex or SuperGrok |
 | `subscription_svg_to_png` | Convert a local SVG to PNG without a subscription |
-| `subscription_speech_to_text` | Transcribe audio |
-| `subscription_text_to_speech` / `subscription_list_voices` | Generate speech audio and choose a voice |
+| `subscription_speech_to_text` | Transcribe a local file with OpenAI/Codex, SuperGrok, Mistral, MiniMax, or Z.ai. The first three also accept public audio URLs. |
+| `subscription_text_to_speech` / `subscription_list_voices` | Generate speech or list voices. Specify `provider`: `SUPERGROK`, `MISTRAL`, or `MINIMAX`. |
 | `subscription_video_generation` / `supergrok_video_generation` | Generate video with SuperGrok or Z.ai |
 
 ![MCP integration](docs/quota-mcp-integration.png)
@@ -235,7 +235,6 @@ On an IDE with legacy AI Assistant enabled:
 ### Other proxy options
 
 - **Copilot Auto:** use `gh-auto` on `/v1/chat/completions`. Named models remain available when your plan allows manual selection.
-- **OpenAI speech output:** experimental and not yet verified end-to-end; it requires voice-session access and may paraphrase text.
 - **Request logging:** enable **Log requests and responses to disk** for debugging. It records full bodies in a temporary folder and prunes old logs. Off by default.
 
 ## Troubleshooting

@@ -160,6 +160,14 @@ class SubscriptionUsageMcpToolsetTest {
             tts.mcpParamClassifiers(),
         )
         assertEquals(listOf(TextToSpeechProvider::class), voices.mcpParamClassifiers())
+        assertTrue(SpeechToTextProvider.OPEN_AI in SpeechToTextProvider.entries)
+        assertEquals(
+            setOf("SUPERGROK", "MISTRAL", "MINIMAX"),
+            TextToSpeechProvider.entries.map { it.name }.toSet(),
+        )
+        for (tool in listOf(tts, voices)) {
+            assertTrue(!tool.valueParameters.single { it.name == "provider" }.isOptional)
+        }
     }
 
     @Test

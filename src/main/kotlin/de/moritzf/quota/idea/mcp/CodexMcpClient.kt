@@ -30,8 +30,6 @@ import java.util.Base64
 import java.util.Locale
 import java.util.UUID
 import javax.imageio.ImageIO
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -292,139 +290,6 @@ class CodexMcpClient(
                 exception.message?.takeIf { it.isNotBlank() } ?: exception::class.java.simpleName
             CodexMcpResponse(errorJson(message), true)
         }
-    }
-
-    fun synthesize(
-        text: String,
-        targetFile: String? = null,
-        baseDirectory: Path? = null,
-        voiceId: String? = null,
-        model: String = DEFAULT_SPEECH_MODEL,
-        responseFormat: String = DEFAULT_SPEECH_FORMAT,
-    ): CodexMcpResponse {
-        val input = text.trim()
-        if (input.isBlank()) {
-            return CodexMcpResponse(errorJson("Speech text is required."), true)
-        }
-        val format = responseFormat.trim().ifBlank { DEFAULT_SPEECH_FORMAT }
-        if (model.trim() == de.moritzf.quota.shared.RealtimeSpeechSession.MODEL) {
-            if (
-                format != "wav" ||
-                    !targetFile.isNullOrBlank() && !targetFile.endsWith(".wav", ignoreCase = true)
-            )
-                return CodexMcpResponse(
-                    errorJson(
-                        "Experimental realtime speech requires responseFormat=wav and a .wav targetFile.",
-                    ),
-                    true,
-                )
-            val output =
-                resolveSpeechOutput(targetFile, baseDirectory, "wav")
-                    ?: return CodexMcpResponse(
-                        errorJson("Provide a valid audio output path."),
-                        true,
-                    )
-            return try {
-                val bytes =
-                    CodexRealtimeSpeech(client)
-                        .synthesize(input, voiceId?.trim()?.ifBlank { null } ?: "marin")
-                output.parent?.let { Files.createDirectories(it) }
-                Files.write(output, bytes)
-                CodexMcpResponse(
-                    buildJsonObject {
-                        put("output_file", output.toString())
-                        put("bytes", bytes.size)
-                        put("content_type", "audio/wav")
-                        put("experimental", true)
-                        put("mode", "conversational-best-effort")
-                    }
-                        .toString(),
-                    false,
-                )
-            } catch (e: InterruptedException) {
-                e.rethrowIfCancellation()
-                throw e
-            } catch (e: Exception) {
-                e.rethrowIfCancellation()
-                val detail =
-                    e.message?.takeIf {
-                        it.startsWith("ChatGPT denied access") ||
-                            it.startsWith("ChatGPT realtime call failed")
-                    }
-                CodexMcpResponse(
-                    errorJson(
-                        detail
-                            ?: "Experimental realtime speech failed. Check voice access, select marin or cedar, and retry.",
-                    ),
-                    true,
-                )
-            }
-        }
-        val output =
-            resolveSpeechOutput(targetFile, baseDirectory, format)
-                ?: return CodexMcpResponse(
-                    errorJson("Provide targetFile so the audio is written to disk."),
-                    true,
-                )
-        val body =
-            speechRequestJson(
-                input,
-                voiceId?.trim()?.ifBlank { null } ?: DEFAULT_SPEECH_VOICE,
-                model.trim().ifBlank { DEFAULT_SPEECH_MODEL },
-                format,
-            )
-        return try {
-            val response =
-                client.requestBytes(
-                    SPEECH_PATH,
-                    "POST",
-                    body.toByteArray(Charsets.UTF_8),
-                    mapOf(
-                        "Content-Type" to "application/json",
-                        "Accept" to "application/octet-stream",
-                    ),
-                )
-            if (response.statusCode() !in 200..299) {
-                if (response.statusCode() == 404)
-                    return CodexMcpResponse(
-                        errorJson(
-                            "ChatGPT's /audio/speech endpoint is unavailable. Experimental realtime voice uses model=gpt-live-1-codex, responseFormat=wav and voiceId=marin or cedar; it requires voice access and may paraphrase.",
-                        ),
-                        true,
-                    )
-                val mapped =
-                    upstreamErrorMapper.map(
-                        response.statusCode(),
-                        String(response.body(), Charsets.UTF_8),
-                    )
-                return CodexMcpResponse(mapped.body, true)
-            }
-            val parent = output.parent
-            if (parent != null) {
-                Files.createDirectories(parent)
-            }
-            Files.write(output, response.body())
-            CodexMcpResponse(
-                JsonSupport.json.encodeToString(
-                    CodexSpeechWriteResult(output.toString(), response.body().size.toLong()),
-                ),
-                false,
-            )
-        } catch (exception: AuthRequiredException) {
-            CodexMcpResponse(errorJson(exception.message ?: "OpenAI login required."), true)
-        } catch (exception: Exception) {
-            exception.rethrowIfCancellation()
-            val message =
-                exception.message?.takeIf { it.isNotBlank() } ?: exception::class.java.simpleName
-            CodexMcpResponse(errorJson(message), true)
-        }
-    }
-
-    fun listVoices(): CodexMcpResponse {
-        return CodexMcpResponse(
-            JsonSupport.json.encodeToString(CodexVoiceList(CODEX_VOICES)),
-            false,
-        )
     }
 
     private fun resolveAudioBytes(audioUrl: String?): ByteArray? {
@@ -1141,14 +1006,10 @@ class CodexMcpClient(
     companion object {
         private const val RESPONSES_PATH = "/responses"
         private const val TRANSCRIPTIONS_PATH = "/audio/transcriptions"
-        private const val SPEECH_PATH = "/audio/speech"
         private const val DEFAULT_CHAT_MODEL =
             de.moritzf.quota.shared.DocumentModels.OPEN_AI_DEFAULT
         private const val FAST_CHAT_MODEL = "gpt-5.6-luna"
         const val DEFAULT_TRANSCRIBE_MODEL = "gpt-transcribe"
-        const val DEFAULT_SPEECH_MODEL = "gpt-4o-mini-tts"
-        const val DEFAULT_SPEECH_FORMAT = "mp3"
-        const val DEFAULT_SPEECH_VOICE = "coral"
         private const val DIARIZE_TRANSCRIBE_MODEL = "gpt-4o-transcribe-diarize"
         private const val DEFAULT_SEARCH_CONTEXT_SIZE = "medium"
         private const val MAX_SEARCH_FILTER_DOMAINS = 100
@@ -1256,21 +1117,6 @@ class CodexMcpClient(
             return McpJson.error(message)
         }
 
-        internal fun speechRequestJson(
-            input: String,
-            voice: String,
-            model: String,
-            format: String,
-        ): String {
-            return buildJsonObject {
-                put("model", model)
-                put("input", input)
-                put("voice", voice)
-                put("response_format", format)
-            }
-                .toString()
-        }
-
         internal fun transcriptionFields(
             model: String,
             language: String?,
@@ -1325,51 +1171,7 @@ class CodexMcpClient(
             System.arraycopy(closing, 0, payload, preamble.size + fileBytes.size, closing.size)
             return MultipartBody(boundary, payload)
         }
-
-        internal fun resolveSpeechOutput(
-            targetFile: String?,
-            baseDirectory: Path?,
-            format: String,
-        ): Path? {
-            return DefaultOutputFiles.resolveInsideBase(
-                targetFile,
-                baseDirectory,
-                DefaultOutputFiles.speech(format),
-            )
-        }
-
-        internal val CODEX_VOICES =
-            listOf(
-                    "alloy",
-                    "ash",
-                    "ballad",
-                    "coral",
-                    "echo",
-                    "fable",
-                    "nova",
-                    "onyx",
-                    "sage",
-                    "shimmer",
-                    "verse",
-                    "marin",
-                    "cedar",
-                )
-                .map { CodexVoice(it, it) }
     }
 
     internal class MultipartBody(val boundary: String, val body: ByteArray)
 }
-
-@Serializable
-internal data class CodexSpeechWriteResult(
-    @SerialName("output_file") val outputFile: String,
-    val bytes: Long,
-)
-
-@Serializable internal data class CodexVoiceList(val voices: List<CodexVoice>)
-
-@Serializable
-internal data class CodexVoice(
-    val id: String,
-    val name: String,
-)
