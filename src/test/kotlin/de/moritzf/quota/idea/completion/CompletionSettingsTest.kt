@@ -23,7 +23,7 @@ class CompletionSettingsTest {
         assertFalse(state.completionProfile.config().enabled)
         val account = ProviderAccount.create(QuotaProviderType.GITHUB, "Test", true)
         val profile =
-            CompletionProfile(true, account.id, "model", contextTokens = 2048, outputTokens = 128)
+            CompletionProfile(true, account.id, "model", inputTokens = 2048, outputTokens = 128)
         val prefs =
             InlinePreferences(CompletionPolicy.BALANCED, automatic = false, comments = false)
         val draft =
@@ -36,7 +36,7 @@ class CompletionSettingsTest {
                 )
         draft.applyTo(state)
         assertTrue(state.completionProfile.config().enabled)
-        assertEquals(5760, state.completionProfile.config().maxPromptChars)
+        assertEquals(6144, state.completionProfile.config().maxPromptChars)
         assertFalse(state.completionsConfig().enabled)
         val saved = state.state
         state.completionProfile.modelId = "changed"

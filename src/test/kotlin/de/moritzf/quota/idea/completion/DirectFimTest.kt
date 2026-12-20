@@ -8,8 +8,13 @@ import de.moritzf.proxy.fim.FimFileSlice
 import de.moritzf.proxy.fim.FimPromptParser
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
+import de.moritzf.proxy.subscription.SubscriptionProxyModel
+import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 import de.moritzf.quota.compatible.CompatibleEndpoint
 import de.moritzf.quota.compatible.proxy.CompatibleSubscriptionProxyProvider
+import de.moritzf.quota.idea.settings.CompletionPolicy
+import de.moritzf.quota.idea.settings.CompletionProfile
+import de.moritzf.quota.idea.settings.InlinePreferences
 import de.moritzf.quota.shared.JsonSupport
 import java.net.InetSocketAddress
 import java.net.URI
@@ -34,6 +39,48 @@ import kotlinx.serialization.json.jsonPrimitive
 class DirectFimTest {
     private val context =
         FimContext(FimSchema.UNKNOWN_CHAT, "val sum = ", "\n}", languageHint = "kt")
+
+    @Test
+    fun editorLimitsFitModelAndPolicyWithoutIncreasingSourceBudget() {
+        val model =
+            SubscriptionProxyModel(
+                "api-one/qwen2.5-coder",
+                "qwen2.5-coder",
+                "openai-compatible",
+                "Local",
+                "openai",
+                setOf(SubscriptionProxyRoute.CHAT_COMPLETIONS),
+                maxInputTokens = 2048,
+                maxOutputTokens = 90,
+            )
+        val config = CompletionProfile(timeoutSeconds = 60).config()
+        assertEquals(60_000L, config.timeoutMillis)
+        assertEquals(10_000L, CompletionProfile().config().timeoutMillis)
+        assertEquals(28_000L, CompletionsConfig().timeoutMillis)
+        val small = CompletionFormat.QWEN.limits(config, model, InlinePreferences())
+        assertEquals(90, small.maxOutputTokens)
+        assertEquals((2048 - 90) * 3, small.maxPromptChars)
+        val large = model.copy(maxInputTokens = 200_000, maxOutputTokens = null)
+        for ((policy, expected) in CompletionPolicy.entries.zip(listOf(128, 256, 512))) {
+            val fit = CompletionFormat.QWEN.limits(config, large, InlinePreferences(policy))
+            assertEquals(expected, fit.maxOutputTokens)
+            assertEquals(4096 * 3, fit.maxPromptChars)
+        }
+        val short =
+            CompletionFormat.CHAT.limits(
+                config,
+                model.copy(maxOutputTokens = 8),
+                InlinePreferences(),
+            )
+        assertEquals(8, short.maxOutputTokens)
+        val custom =
+            CompletionFormat.QWEN.limits(
+                config.copy(maxOutputTokens = 32),
+                large,
+                InlinePreferences(),
+            )
+        assertEquals(32, custom.maxOutputTokens)
+    }
 
     @Test
     fun nativeAndChatBudgetsIncludePromptAndKeepCaretNeighborhood() {
@@ -165,6 +212,7 @@ data: [DONE]
             assertEquals("/v1/completions", requests.first().first)
             val native = JsonSupport.json.parseToJsonElement(requests.first().second).jsonObject
             assertEquals("qwen2.5-coder", native["model"]?.jsonPrimitive?.content)
+            assertEquals("128", native.getValue("max_tokens").jsonPrimitive.content)
             assertEquals(
                 "<|fim_prefix|>val sum = <|fim_suffix|>\n}<|fim_middle|>",
                 native["prompt"]?.jsonPrimitive?.content,
@@ -178,18 +226,20 @@ data: [DONE]
                         config,
                         context,
                         CompletionFormat.PREFIX_SUFFIX,
-                        multiline = false,
+                        preferences = InlinePreferences(multiline = false),
                         onLines = {},
                     )
                     .text,
             )
             assertTrue(requests.last().second.contains("\"suffix\":"))
+            assertTrue(requests.last().second.contains("\"max_tokens\":64"))
             assertEquals(
                 "a + b",
                 DirectFim.complete(catalog, config, context, CompletionFormat.CHAT).text,
             )
             assertEquals("/v1/chat/completions", requests.last().first)
             assertFalse("prompt_cache_key" in requests.last().second)
+            assertTrue(requests.last().second.contains("\"max_tokens\":512"))
         } finally {
             server.stop(0)
         }

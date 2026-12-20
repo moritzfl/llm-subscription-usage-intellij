@@ -2,10 +2,13 @@ package de.moritzf.quota.idea.settings
 
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.popup.ListSeparator
+import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.CollapsibleRow
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
+import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.UIUtil
 import de.moritzf.proxy.fim.CompletionsConfig
@@ -17,10 +20,11 @@ import de.moritzf.quota.idea.compatible.isCompatibleConnection
 import de.moritzf.quota.idea.completion.CompletionFormat
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
+import javax.swing.event.DocumentEvent
 
 internal class CompletionSettingsPanel(
     private val capture: () -> ProxyTestSettings,
-    openAccounts: () -> Unit,
+    openAccounts: (String) -> Unit,
     private val discovery: TestDialogTask = TestDialogTask(),
 ) {
     private var updating = false
@@ -28,33 +32,52 @@ internal class CompletionSettingsPanel(
     private var customAccounts = emptySet<String>()
     private var models = emptyMap<String, SubscriptionProxyModel>()
     private var headings = emptyMap<String, ListSeparator>()
+    private var preferences = InlinePreferences()
+    private var loading = false
+    private var discoveryFailed = false
+    private var lastAccount = ""
+    private var lastModel = ""
+    private val defaults = CompletionProfile()
     private val enabled = JBCheckBox(message("settings.completion.enable"))
     private val account = ComboBox<String>().shrinkable()
     private val model = ComboBox<String>().shrinkable()
-    private val format = ComboBox(CompletionFormat.entries.map { it.name }.toTypedArray())
+    private val format =
+        ComboBox(CompletionFormat.entries.map { it.name }.toTypedArray()).shrinkable()
     private val status = JBLabel().apply { foreground = UIUtil.getContextHelpForeground() }
-    private val context = ProxyNumberField(message("settings.completion.context"), 512..65536, 4096)
+    private val input =
+        ProxyNumberField(
+            message("settings.completion.input"),
+            CompletionProfile.INPUT_RANGE,
+            defaults.inputTokens,
+        )
     private val output =
         ProxyNumberField(
             message("settings.proxy.fim.tokens"),
             CompletionsConfig.MIN_OUTPUT_TOKENS..CompletionsConfig.MAX_OUTPUT_TOKENS,
-            CompletionsConfig.DEFAULT_MAX_OUTPUT_TOKENS,
+            defaults.outputTokens,
         )
     private val rpm =
         ProxyNumberField(
             message("settings.proxy.fim.rpm"),
             CompletionsConfig.MIN_REQUESTS_PER_MINUTE..CompletionsConfig.MAX_REQUESTS_PER_MINUTE,
-            CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE,
+            defaults.requestsPerMinute,
         )
     private val timeout =
         ProxyNumberField(
             message("settings.proxy.fim.timeout"),
-            CompletionsConfig.MIN_TIMEOUT_SECONDS..CompletionsConfig.MAX_TIMEOUT_SECONDS,
-            CompletionsConfig.DEFAULT_TIMEOUT_SECONDS,
+            CompletionProfile.TIMEOUT_RANGE,
+            defaults.timeoutSeconds,
         )
+    private val fields = listOf(input, output, rpm, timeout)
     private val priority = JBCheckBox(message("settings.proxy.fim.priority"))
-    private val test = JButton(message("modelTest.completion.title"))
+    private val test =
+        JButton(message("modelTest.completion.title")).apply {
+            toolTipText = message("modelTest.completion.tooltip")
+        }
     private val refresh = JButton(message("settings.compatible.refresh"))
+    private lateinit var advanced: CollapsibleRow
+    private lateinit var schemaRow: Row
+    private lateinit var priorityRow: Row
     private val accountId
         get() = account.selectedItem as? String ?: ""
 
@@ -65,20 +88,22 @@ internal class CompletionSettingsPanel(
         get() = CompletionFormat.valueOf(format.selectedItem as String)
 
     val component = panel {
-        group(message("settings.proxy.fim")) {
-            row { cell(enabled) }
-            row { comment(message("settings.completion.privacy"), MAX_LINE_LENGTH_WORD_WRAP) }
+        group(message("settings.completion.setup")) {
             row(message("settings.completion.account")) {
                 cell(account).align(AlignX.FILL).resizableColumn()
-                link(message("settings.completion.accounts")) { openAccounts() }
+                link(message("settings.completion.accounts")) { openAccounts(accountId) }
             }
             row(message("settings.completion.model")) {
                 cell(model).align(AlignX.FILL).resizableColumn()
                 cell(refresh)
             }
-            row(message("settings.completion.schema")) { cell(format) }
             row { statusCell(status) }
             row { cell(test) }
+            row { comment(message("settings.completion.preview"), MAX_LINE_LENGTH_WORD_WRAP) }
+        }
+        group(message("settings.completion.editor")) {
+            row { cell(enabled) }
+            row { comment(message("settings.completion.privacy"), MAX_LINE_LENGTH_WORD_WRAP) }
             row {
                 link(message("settings.completion.inline")) {
                     JetBrainsAiSettingsNavigator.openInline(enabled)
@@ -86,15 +111,35 @@ internal class CompletionSettingsPanel(
             }
             row { comment(message("settings.completion.shortcuts"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
-        group(message("settings.completion.limits")) {
-            numberRow(context)
-            numberRow(output)
-            row { comment(message("settings.completion.estimate"), MAX_LINE_LENGTH_WORD_WRAP) }
-            numberRow(rpm)
-            numberRow(timeout)
-            row { cell(priority) }
-            row { comment(message("settings.proxy.fim.priority.help"), MAX_LINE_LENGTH_WORD_WRAP) }
-        }
+        advanced =
+            collapsibleGroup(message("settings.completion.limits")) {
+                    schemaRow =
+                        row(message("settings.completion.schema")) {
+                            cell(format)
+                                .align(AlignX.FILL)
+                                .resizableColumn()
+                                .comment(
+                                    message("settings.completion.schema.help"),
+                                    MAX_LINE_LENGTH_WORD_WRAP,
+                                )
+                        }
+                    numberRow(input)
+                    numberRow(output)
+                    row {
+                        comment(message("settings.completion.estimate"), MAX_LINE_LENGTH_WORD_WRAP)
+                    }
+                    numberRow(rpm)
+                    numberRow(timeout)
+                    priorityRow = row {
+                        cell(priority)
+                            .comment(
+                                message("settings.proxy.fim.priority.help"),
+                                MAX_LINE_LENGTH_WORD_WRAP,
+                            )
+                    }
+                    row { link(message("settings.completion.restore")) { resetAdvanced(defaults) } }
+                }
+                .apply { expanded = false }
     }
 
     init {
@@ -105,43 +150,65 @@ internal class CompletionSettingsPanel(
         }
         format.renderModels { message("settings.completion.schema.$it") }
         account.addActionListener {
-            if (!updating) {
+            if (!updating && accountId != lastAccount) {
                 format.selectedItem = CompletionFormat.AUTO.name
-                loadModels("")
+                priority.isSelected = false
+                loadModels("", selectSingle = true)
             }
         }
         model.addActionListener {
-            if (!updating) {
+            if (!updating && modelId != lastModel) {
+                lastModel = modelId
                 format.selectedItem = CompletionFormat.AUTO.name
+                priority.isSelected = false
                 updateStatus()
             }
         }
         format.addActionListener { if (!updating) updateStatus() }
+        val limitsChanged =
+            object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) {
+                    if (!updating) updateStatus()
+                }
+            }
+        fields.forEach { it.document.addDocumentListener(limitsChanged) }
         refresh.addActionListener { loadModels(modelId) }
         test.addActionListener {
             FimTestDialog(component) { capture().forEditor(validated()) }.show()
         }
     }
 
-    fun reset(profile: CompletionProfile) {
-        discovery.cancel()
+    private fun resetAdvanced(profile: CompletionProfile) {
         updating = true
-        enabled.isSelected = profile.enabled
-        account.model = DefaultComboBoxModel(arrayOf(profile.accountId))
-        model.model = DefaultComboBoxModel(arrayOf(profile.modelId))
         format.selectedItem = profile.format.name
-        context.text = profile.contextTokens.toString()
+        input.text = profile.inputTokens.toString()
         output.text = profile.outputTokens.toString()
         rpm.text = profile.requestsPerMinute.toString()
         timeout.text = profile.timeoutSeconds.toString()
         priority.isSelected = profile.priority
         updating = false
         updateStatus()
+    }
+
+    fun reset(profile: CompletionProfile) {
+        discovery.cancel()
+        loading = false
+        discoveryFailed = false
+        models = emptyMap()
+        headings = emptyMap()
+        updating = true
+        enabled.isSelected = profile.enabled
+        account.model = DefaultComboBoxModel(arrayOf(profile.accountId))
+        model.model = DefaultComboBoxModel(arrayOf(profile.modelId))
+        lastAccount = accountId
+        lastModel = modelId
+        resetAdvanced(profile)
         if (component.isShowing) refreshAccounts()
     }
 
     fun refreshAccounts() {
         val state = capture().settings
+        preferences = state.inlinePreferences
         val available =
             state.accounts.filter { it.providerType() in ProviderCatalog.proxySupportedProviders() }
         accounts = available.associate { it.id to state.accountListLabel(it) }
@@ -155,14 +222,19 @@ internal class CompletionSettingsPanel(
         if (selected != accountId) {
             enabled.isSelected = false
             format.selectedItem = CompletionFormat.AUTO.name
+            priority.isSelected = false
         }
         updating = false
         loadModels(if (selected == accountId) saved else "")
     }
 
-    private fun loadModels(saved: String) {
+    private fun loadModels(saved: String, selectSingle: Boolean = false) {
         discovery.cancel()
         val id = accountId
+        lastAccount = id
+        lastModel = saved
+        loading = id.isNotEmpty()
+        discoveryFailed = false
         models = emptyMap()
         headings = emptyMap()
         updating = true
@@ -170,10 +242,9 @@ internal class CompletionSettingsPanel(
         updating = false
         updateStatus()
         if (id.isEmpty()) return
-        status.text = message("settings.proxy.models.loading")
         val draft = capture()
         discovery.start { gen ->
-            val choices =
+            val discovered =
                 try {
                     draft
                         .editorCatalog(id)
@@ -187,9 +258,12 @@ internal class CompletionSettingsPanel(
                         )
                 } catch (failure: Exception) {
                     if (TestDialogTask.isCancellation(failure)) throw failure
-                    emptyList()
+                    null
                 }
             discovery.onEdt(gen) {
+                loading = false
+                discoveryFailed = discovered == null
+                val choices = discovered.orEmpty()
                 models = choices.associateBy { it.localId }
                 headings = buildMap {
                     choices
@@ -212,7 +286,9 @@ internal class CompletionSettingsPanel(
                 updating = true
                 val ids = (listOf("") + models.keys + saved).distinct()
                 model.model = DefaultComboBoxModel(ids.toTypedArray())
-                model.selectedItem = saved
+                model.selectedItem =
+                    if (selectSingle && choices.size == 1) choices.single().localId else saved
+                lastModel = modelId
                 updating = false
                 updateStatus()
             }
@@ -220,26 +296,52 @@ internal class CompletionSettingsPanel(
     }
 
     private fun updateStatus() {
-        refresh.isEnabled = accountId.isNotBlank()
+        account.isEnabled = accounts.isNotEmpty()
+        refresh.isEnabled = accountId.isNotBlank() && !loading
         model.isEnabled = models.isNotEmpty()
-        format.isEnabled = accountId in customAccounts && modelId.isNotBlank()
-        priority.isEnabled = FimModels.supportsPriorityTier(modelId)
-        test.isEnabled = modelId.isNotBlank() && refresh.isEnabled
         val selected = models[modelId]
+        schemaRow.visible(accountId in customAccounts && modelId.isNotBlank())
+        priorityRow.visible(selected?.let(FimModels::supportsPriorityTier) == true)
+        test.isEnabled =
+            modelId.isNotBlank() && refresh.isEnabled && fields.all { it.number != null }
+        model.toolTipText = selected?.upstreamId ?: modelId.ifBlank { null }
         val detail =
             when {
                 accounts.isEmpty() -> message("settings.completion.noAccounts")
-                !refresh.isEnabled -> message("settings.completion.connect")
+                accountId.isBlank() -> message("settings.completion.connect")
+                loading -> message("settings.proxy.models.loading")
+                discoveryFailed -> message("settings.completion.failed")
+                models.isEmpty() && accountId in customAccounts ->
+                    message("settings.completion.emptyCustom")
                 models.isEmpty() -> message("settings.completion.empty")
                 modelId.isBlank() -> message("settings.completion.chooseModel")
                 selected == null -> message("settings.completion.missing")
-                else ->
-                    message(
-                        "settings.completion.resolved",
-                        message("settings.completion.schema.${schema.resolve(selected)}"),
-                    )
+                fields.any { it.number == null } -> message("settings.completion.invalid")
+                else -> describe(selected)
             }
         status.text = wrappingHtml(detail)
+    }
+
+    private fun describe(selected: SubscriptionProxyModel): String {
+        val resolved = schema.resolve(selected)
+        val limits = resolved.limits(current().config(), selected, preferences)
+        val method =
+            when (resolved) {
+                CompletionFormat.CHAT,
+                CompletionFormat.PREFIX_SUFFIX -> message("settings.completion.schema.$resolved")
+                else ->
+                    message(
+                        "settings.completion.native",
+                        message("settings.completion.schema.$resolved"),
+                    )
+            }
+        return message(
+            "settings.completion.resolved",
+            method,
+            limits.maxPromptChars / CompletionProfile.CHARS_PER_TOKEN,
+            limits.maxOutputTokens,
+            limits.maxRequestsPerMinute,
+        )
     }
 
     private fun current() =
@@ -248,7 +350,7 @@ internal class CompletionSettingsPanel(
             accountId,
             modelId,
             schema,
-            context.number ?: -1,
+            input.number ?: -1,
             output.number ?: -1,
             rpm.number ?: -1,
             timeout.number ?: -1,
@@ -263,9 +365,12 @@ internal class CompletionSettingsPanel(
             settingsError(message("settings.completion.connect"), account)
         if (profile.enabled && modelId.isBlank())
             settingsError(message("settings.completion.chooseModel"), model)
-        listOf(context, output, rpm, timeout).forEach { it.requireNumber() }
-        if (profile.outputTokens >= profile.contextTokens)
-            settingsError(message("settings.completion.budget"), output)
+        fields
+            .firstOrNull { it.number == null }
+            ?.let {
+                advanced.expanded = true
+                it.requireNumber()
+            }
         return profile
     }
 

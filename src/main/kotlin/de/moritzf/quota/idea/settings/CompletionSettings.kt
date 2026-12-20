@@ -13,10 +13,10 @@ data class CompletionProfile(
     var accountId: String = "",
     var modelId: String = "",
     var format: CompletionFormat = CompletionFormat.AUTO,
-    var contextTokens: Int = 4096,
+    var inputTokens: Int = 4096,
     var outputTokens: Int = CompletionsConfig.DEFAULT_MAX_OUTPUT_TOKENS,
     var requestsPerMinute: Int = CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE,
-    var timeoutSeconds: Int = CompletionsConfig.DEFAULT_TIMEOUT_SECONDS,
+    var timeoutSeconds: Int = 10,
     var priority: Boolean = false,
 ) {
     internal fun forAccounts(accounts: List<ProviderAccount>): CompletionProfile =
@@ -24,19 +24,21 @@ data class CompletionProfile(
         else copy(enabled = false, accountId = "", modelId = "", format = CompletionFormat.AUTO)
 
     fun config(): CompletionsConfig {
-        val output = CompletionsConfig.clampMaxOutputTokens(outputTokens)
-        // Approximate code tokens without requiring a model-specific tokenizer.
-        val chars = (contextTokens.coerceIn(512, 65536) - output).coerceAtLeast(1) * 3
         return CompletionsConfig(
-            enabled =
-                enabled && accountId.isNotBlank() && modelId.isNotBlank() && contextTokens > output,
+            enabled = enabled && accountId.isNotBlank() && modelId.isNotBlank(),
             modelLocalId = modelId,
-            maxPromptChars = chars,
-            maxOutputTokens = output,
+            maxPromptChars = inputTokens.coerceIn(INPUT_RANGE) * CHARS_PER_TOKEN,
+            maxOutputTokens = CompletionsConfig.clampMaxOutputTokens(outputTokens),
             maxRequestsPerMinute = CompletionsConfig.clampMaxRequestsPerMinute(requestsPerMinute),
-            timeoutMillis = CompletionsConfig.timeoutMillis(timeoutSeconds),
+            timeoutMillis = timeoutSeconds.coerceIn(TIMEOUT_RANGE) * 1000L,
             priorityTier = priority,
         )
+    }
+
+    companion object {
+        internal const val CHARS_PER_TOKEN = 3
+        internal val INPUT_RANGE = 1024..65536
+        internal val TIMEOUT_RANGE = 1..120
     }
 }
 

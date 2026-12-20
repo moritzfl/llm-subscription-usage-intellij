@@ -40,7 +40,12 @@ internal class ProxyTestSettings(
                     if (editor == null) SubscriptionModelCatalog(providers())
                     else editorCatalog(editor.accountId)
                 }
-            CompletionsFimTester.test(catalog, config, editor?.format)
+            CompletionsFimTester.test(
+                catalog,
+                config,
+                editor?.format,
+                if (editor == null) InlinePreferences() else settings.inlinePreferences,
+            )
         }
     }
 }

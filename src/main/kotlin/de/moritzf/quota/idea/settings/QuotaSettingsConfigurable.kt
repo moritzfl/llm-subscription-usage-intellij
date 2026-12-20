@@ -382,7 +382,14 @@ class QuotaSettingsConfigurable : SearchableConfigurable, Configurable.NoScroll 
                 modalityComponentProvider = { panel ?: rootComponent },
             )
         val proxyTab = verticalScrollPane(proxySettingsPanel!!)
-        val completion = CompletionSettingsPanel(::captureProxyTestSettings, openAccounts)
+        val completion =
+            CompletionSettingsPanel(
+                ::captureProxyTestSettings,
+                { id ->
+                    openAccounts()
+                    if (id.isNotBlank()) accountListPanel?.selectAccount(id)
+                },
+            )
         completionSettingsPanel = completion
         val completionTab = verticalScrollPane(completion.component)
         selectCompletion = { tabs.selectedComponent = completionTab }

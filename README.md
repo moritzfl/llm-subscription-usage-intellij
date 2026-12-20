@@ -225,8 +225,8 @@ MCP vision/document calls use upstream model IDs. With multiple connections of o
 The plugin can show native IntelliJ inline suggestions on its own. This is off by default, including for existing proxy users. Air, AI Assistant and a running proxy are optional.
 
 1. In **Settings → Tools → LLM Subscription Usage → Accounts**, connect a provider. For a custom endpoint, enter its API root, key and, if discovery is unavailable, the model ID.
-2. Under **Code Completion**, choose the account and model. **Auto** uses the advertised native route or adapts chat. For OpenAI-compatible and LiteLLM accounts it also recognizes common FIM model names. Override the schema for aliases: select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to `/completions`, or **Adapted via chat** for `/chat/completions`.
-3. Use **Test AI Completion** to preview a sample insertion and latency with the draft settings. Check the context, output, request and timeout limits. Enable inline completion and click **Apply**.
+2. Under **Code Completion**, choose the account and model. Prefer a native FIM model when available. The picker shows how the plugin will send requests and the effective limits.
+3. Use **Test AI Completion** to preview a sample Kotlin insertion and latency with the draft settings. The test uses no project files. Enable inline completion and click **Apply**.
 4. Open **Editor → General → Code Completion → Inline** to choose languages, automatic or manual invocation, Focused/Balanced/Creative filtering, comments, multiple lines, completion popup synchronization and exclusions.
 
 Use **Call Inline Completion** or assign **Request Subscription Completion** in Keymap to target this plugin. **Tab** accepts a suggestion; **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. If another provider takes over automatic completion, disable its automatic suggestions or use the dedicated action. Next Edit Suggestions are separate from fill-in-the-middle.
@@ -242,7 +242,9 @@ All model, document, vision, and completion tests use the current unsaved settin
 
 - **Native FIM (fill-in-the-middle):** the model directly generates missing code between the text before and after your cursor. Available with GitHub Copilot completion models, Mistral Codestral/FIM, and Ollama Cloud `deepseek-v4.1-flash`.
 - **Adapted via chat:** other eligible models, including Claude models available through Copilot or OpenCode, receive the code before and after the cursor as a chat request. Suggestions may take seconds and consume chat quota; quality varies by model.
-- **Model availability:** the completion picker lists eligible models for the selected login. Editor requests stay on that account. The context estimate uses three characters per token after reserving output space. Actual usage depends on the model and prompt overhead.
+- **Model availability:** the picker lists eligible models for the selected login. Editor requests stay on that account.
+- **Advanced settings → Prompt schema** appears for OpenAI-compatible and LiteLLM accounts. **Auto** recognizes common FIM model names. For aliases, select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to `/completions`, or **Adapted via chat** for `/chat/completions`.
+- **Advanced settings → Limits:** editor defaults are 4,096 estimated input tokens, 512 output tokens, 20 requests/minute and a 10-second timeout. The input estimate includes prompt instructions and related files at three characters per token. Actual token counts vary. The plugin reserves space for output within advertised model limits. Native FIM requests use at most 64 output tokens for single-line suggestions, 128 for Focused and 256 for Balanced. Creative and chat requests use the configured output limit, subject to model limits.
 
 #### External FIM clients
 

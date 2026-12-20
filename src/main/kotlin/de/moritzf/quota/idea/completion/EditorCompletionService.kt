@@ -181,7 +181,7 @@ internal class EditorCompletionService : Disposable {
                         config,
                         context,
                         profile.format,
-                        preferences.multiline,
+                        preferences,
                     ) {
                         val partial = filter(it)
                         if (partial.isNotBlank()) trySend(partial)

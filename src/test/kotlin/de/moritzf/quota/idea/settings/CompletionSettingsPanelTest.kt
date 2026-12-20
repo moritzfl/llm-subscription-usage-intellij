@@ -10,6 +10,7 @@ import java.util.concurrent.Executor
 import javax.swing.JButton
 import javax.swing.JCheckBox
 import javax.swing.JComboBox
+import javax.swing.JLabel
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -17,6 +18,59 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CompletionSettingsPanelTest {
+    @Test
+    fun explicitAccountSelectionOffersItsOnlyModelAndResetsOverrides() = onFormEdt {
+        val state = QuotaSettingsState()
+        state.accounts =
+            listOf("first", "second")
+                .map { id ->
+                    ProviderAccount(id, QuotaProviderType.OPENAI_COMPATIBLE.id, id).apply {
+                        setExtra(
+                            ProviderAccount.EXTRA_COMPATIBLE_BASE_URL,
+                            "https://$id.invalid/v1",
+                        )
+                        setExtra(ProviderAccount.EXTRA_COMPATIBLE_MODELS, "qwen2.5-coder")
+                    }
+                }
+                .toMutableList()
+        val panel =
+            CompletionSettingsPanel(
+                { ProxyTestSettings(state, state.accounts.associate { it.id to "draft" }) },
+                {},
+                TestDialogTask(Executor { it.run() }, { it() }),
+            )
+        try {
+            panel.reset(state.completionProfile)
+            panel.refreshAccounts()
+            val fields = panel.component.descendants()
+            val account =
+                fields.filterIsInstance<JComboBox<*>>().single {
+                    it.itemCount == 3 && it.getItemAt(1) == "first"
+                }
+            assertFalse(panel.isModified(state))
+            account.selectedItem = "first"
+            val first = CompletionProfile(false, "first", "api-first/qwen2.5-coder")
+            assertEquals(first, panel.validated())
+            val status =
+                fields.filterIsInstance<JLabel>().single {
+                    it.text.orEmpty().contains("128 output")
+                }
+            assertTrue(status.text.contains("Qwen Coder"))
+            val formats =
+                fields.filterIsInstance<JComboBox<*>>().single { it.selectedItem == "AUTO" }
+            formats.selectedItem = "CHAT"
+            assertTrue(status.text.contains("512 output"))
+            account.selectedItem = "second"
+            assertEquals(
+                first.copy(accountId = "second", modelId = "api-second/qwen2.5-coder"),
+                panel.validated(),
+            )
+            assertFalse(state.completionProfile.enabled)
+        } finally {
+            panel.dispose()
+        }
+    }
+
     @Test
     fun emptyAccountSetupAndBudgetValidationStayInTheDraft() = onFormEdt {
         val state = QuotaSettingsState()
@@ -47,12 +101,15 @@ class CompletionSettingsPanelTest {
             panel.reset(saved)
             assertTrue(test.isEnabled)
             assertEquals(saved, panel.validated())
-            val context =
+            val input =
                 fields.filterIsInstance<ProxyNumberField>().single {
-                    it.label == message("settings.completion.context")
+                    it.label == message("settings.completion.input")
                 }
-            context.text = saved.outputTokens.toString()
+            assertFalse(input.isVisible)
+            input.text = "0"
+            assertFalse(test.isEnabled)
             assertFailsWith<ConfigurationException> { panel.validated() }
+            assertTrue(input.isVisible)
             assertEquals(CompletionProfile(), state.completionProfile)
             panel.refreshAccounts()
             assertFalse(test.isEnabled)
@@ -92,6 +149,16 @@ class CompletionSettingsPanelTest {
             layoutHeadless(tab)
             assertFalse(tab.horizontalScrollBar.isVisible)
             tab.writeUiSnapshot("editor-completion")
+            val timeout =
+                panel.component.descendants().filterIsInstance<ProxyNumberField>().single {
+                    it.label == message("settings.proxy.fim.timeout")
+                }
+            timeout.text = "121"
+            assertFailsWith<ConfigurationException> { panel.validated() }
+            timeout.text = "10"
+            layoutHeadless(tab)
+            assertFalse(tab.horizontalScrollBar.isVisible)
+            tab.writeUiSnapshot("editor-completion-advanced")
             panel.component
                 .descendants()
                 .filterIsInstance<JComboBox<*>>()

@@ -7,6 +7,8 @@ import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.completion.CompletionFormat
 import de.moritzf.quota.idea.completion.DirectFim
+import de.moritzf.quota.idea.completion.InsertionFilter
+import de.moritzf.quota.idea.settings.InlinePreferences
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -32,9 +34,12 @@ object CompletionsFimTester {
         catalog: SubscriptionModelCatalog,
         config: CompletionsConfig,
         format: CompletionFormat? = null,
+        preferences: InlinePreferences = InlinePreferences(),
     ): CompletionsFimTestResult =
         try {
-            withTimeout(config.timeoutMillis.milliseconds) { execute(catalog, config, format) }
+            withTimeout(config.timeoutMillis.milliseconds) {
+                execute(catalog, config, format, preferences)
+            }
         } catch (_: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
             CompletionsFimTestResult(
@@ -48,20 +53,24 @@ object CompletionsFimTester {
         catalog: SubscriptionModelCatalog,
         config: CompletionsConfig,
         format: CompletionFormat?,
+        preferences: InlinePreferences,
     ): CompletionsFimTestResult {
         val started = System.nanoTime()
+        val context =
+            FimContext(
+                FimSchema.UNKNOWN_CHAT,
+                SAMPLE_PROMPT,
+                SAMPLE_SUFFIX,
+                "Example.kt",
+                languageHint = "kt",
+            )
         val result =
             DirectFim.complete(
                 catalog,
                 config,
-                FimContext(
-                    FimSchema.UNKNOWN_CHAT,
-                    SAMPLE_PROMPT,
-                    SAMPLE_SUFFIX,
-                    "Example.kt",
-                    languageHint = "kt",
-                ),
+                context,
                 format = format,
+                preferences = preferences,
                 onLines = if (format == null) null else { _ -> },
             )
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
@@ -73,7 +82,16 @@ object CompletionsFimTester {
                 detail = result.detail.ifBlank { message("modelTest.completion.emptyError") },
             )
         }
-        return formatSuccess(result.text, elapsedMs, result.detail)
+        val insert =
+            if (format == null) result.text
+            else
+                InsertionFilter.apply(
+                    context,
+                    result.text,
+                    preferences.multiline,
+                    preferences.policy,
+                )
+        return formatSuccess(insert, elapsedMs, result.detail)
     }
 
     internal fun formatSuccess(

@@ -16,6 +16,9 @@ import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.rethrowIfCancellation
+import de.moritzf.quota.idea.settings.CompletionPolicy
+import de.moritzf.quota.idea.settings.CompletionProfile.Companion.CHARS_PER_TOKEN
+import de.moritzf.quota.idea.settings.InlinePreferences
 import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -45,6 +48,37 @@ enum class CompletionFormat {
             "codellama" in name && "instruct" !in name -> CODE_LLAMA
             else -> CHAT
         }
+    }
+
+    /** Same limits for settings, preview and editor. Chat may need tokens for reasoning. */
+    internal fun limits(
+        config: CompletionsConfig,
+        model: SubscriptionProxyModel,
+        preferences: InlinePreferences,
+    ): CompletionsConfig {
+        val ceiling =
+            when {
+                resolve(model) == CHAT -> config.maxOutputTokens
+                !preferences.multiline -> 64
+                preferences.policy == CompletionPolicy.FOCUSED -> 128
+                preferences.policy == CompletionPolicy.BALANCED -> 256
+                else -> config.maxOutputTokens
+            }
+        // Some catalogs report the combined context window as maxInputTokens. Reserve output
+        // conservatively, without sending extra source when the output allowance shrinks.
+        val window = model.maxInputTokens?.takeIf { it > 0 } ?: Int.MAX_VALUE
+        val output =
+            minOf(
+                config.maxOutputTokens,
+                ceiling,
+                model.maxOutputTokens?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+                (window / 4).coerceAtLeast(1),
+            )
+        return config.copy(
+            maxPromptChars =
+                minOf(config.maxPromptChars / CHARS_PER_TOKEN, window - output) * CHARS_PER_TOKEN,
+            maxOutputTokens = output,
+        )
     }
 
     internal fun encode(context: FimContext): FimContext {
@@ -110,7 +144,7 @@ internal object DirectFim {
         config: CompletionsConfig,
         context: FimContext,
         format: CompletionFormat? = CompletionFormat.AUTO,
-        multiline: Boolean = true,
+        preferences: InlinePreferences = InlinePreferences(),
         onLines: ((String) -> Unit)? = null,
     ): FimResult {
         val model =
@@ -134,9 +168,11 @@ internal object DirectFim {
         ) {
             message("modelTest.completion.ineligible")
         }
+        val limits = format?.limits(config, model, preferences) ?: config
+        val multiline = preferences.multiline
         val fim =
             if (format == null) CompletionsGuard.budget(context, config.maxPromptChars)
-            else resolved.budget(context, config.maxPromptChars)
+            else resolved.budget(context, limits.maxPromptChars)
         val request =
             CompletionsRequest(
                 model.localId,
@@ -145,7 +181,9 @@ internal object DirectFim {
                 stream = onLines != null,
                 stop = if (multiline) emptyList() else listOf("\n"),
             )
-        val limit = CompletionsGuard.clampMaxTokens(null, config)
+        val limit =
+            if (format == null) CompletionsGuard.clampMaxTokens(null, config)
+            else limits.maxOutputTokens
         val route =
             if (native) SubscriptionProxyRoute.COMPLETIONS
             else SubscriptionProxyRoute.CHAT_COMPLETIONS
