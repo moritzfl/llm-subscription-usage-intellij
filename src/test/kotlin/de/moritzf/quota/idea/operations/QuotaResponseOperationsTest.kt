@@ -113,8 +113,14 @@ class QuotaResponseOperationsTest {
 
                 override fun refresh() {
                     when (step++) {
-                        0 -> storeQuota(ClaudeQuota(fetchedAt = fetchedAt), good)
-                        1 ->
+                        0 ->
+                            storeFetchFailure(
+                                429,
+                                "Rate limited",
+                                """{"private_error":"limit body"}""",
+                            )
+                        1 -> storeQuota(ClaudeQuota(fetchedAt = fetchedAt), good)
+                        2 ->
                             storeFetchFailure(
                                 429,
                                 "Claude usage API rate limited. Next try at 15:42.",
@@ -137,6 +143,13 @@ class QuotaResponseOperationsTest {
         app.registerService(QuotaUsageService::class.java, service)
         val operations = SubscriptionOperations()
         try {
+            val first =
+                JsonSupport.json
+                    .parseToJsonElement(operations.quotaResult(provider.type))
+                    .jsonObject
+            assertEquals(setOf("error"), first.keys)
+            assertEquals("Rate limited", first.getValue("error").jsonPrimitive.content)
+            assertEquals("""{"private_error":"limit body"}""", provider.getLastRawJson())
             operations.quotaResult(provider.type)
 
             val stale =

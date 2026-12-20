@@ -8,16 +8,18 @@ import de.moritzf.quota.shared.RawResponseRedactor
 
 internal data class UsageQuotaMcpRegistration(
     val emptyMessage: String,
-    private val json: (QuotaUsageService, QuotaProviderType) -> String? = { service, type ->
-        service.getLastResponseJson(type)
-    },
     private val export: (String) -> String = { it },
 ) {
     fun jsonForAccount(
         service: QuotaUsageService,
         type: QuotaProviderType,
         accountId: String,
-    ): String? = (service.getLastResponseJson(accountId) ?: json(service, type))?.let(::exportJson)
+    ): String? =
+        service
+            .providerForAccount(accountId)
+            ?.takeIf { it.type == type }
+            ?.getLastRawJson()
+            ?.let(::exportJson)
 
     /** A raw provider response as MCP JSON: credentials redacted, then the provider export. */
     fun exportJson(raw: String): String =

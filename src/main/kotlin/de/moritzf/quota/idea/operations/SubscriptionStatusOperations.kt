@@ -23,7 +23,6 @@ internal fun SubscriptionOperations.subscription_tools_status(
 ): String {
     val settings = runCatching { QuotaSettingsState.getInstance() }.getOrNull()
     val accounts = settings?.accounts.orEmpty()
-    val requestedCapability = capability ?: AccountCapability.QUOTA
     val statuses =
         if (accounts.isEmpty() || settings == null) {
             ProviderCatalog.all.map { descriptor ->
@@ -35,7 +34,7 @@ internal fun SubscriptionOperations.subscription_tools_status(
                     isDefault = true,
                     allowFailover = false,
                     descriptor = descriptor,
-                    capability = requestedCapability,
+                    capability = capability,
                     model = model,
                 )
             }
@@ -51,7 +50,7 @@ internal fun SubscriptionOperations.subscription_tools_status(
                     isDefault = account.isDefault,
                     allowFailover = account.allowFailover,
                     descriptor = descriptor,
-                    capability = requestedCapability,
+                    capability = capability,
                     model = model,
                 )
             }
@@ -86,22 +85,20 @@ internal fun SubscriptionOperations.quotaResult(
     val usageService = QuotaUsageService.getInstance()
     usageService.refreshBlocking(account.id)
 
-    val error = usageService.getLastError(account.id)
-    if (!error.isNullOrBlank()) {
-        rateLimitedFallback(usageService, registration, account.id, error)?.let {
-            return it
-        }
+    val provider = usageService.providerForAccount(account.id)
+    val error = provider?.getLastError()?.takeIf { it.isNotBlank() }
+    if (provider?.isLastRefreshRateLimited() == true) {
+        val message = error ?: "${type.displayName} quota request rate limited."
+        return rateLimitedFallback(usageService, registration, account.id, message)
+            ?: errorResult(message)
     }
-    if (
-        !error.isNullOrBlank() &&
-            usageService.providerForAccount(account.id)?.hasResponseForLastRefresh() != true
-    ) {
+    if (error != null && !provider.hasResponseForLastRefresh()) {
         return errorResult(error)
     }
 
     val payload = registration.jsonForAccount(usageService, type, account.id)
     if (payload.isNullOrBlank()) {
-        return errorResult(error?.takeIf { it.isNotBlank() } ?: registration.emptyMessage)
+        return errorResult(error ?: registration.emptyMessage)
     }
     return payload
 }
@@ -114,14 +111,16 @@ private fun rateLimitedFallback(
     error: String,
 ): String? {
     val good = usageService.getLastGoodResponseWhileRateLimited(accountId) ?: return null
-    return runCatching {
+    return try {
         McpJson.rateLimitedQuota(
             registration.exportJson(good),
             error,
             usageService.getLastQuota(accountId)?.fetchedAt,
         )
+    } catch (failure: Exception) {
+        failure.rethrowIfCancellation()
+        null
     }
-        .getOrNull()
 }
 
 internal fun SubscriptionOperations.accountStatus(
@@ -132,23 +131,49 @@ internal fun SubscriptionOperations.accountStatus(
     isDefault: Boolean,
     allowFailover: Boolean,
     descriptor: de.moritzf.quota.idea.common.ProviderDescriptor,
-    capability: AccountCapability,
+    capability: AccountCapability?,
     model: String?,
 ): McpAccountToolStatus {
     val caps = descriptor.capabilities
     val searchType = descriptor.webSearchType
     val webSearchAvailable = searchType != null && descriptor.isWebSearchConfiguredForAccount(id)
     val quotaConfigured = descriptor.isQuotaConfiguredForAccount(id)
+    val image = caps.imageGeneration && descriptor.isImageGenerationConfiguredForAccount(id)
+    val video = caps.videoGeneration && quotaConfigured
+    val voice =
+        (caps.speechToText || caps.textToSpeech) && descriptor.isVoiceConfiguredForAccount(id)
+    val document = caps.documentToMarkdown && descriptor.isDocumentConfiguredForAccount(id)
+    val vision = caps.vision && descriptor.isVisionConfiguredForAccount(id)
+    val configured =
+        when (capability) {
+            null -> null
+            AccountCapability.QUOTA -> caps.quota && quotaConfigured
+            AccountCapability.WEB_SEARCH -> webSearchAvailable
+            AccountCapability.WEB_FETCH -> caps.webFetch && webSearchAvailable
+            AccountCapability.IMAGE_GENERATION -> image
+            AccountCapability.IMAGE_EDIT -> caps.imageEdit && image
+            AccountCapability.VIDEO_GENERATION -> video
+            AccountCapability.SPEECH_TO_TEXT -> caps.speechToText && voice
+            AccountCapability.TEXT_TO_SPEECH,
+            AccountCapability.LIST_VOICES -> caps.textToSpeech && voice
+            AccountCapability.DOCUMENT_TO_MARKDOWN -> document
+            AccountCapability.VISION -> vision
+            AccountCapability.PROXY ->
+                caps.subscriptionProxy && descriptor.isProxyConfiguredForAccount(id)
+        }
     val reason =
-        if (searchType == null) {
-            "Web search is not offered for this provider."
-        } else if (!webSearchAvailable) {
-            descriptor.webSearchMissingReason
-        } else {
-            null
+        when {
+            capability != AccountCapability.WEB_SEARCH || webSearchAvailable -> null
+            searchType == null -> "Web search is not offered for this provider."
+            else -> descriptor.webSearchMissingReason
         }
     val quota = runCatching { QuotaUsageService.getInstance().getLastQuota(id) }.getOrNull()
-    val op = de.moritzf.quota.idea.settings.OperationQuota.status(quota, capability, model)
+    val op =
+        de.moritzf.quota.idea.settings.OperationQuota.status(
+            quota,
+            capability ?: AccountCapability.QUOTA,
+            model,
+        )
     val now = kotlin.time.Clock.System.now()
     val snapshotAgeMs =
         op.fetchedAt?.let { fetched -> (now - fetched).inWholeMilliseconds.coerceAtLeast(0) }
@@ -165,23 +190,27 @@ internal fun SubscriptionOperations.accountStatus(
         webSearchAvailable = webSearchAvailable,
         webSearchType = searchType,
         webFetchAvailable = caps.webFetch && webSearchAvailable,
-        imageGenerationAvailable =
-            caps.imageGeneration && descriptor.isImageGenerationConfiguredForAccount(id),
-        videoGenerationAvailable = caps.videoGeneration && quotaConfigured,
-        speechToTextAvailable = caps.speechToText && descriptor.isVoiceConfiguredForAccount(id),
-        textToSpeechAvailable = caps.textToSpeech && descriptor.isVoiceConfiguredForAccount(id),
-        documentToMarkdownAvailable =
-            caps.documentToMarkdown && descriptor.isDocumentConfiguredForAccount(id),
-        visionAvailable = caps.vision && descriptor.isVisionConfiguredForAccount(id),
+        imageGenerationAvailable = image,
+        imageEditAvailable = caps.imageEdit && image,
+        videoGenerationAvailable = video,
+        speechToTextAvailable = caps.speechToText && voice,
+        textToSpeechAvailable = caps.textToSpeech && voice,
+        documentToMarkdownAvailable = document,
+        visionAvailable = vision,
+        operationConfigured = configured,
         reason = reason,
         snapshotAgeMs = snapshotAgeMs,
         fetchedAt = op.fetchedAt?.toString(),
         quotaAvailable =
-            if (quota == null || quota is de.moritzf.quota.jetbrains.JetBrainsQuota) null
-            else !op.exhausted,
-        limitingPool = op.limitingPool,
-        usagePercent = op.usagePercent,
-        resetsAt = op.resetsAt?.toString(),
-        exhaustionReason = op.reason,
+            when {
+                configured == false || quota is de.moritzf.quota.jetbrains.JetBrainsQuota -> null
+                op.exhausted -> false
+                op.usagePercent != null -> true
+                else -> null
+            },
+        limitingPool = op.limitingPool.takeUnless { configured == false },
+        usagePercent = op.usagePercent.takeUnless { configured == false },
+        resetsAt = op.resetsAt?.toString().takeUnless { configured == false },
+        exhaustionReason = op.reason.takeIf { configured != false && op.exhausted },
     )
 }

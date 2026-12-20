@@ -1,11 +1,14 @@
 package de.moritzf.quota.idea.operations
 
 import de.moritzf.quota.idea.mcp.ListSearchProvider
+import de.moritzf.quota.idea.mcp.SpeechToTextProvider
+import de.moritzf.quota.idea.mcp.TextToSpeechProvider
 import de.moritzf.quota.idea.settings.AccountCapability
 import de.moritzf.quota.idea.settings.ProviderAccount
 import de.moritzf.quota.minimax.MiniMaxRegion
 import de.moritzf.quota.minimax.MiniMaxRegionPreference
 import de.moritzf.quota.minimax.MiniMaxWebSearchClient
+import de.moritzf.quota.shared.McpJson
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -13,6 +16,26 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 
 class SubscriptionOperationsTest {
+    @Test
+    fun audioErrorsDoNotRecommendWebSearchProviders() = runBlocking {
+        val operations =
+            SubscriptionOperations(
+                accounts =
+                    AccountOperations(
+                        resolve = { type, _ -> ProviderAccount("a", type.id) },
+                        token = { "test" },
+                    ),
+            )
+        assertEquals(
+            McpJson.error("Provide audioUrl or a local audio file path."),
+            operations.subscription_speech_to_text(SpeechToTextProvider.SUPERGROK),
+        )
+        assertEquals(
+            McpJson.error("Speech text is required."),
+            operations.subscription_text_to_speech("", TextToSpeechProvider.SUPERGROK),
+        )
+    }
+
     @Test
     fun searchPreservesNativeJsonAndBindsKeyAndRegionOnce() = runBlocking {
         val selected = mutableListOf<AccountCapability>()

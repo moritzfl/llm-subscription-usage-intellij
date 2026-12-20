@@ -109,7 +109,7 @@ class CompatibleSettingsPanelTest {
                     mcp.jsonForAccount(usage, QuotaProviderType.LITELLM, "b"),
                 )
                 assertEquals(
-                    """{"diagnostic":"gateway-details","info":{"spend":1,"future_pool":{"remaining":17}}}""",
+                    null,
                     mcp.jsonForAccount(usage, QuotaProviderType.LITELLM, "missing"),
                 )
                 panel.apiKeyField.text = "draft-key"

@@ -95,7 +95,7 @@ internal suspend fun SubscriptionOperations.supergrokWebSearch(
     maxOutputTokens: Int,
     includeXPosts: Boolean = false,
 ): String {
-    return withSuperGrokAuth("Grok web search failed.") { accessToken ->
+    return withSuperGrokAuth("Grok web search failed.", error = ::searchError) { accessToken ->
         superGrokSearchClient.webSearch(
             accessToken,
             query,
@@ -149,7 +149,7 @@ internal fun SubscriptionOperations.kimiWebFetch(url: String): String {
         try {
             de.moritzf.quota.idea.settings.AccountResolver.resolve(
                 QuotaProviderType.KIMI,
-                capability = AccountCapability.WEB_SEARCH,
+                capability = AccountCapability.WEB_FETCH,
             )
         } catch (exception: de.moritzf.quota.idea.settings.AccountResolveException) {
             exception.rethrowIfCancellation()
@@ -235,7 +235,7 @@ internal fun SubscriptionOperations.mistralWebSearch(
 
 internal fun SubscriptionOperations.ollamaWebFetch(url: String): String {
     val apiKey =
-        resolvedApiKey(QuotaProviderType.OLLAMA, AccountCapability.WEB_SEARCH) {
+        resolvedApiKey(QuotaProviderType.OLLAMA, AccountCapability.WEB_FETCH) {
             OllamaApiKeyStore.forAccount(it).loadBlocking()
         }
     if (apiKey.isNullOrBlank()) {
@@ -254,7 +254,7 @@ internal fun SubscriptionOperations.ollamaWebFetch(url: String): String {
 
 internal fun SubscriptionOperations.zaiWebFetch(url: String): String {
     val apiKey =
-        resolvedApiKey(QuotaProviderType.ZAI, AccountCapability.WEB_SEARCH) {
+        resolvedApiKey(QuotaProviderType.ZAI, AccountCapability.WEB_FETCH) {
             ZaiApiKeyStore.forAccount(it).loadBlocking()
         }
     if (apiKey.isNullOrBlank()) {

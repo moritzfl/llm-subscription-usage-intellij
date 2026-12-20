@@ -279,7 +279,9 @@ internal object OperationQuota {
     }
 
     private fun zai(quota: ZaiQuota, capability: AccountCapability): OperationQuotaStatus {
-        if (capability == AccountCapability.WEB_SEARCH) {
+        if (
+            capability == AccountCapability.WEB_SEARCH || capability == AccountCapability.WEB_FETCH
+        ) {
             val search = quota.webSearchUsage
             return if (search == null) {
                 OperationQuotaStatus(false, fetchedAt = quota.fetchedAt)

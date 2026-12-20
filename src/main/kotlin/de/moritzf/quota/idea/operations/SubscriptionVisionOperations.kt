@@ -95,7 +95,6 @@ internal suspend fun SubscriptionOperations.subscription_vision(
             withSuperGrokAuth(
                 "Grok image analysis failed.",
                 AccountCapability.VISION,
-                error = ::errorResult,
             ) { accessToken ->
                 McpJson.visionResult(
                     provider.name,

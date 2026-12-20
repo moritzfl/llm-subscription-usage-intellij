@@ -23,6 +23,8 @@ abstract class CachedQuotaProvider<Q : ProviderQuota> : QuotaProvider {
 
     override fun isLastErrorTransient(): Boolean = lastErrorTransientRef.get()
 
+    override fun isLastRefreshRateLimited(): Boolean = lastRefreshRateLimited.get()
+
     override fun hasResponseForLastRefresh(): Boolean = lastRefreshHasResponse.get()
 
     override fun getLastRawJson(): String? {

@@ -9,7 +9,9 @@ import java.util.concurrent.ConcurrentHashMap
 enum class AccountCapability {
     QUOTA,
     WEB_SEARCH,
+    WEB_FETCH,
     IMAGE_GENERATION,
+    IMAGE_EDIT,
     VIDEO_GENERATION,
     SPEECH_TO_TEXT,
     TEXT_TO_SPEECH,

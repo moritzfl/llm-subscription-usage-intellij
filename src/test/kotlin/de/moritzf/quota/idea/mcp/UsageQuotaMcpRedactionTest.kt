@@ -23,21 +23,20 @@ import kotlinx.serialization.json.jsonPrimitive
 
 class UsageQuotaMcpRedactionTest {
     @Test
-    fun everyCatalogExportRedactsAccountResponsesAndFallbacks() {
+    fun everyCatalogExportRedactsAccountResponsesAndNeverSubstitutesAnotherLogin() {
         for (descriptor in ProviderCatalog.all.filter { it.mcpQuota != null }) {
             val raw =
                 """{"access_token":"synthetic-secret","info":{"spend":12.5},"total_tokens":123}"""
             withService(descriptor.type, raw) { service ->
                 val registration = assertNotNull(descriptor.mcpQuota)
-                for (accountId in listOf("selected", "missing")) {
-                    val result =
-                        assertNotNull(
-                            registration.jsonForAccount(service, descriptor.type, accountId),
-                        )
-                    assertFalse(result.contains("synthetic-secret"), descriptor.type.name)
-                    assertTrue(result.contains("12.5"), descriptor.type.name)
-                    JsonSupport.json.parseToJsonElement(result)
-                }
+                assertEquals(null, registration.jsonForAccount(service, descriptor.type, "missing"))
+                val result =
+                    assertNotNull(
+                        registration.jsonForAccount(service, descriptor.type, "selected"),
+                    )
+                assertFalse(result.contains("synthetic-secret"), descriptor.type.name)
+                assertTrue(result.contains("12.5"), descriptor.type.name)
+                JsonSupport.json.parseToJsonElement(result)
             }
         }
     }

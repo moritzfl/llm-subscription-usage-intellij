@@ -70,7 +70,6 @@ class JetBrainsQuotaProvider(
     override val notConfiguredMessage = "Configure JetBrains AI in settings."
     private val lock = Any()
     private var generation = 0L
-    @Volatile private var rateLimited = false
 
     override fun refresh() {
         val started = synchronized(lock) { generation }
@@ -83,7 +82,6 @@ class JetBrainsQuotaProvider(
                 if (cliUsed) cli(settings.extra(ProviderAccount.EXTRA_JETBRAINS_EXECUTABLE))
                 else login(settings.extra(ProviderAccount.EXTRA_JETBRAINS_SOURCE))
             update {
-                rateLimited = false
                 if (quota == null) {
                     storeMissingAccessToken(
                         connectionState(),
@@ -98,26 +96,20 @@ class JetBrainsQuotaProvider(
             update {
                 // A failed CLI read cannot prove that the current login matches the old report.
                 if (cliUsed) super.clearData(null)
-                rateLimited = exception.statusCode == 429
                 storeFetchFailure(exception.statusCode, exception.message, exception.rawBody)
             }
         } catch (exception: Exception) {
             exception.rethrowIfCancellation()
             update {
                 if (cliUsed) super.clearData(null)
-                rateLimited = false
                 storeError("Could not read JetBrains AI quota.", transient = true)
             }
         }
     }
 
-    override fun hasResponseForLastRefresh(): Boolean =
-        !rateLimited && super.hasResponseForLastRefresh()
-
     override fun clearData(error: String?) =
         synchronized(lock) {
             generation++
-            rateLimited = false
             super.clearData(error)
         }
 

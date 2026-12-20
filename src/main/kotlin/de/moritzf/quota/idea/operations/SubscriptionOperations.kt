@@ -85,7 +85,7 @@ internal class SubscriptionOperations(
     suspend fun withSuperGrokAuth(
         failureLabel: String,
         capability: AccountCapability = AccountCapability.WEB_SEARCH,
-        error: (String) -> String = ::searchError,
+        error: (String) -> String = ::errorResult,
         block: suspend (String) -> String,
     ): String =
         try {

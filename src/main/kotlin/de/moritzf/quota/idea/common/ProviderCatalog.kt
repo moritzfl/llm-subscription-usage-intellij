@@ -5,7 +5,6 @@ import de.moritzf.quota.antigravity.AntigravityQuota
 import de.moritzf.quota.azure.AzureQuota
 import de.moritzf.quota.claude.ClaudeQuota
 import de.moritzf.quota.cursor.CursorQuota
-import de.moritzf.quota.cursor.CursorQuotaClient
 import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.cursor.CursorCredentialsStore
@@ -118,6 +117,7 @@ internal data class ProviderDescriptor(
     val isVoiceConfiguredForAccount: (accountId: String) -> Boolean = { isVoiceConfigured() },
     val isDocumentConfiguredForAccount: (accountId: String) -> Boolean = { isDocumentConfigured() },
     val isVisionConfiguredForAccount: (accountId: String) -> Boolean = { isVisionConfigured() },
+    val isProxyConfiguredForAccount: (accountId: String) -> Boolean = isQuotaConfiguredForAccount,
     /**
      * Proxy-credential check. The optional callback is invoked when PasswordSafe finishes an async
      * load (settings UI refresh). Null for blocking-only callers.
@@ -191,16 +191,8 @@ internal object ProviderCatalog {
                     AzureQuotaProvider.isVisionConfiguredForAccount(QuotaProviderType.AZURE.id)
                 },
                 isVisionConfiguredForAccount = AzureQuotaProvider::isVisionConfiguredForAccount,
-                isProxyConfigured = { _ ->
-                    anyAccount(QuotaProviderType.AZURE) { id ->
-                        val account =
-                            de.moritzf.quota.idea.settings.QuotaSettingsState.getInstance()
-                                .account(id)
-                        AzureQuotaProvider.executableForAccount(id) != null &&
-                            (account?.extra(ProviderAccount.EXTRA_AZURE_RESOURCE) != null ||
-                                account?.extra(ProviderAccount.EXTRA_AZURE_ENDPOINT) != null)
-                    }
-                },
+                isProxyConfigured = { anyAccount(QuotaProviderType.AZURE, ::azureProxyConfigured) },
+                isProxyConfiguredForAccount = ::azureProxyConfigured,
                 ideProxyFactory = IdeProxyFactories::azure,
             ),
             descriptor(
@@ -225,15 +217,7 @@ internal object ProviderCatalog {
                 type = QuotaProviderType.CURSOR,
                 quotaFactory = { CursorQuotaProvider(accountId = it.id) },
                 snapshotCodec = EnvelopeQuotaCodec(CursorQuota.serializer()),
-                mcpQuota =
-                    UsageQuotaMcpRegistration(
-                        emptyMessage = "No Cursor usage response available",
-                        json = { service, type ->
-                            service
-                                .getLastResponseJson(type)
-                                ?.let(CursorQuotaClient::normalizeRawJson)
-                        },
-                    ),
+                mcpEmpty = "No Cursor usage response available",
                 settings = { ctx ->
                     CursorSettingsPanel(
                         ctx.modalityComponentProvider,
@@ -378,9 +362,11 @@ internal object ProviderCatalog {
                 isWebSearchConfigured = {
                     !MiniMaxApiKeyStore.getInstance().loadBlocking().isNullOrBlank()
                 },
-                isWebSearchConfiguredForAccount = { accountId ->
-                    !MiniMaxApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
-                },
+                isWebSearchConfiguredForAccount = ::miniMaxApiKeyPresent,
+                isImageGenerationConfiguredForAccount = ::miniMaxApiKeyPresent,
+                isVoiceConfiguredForAccount = ::miniMaxApiKeyPresent,
+                isVisionConfiguredForAccount = ::miniMaxApiKeyPresent,
+                isProxyConfiguredForAccount = ::miniMaxApiKeyPresent,
                 isProxyConfigured = { onLoaded ->
                     anyAccount(QuotaProviderType.MINIMAX) { id ->
                         !MiniMaxApiKeyStore.forAccount(id).load(onLoaded = onLoaded).isNullOrBlank()
@@ -436,6 +422,7 @@ internal object ProviderCatalog {
                 isDocumentConfiguredForAccount = ::mistralApiKeyPresent,
                 isVisionConfigured = { mistralApiKeyPresent(QuotaProviderType.MISTRAL.id) },
                 isVisionConfiguredForAccount = ::mistralApiKeyPresent,
+                isProxyConfiguredForAccount = ::mistralApiKeyPresent,
                 isProxyConfigured = { onLoaded ->
                     anyAccount(QuotaProviderType.MISTRAL) { id ->
                         !MistralApiKeyStore.forAccount(id).load(onLoaded = onLoaded).isNullOrBlank()
@@ -546,11 +533,6 @@ internal object ProviderCatalog {
                     UsageQuotaMcpRegistration(
                         emptyMessage = "No OpenCode usage response available",
                         export = OpenCodeQuotaClient::mcpResponse,
-                        json = { service, _ ->
-                            val quota =
-                                service.getLastQuota(QuotaProviderType.OPEN_CODE) as? OpenCodeQuota
-                            quota?.rawJson
-                        },
                     ),
                 settings = { ctx ->
                     OpenCodeSettingsPanel(
@@ -796,6 +778,16 @@ internal object ProviderCatalog {
     private fun mistralApiKeyPresent(accountId: String): Boolean =
         !MistralApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
 
+    private fun miniMaxApiKeyPresent(accountId: String): Boolean =
+        !MiniMaxApiKeyStore.forAccount(accountId).loadBlocking().isNullOrBlank()
+
+    private fun azureProxyConfigured(id: String): Boolean {
+        val account = de.moritzf.quota.idea.settings.QuotaSettingsState.getInstance().account(id)
+        return AzureQuotaProvider.executableForAccount(id) != null &&
+            (account?.extra(ProviderAccount.EXTRA_AZURE_RESOURCE) != null ||
+                account?.extra(ProviderAccount.EXTRA_AZURE_ENDPOINT) != null)
+    }
+
     private fun oauthAccessTokenPresent(type: QuotaProviderType): Boolean {
         return QuotaAuthService.getInstance().hasCredentialsBlocking(type)
     }
@@ -890,6 +882,9 @@ internal object ProviderCatalog {
             isDocumentConfiguredForAccount = {
                 de.moritzf.quota.idea.compatible.compatibleConfigured(it)
             },
+            isProxyConfiguredForAccount = {
+                de.moritzf.quota.idea.compatible.compatibleConfigured(it)
+            },
             isProxyConfigured = { loaded ->
                 anyAccount(type) { id ->
                     de.moritzf.quota.idea.compatible.CompatibleApiKeyStore.forAccount(id)
@@ -928,6 +923,7 @@ internal object ProviderCatalog {
         isVoiceConfiguredForAccount: ((accountId: String) -> Boolean)? = null,
         isDocumentConfiguredForAccount: ((accountId: String) -> Boolean)? = null,
         isVisionConfiguredForAccount: ((accountId: String) -> Boolean)? = null,
+        isProxyConfiguredForAccount: ((accountId: String) -> Boolean)? = null,
     ): ProviderDescriptor {
         val quotaForAccount = isQuotaConfiguredForAccount ?: { isQuotaConfigured() }
         return ProviderDescriptor(
@@ -985,6 +981,7 @@ internal object ProviderCatalog {
                 configured && !visionModelOff(accountId)
             },
             isProxyConfigured = isProxyConfigured,
+            isProxyConfiguredForAccount = isProxyConfiguredForAccount ?: quotaForAccount,
             webSearchMissingReason = webSearchMissingReason,
             ideProxyFactory = ideProxyFactory,
         )

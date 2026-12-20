@@ -28,6 +28,9 @@ interface QuotaProvider {
      */
     fun isLastErrorTransient(): Boolean = false
 
+    /** A rate-limit body is diagnostic only, even when there is no previous successful read. */
+    fun isLastRefreshRateLimited(): Boolean = false
+
     fun getLastRawJson(): String? = null
 
     /**

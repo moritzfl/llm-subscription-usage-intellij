@@ -134,11 +134,14 @@ class JetBrainsQuotaProviderTest {
         provider.refresh()
         assertEquals("""{"source":"login"}""", provider.getLastGoodRawJsonWhileRateLimited())
         assertEquals("""{"error":"slow down"}""", provider.getLastRawJson())
-        assertFalse(provider.hasResponseForLastRefresh())
+        assertTrue(provider.isLastRefreshRateLimited())
+        assertTrue(provider.hasResponseForLastRefresh())
         provider.clearData(null)
+        assertFalse(provider.isLastRefreshRateLimited())
         provider.refresh()
         assertNull(provider.getLastGoodRawJsonWhileRateLimited())
-        assertFalse(provider.hasResponseForLastRefresh())
+        assertTrue(provider.isLastRefreshRateLimited())
+        assertTrue(provider.hasResponseForLastRefresh())
     }
 
     @Test

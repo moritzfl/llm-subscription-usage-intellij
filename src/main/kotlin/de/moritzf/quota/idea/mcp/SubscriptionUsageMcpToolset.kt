@@ -39,7 +39,7 @@ class SubscriptionUsageMcpToolset : McpToolset {
     @McpTool(name = "subscription_tools_status")
     @McpDescription(
         description =
-            "Returns per-account status: credential presence, cached quota freshness, limiting pool, reset time, and whether a requested operation can run. Optional capability/model uses cached quota only and does not call provider APIs.",
+            "Checks local configuration and cached quota per account. With capability, operation_configured reports provider support and required credentials/settings. quota_available is omitted when unknown or inapplicable. Does not verify access with providers.",
     )
     suspend fun subscription_tools_status(
         @McpDescription(

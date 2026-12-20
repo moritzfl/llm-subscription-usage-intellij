@@ -29,7 +29,7 @@ internal suspend fun SubscriptionOperations.subscription_image_edit(
     return when (provider) {
         ImageEditProvider.OPEN_AI ->
             codexResult(
-                codexClient(AccountCapability.IMAGE_GENERATION)
+                codexClient(AccountCapability.IMAGE_EDIT)
                     .imageEdit(
                         prompt,
                         imageUrl,
@@ -88,7 +88,7 @@ internal suspend fun SubscriptionOperations.subscription_speech_to_text(
             )
 
         SpeechToTextProvider.SUPERGROK ->
-            superGrokSpeechToText(audioUrl, localFile, language, diarize)
+            superGrokSpeechToText(audioUrl, localFile, language, diarize, model)
 
         SpeechToTextProvider.MISTRAL ->
             mistralSpeechToText(
@@ -121,6 +121,10 @@ internal suspend fun SubscriptionOperations.subscription_text_to_speech(
     model: String = "",
     responseFormat: String = "mp3",
 ): String {
+    if (text.isBlank()) return errorResult("Speech text is required.")
+    if (!refAudioFile.isNullOrBlank() && provider != TextToSpeechProvider.MISTRAL) {
+        return errorResult("Only Mistral supports refAudioFile. Choose a voiceId for $provider.")
+    }
     return when (provider) {
         TextToSpeechProvider.SUPERGROK ->
             superGrokTextToSpeech(text, targetFile, voiceId, language = null, responseFormat)
@@ -215,6 +219,7 @@ internal suspend fun SubscriptionOperations.superGrokSpeechToText(
     localFile: String?,
     language: String?,
     diarize: Boolean,
+    model: String,
 ): String {
     return withSuperGrokAuth("Grok speech-to-text failed.", AccountCapability.SPEECH_TO_TEXT) {
         accessToken ->
@@ -224,6 +229,7 @@ internal suspend fun SubscriptionOperations.superGrokSpeechToText(
             resolveOptionalPath(localFile),
             language,
             diarize,
+            model,
         )
     }
 }
@@ -278,8 +284,8 @@ internal suspend fun SubscriptionOperations.superGrokImageEdit(
     targetFile: String?,
     model: String,
 ): String {
-    return withSuperGrokAuth("Grok image edit failed.", AccountCapability.IMAGE_GENERATION) {
-        accessToken ->
+    return withSuperGrokAuth("Grok image edit failed.", AccountCapability.IMAGE_EDIT) { accessToken
+        ->
         superGrokImagineClient.editImage(
             accessToken = accessToken,
             prompt = prompt,
