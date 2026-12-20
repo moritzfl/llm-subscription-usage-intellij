@@ -18,6 +18,30 @@ import de.moritzf.quota.idea.settings.InlinePreferences
 class JavaEditorFixtureTest : BasePlatformTestCase() {
     override fun runInDispatchThread() = false
 
+    fun testDisabledCommentsRespectPsiBeyondTheCapturedPrefix() = runInEdtAndWait {
+        val body = "earlier words ".repeat(300)
+        val rules = CompletionFiles(InlinePreferences(comments = false))
+        for ((text, allowed) in
+            listOf(
+                "class Checkout { /* $body<caret> more */ }" to false,
+                "class Checkout { // $body<caret>\n}" to false,
+                "class Checkout { /* $body */<caret> }" to true,
+            )) {
+            myFixture.configureByText("Checkout.java", text)
+            val editor = myFixture.editor
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+            val pos = editor.caretModel.offset
+            assertEquals(
+                allowed,
+                rules.localContext(myFixture.file, editor.document, pos, 3072) != null,
+            )
+            assertNotNull(
+                CompletionFiles(InlinePreferences())
+                    .localContext(myFixture.file, editor.document, pos, 3072),
+            )
+        }
+    }
+
     fun testResolvedMethodAndPairedParenthesis() {
         val prices =
             "public class PriceBook {\n" +

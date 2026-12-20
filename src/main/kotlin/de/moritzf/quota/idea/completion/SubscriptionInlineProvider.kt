@@ -25,7 +25,6 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.UserDataHolderBase
 import com.intellij.psi.PsiDocumentManager
-import de.moritzf.proxy.fim.CompletionSanitizer
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.CompletionPolicy
 import de.moritzf.quota.idea.settings.QuotaSettingsState
@@ -160,10 +159,6 @@ class SubscriptionInlineProvider : DebouncedInlineCompletionProvider() {
                 val local =
                     rules.localContext(request.file, doc, pos, budget) ?: return@readAction null
                 val prefix = local.prefix
-                if (
-                    !prefs.comments && CompletionSanitizer.isCommentHole(prefix, local.languageHint)
-                )
-                    return@readAction null
                 if (!explicit && !InsertionFilter.shouldRequest(prefix, local.suffix, prefs.policy))
                     return@readAction null
                 if (

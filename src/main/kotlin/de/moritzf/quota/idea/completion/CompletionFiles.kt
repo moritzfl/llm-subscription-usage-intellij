@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.completion
 
 import com.intellij.ide.trustedProjects.TrustedProjects
+import com.intellij.lang.LanguageCommenters
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.fileTypes.LanguageFileType
@@ -9,7 +10,11 @@ import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VFileProperty
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiComment
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.PsiTreeUtil
+import de.moritzf.proxy.fim.CompletionSanitizer
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.quota.idea.settings.InlinePreferences
@@ -21,6 +26,7 @@ import java.util.regex.PatternSyntaxException
 /** Match both the current file and every potential context source before reading its text. */
 internal class CompletionFiles(preferences: InlinePreferences) {
     val commitMessages = preferences.commitMessages
+    private val comments = preferences.comments
     private val languages = CompletionLanguages(preferences)
     private val matchers =
         preferences.exclusions
@@ -45,13 +51,38 @@ internal class CompletionFiles(preferences: InlinePreferences) {
                 !accepts(project, file, psi.language.id)
         )
             return null
+        val prefix = document.getText(TextRange(maxOf(0, pos - budget), pos))
+        val language = file.extension ?: psi.language.id
+        if (
+            !comments &&
+                (CompletionSanitizer.isCommentHole(prefix, language) ||
+                    insidePsiComment(psi, document, pos, prefix))
+        )
+            return null
         return FimContext(
             FimSchema.UNKNOWN_CHAT,
-            document.getText(TextRange(maxOf(0, pos - budget), pos)),
+            prefix,
             document.getText(TextRange(pos, minOf(document.textLength, pos + budget / 3))),
             file.name,
-            languageHint = file.extension ?: psi.language.id,
+            languageHint = language,
         )
+    }
+
+    /** A long comment can start outside the prompt, or use language-specific syntax. */
+    private fun insidePsiComment(
+        psi: PsiFile,
+        document: Document,
+        pos: Int,
+        prefix: String,
+    ): Boolean {
+        if (pos == 0 || !PsiDocumentManager.getInstance(psi.project).isCommitted(document))
+            return false
+        val leaf = psi.findElementAt(pos - 1) ?: return false
+        val comment =
+            PsiTreeUtil.getParentOfType(leaf, PsiComment::class.java, false) ?: return false
+        if (pos < comment.textRange.endOffset) return true
+        val closer = LanguageCommenters.INSTANCE.forLanguage(comment.language)?.blockCommentSuffix
+        return closer.isNullOrEmpty() || !prefix.endsWith(closer)
     }
 
     /** A .js file can have JavaScript as its file type and ECMAScript 6 as its PSI language. */
