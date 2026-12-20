@@ -153,7 +153,7 @@ class CompletionSettingsPanelTest {
             tab.writeUiSnapshot("editor-completion")
             val timeout =
                 panel.component.descendants().filterIsInstance<ProxyNumberField>().single {
-                    it.label == message("settings.proxy.fim.timeout")
+                    it.label == message("settings.completion.timeout")
                 }
             timeout.text = "121"
             assertFailsWith<ConfigurationException> { panel.validated() }

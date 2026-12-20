@@ -55,7 +55,8 @@ internal class EditorInference(
                     DirectFim(
                         catalog(profile),
                         config,
-                        CompletionTarget.Editor(profile.format, preferences),
+                        profile.format,
+                        preferences,
                     )
                 if (
                     !manual &&
@@ -71,8 +72,6 @@ internal class EditorInference(
                     guard.tryStart(
                         key,
                         if (manual) config.copy(minIntervalMillis = 0) else config,
-                        job = null,
-                        coalesce = false,
                     )
                 if (decision is GuardDecision.Skip) {
                     return@withTimeoutOrNull if (decision.reason == "circuit-open") Issue.QUOTA

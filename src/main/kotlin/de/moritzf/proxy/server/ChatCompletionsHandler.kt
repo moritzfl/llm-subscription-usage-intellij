@@ -457,6 +457,7 @@ class ChatCompletionsHandler {
             val junieStreamingTextFallback = junieTextToolName != null
             val junieTextBuffer = StringBuilder()
             val junieArgumentBuffer = StringBuilder()
+            var textSent = false
             val doneSent = booleanArrayOf(false)
             val finishSent = booleanArrayOf(false)
 
@@ -507,6 +508,7 @@ class ChatCompletionsHandler {
                                     if (junieStreamingTextFallback || junieNativeProtocol) {
                                         junieTextBuffer.append(delta)
                                     } else {
+                                        textSent = true
                                         writeSseChunk(
                                             ctx,
                                             os,
@@ -735,6 +737,32 @@ class ChatCompletionsHandler {
                                             }
                                     }
                                 } else {
+                                    // Some Responses backends send text only in the terminal event.
+                                    if (
+                                        !textSent &&
+                                            !finishSent[0] &&
+                                            (status == "completed" || status == "incomplete")
+                                    ) {
+                                        val text = completedOutputText(response)
+                                        val cut =
+                                            cutAtStopSequence(text, stopSequences(requestBody))
+                                        val content = cut?.content ?: text
+                                        if (cut != null)
+                                            stopFinishDetails = finishDetails(cut.sequence)
+                                        if (content.isNotEmpty()) {
+                                            writeSseChunk(
+                                                ctx,
+                                                os,
+                                                createChunk(
+                                                    id,
+                                                    created,
+                                                    model,
+                                                    createContentDelta(content),
+                                                    null,
+                                                ),
+                                            )
+                                        }
+                                    }
                                     fr =
                                         when (status) {
                                             "completed" ->

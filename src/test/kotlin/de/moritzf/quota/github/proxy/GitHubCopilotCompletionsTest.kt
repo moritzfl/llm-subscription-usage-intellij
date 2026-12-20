@@ -2,19 +2,20 @@ package de.moritzf.quota.github.proxy
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
+import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimModels
+import de.moritzf.proxy.fim.FimPayload
+import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.server.JsonHelper
+import de.moritzf.proxy.subscription.SubscriptionProxyRequest
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
-import de.moritzf.proxy.subscription.SubscriptionProxyServer
+import de.moritzf.proxy.subscription.callDirect
 import de.moritzf.quota.github.GitHubQuotaException
+import de.moritzf.quota.idea.completion.completeInEditor
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Clock
-import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -27,17 +28,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class GitHubCopilotCompletionsTest {
     @Test
-    fun supersededRequestCompletesWithoutCancellingItsHttpHandler() {
+    fun cancelledEditorRequestReleasesTheCallerAndKeepsTheSessionUsable() = runBlocking {
         for (stream in listOf(false, true)) {
             Upstream().use { upstream ->
                 val entered = CountDownLatch(1)
@@ -55,39 +59,18 @@ class GitHubCopilotCompletionsTest {
                     exchange.sendResponseHeaders(200, body.size.toLong())
                     exchange.responseBody.use { it.write(body) }
                 }
-                withProxy(upstream) { port ->
-                    HttpClient.newHttpClient().use { client ->
-                        val request =
-                            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/completions"))
-                                .timeout(Duration.ofSeconds(8))
-                                .header("Authorization", "Bearer local-key")
-                                .header("Content-Type", "application/json")
-                                .POST(
-                                    HttpRequest.BodyPublishers.ofString(
-                                        """{"model":"qwen2.5-coder","prompt":"return ","stream":$stream}""",
-                                    ),
-                                )
-                                .build()
-                        val previous =
-                            client.sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                        try {
-                            assertTrue(entered.await(5, TimeUnit.SECONDS))
-                            val latest =
-                                client
-                                    .sendAsync(request, HttpResponse.BodyHandlers.ofString())
-                                    .get(5, TimeUnit.SECONDS)
-                            assertEquals(200, latest.statusCode(), latest.body())
-                            assertTrue(latest.body().contains("latest"), latest.body())
-                            val cancelled = previous.get(2, TimeUnit.SECONDS)
-                            assertEquals(200, cancelled.statusCode(), cancelled.body())
-                            assertTrue(cancelled.body().contains("\"text\":\"\""), cancelled.body())
-                            if (stream) assertTrue(cancelled.body().endsWith("data: [DONE]\n\n"))
-                            assertEquals(1, upstream.exchanges.get())
-                        } finally {
-                            release.countDown()
-                            previous.cancel(true)
-                        }
-                    }
+                val provider = upstream.provider()
+                val previous = async(Dispatchers.IO) { completion(provider, stream) }
+                try {
+                    assertTrue(entered.await(5, TimeUnit.SECONDS))
+                    withTimeout(2_000) { previous.cancelAndJoin() }
+                    assertTrue(previous.isCancelled)
+                    val latest = withTimeout(5_000) { completion(provider, stream) }
+                    assertEquals(200, latest.status, latest.body)
+                    assertTrue("latest" in latest.body)
+                    assertEquals(1, upstream.exchanges.get())
+                } finally {
+                    release.countDown()
                 }
             }
         }
@@ -148,50 +131,28 @@ class GitHubCopilotCompletionsTest {
                     release.await(10, TimeUnit.SECONDS)
                 }
             }
-            withProxy(upstream) { port ->
-                HttpClient.newHttpClient().use { client ->
-                    val future =
-                        client.sendAsync(
-                            HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/completions"))
-                                .header("Authorization", "Bearer local-key")
-                                .header("Content-Type", "application/json")
-                                .POST(
-                                    HttpRequest.BodyPublishers.ofString(
-                                        """{"model":"qwen2.5-coder","prompt":"answer: ","stream":$stream,"stop":${JsonArray(stops.map(::JsonPrimitive))}}""",
-                                    ),
-                                )
-                                .build(),
-                            HttpResponse.BodyHandlers.ofString(),
-                        )
-                    try {
-                        assertTrue(sent.await(5, TimeUnit.SECONDS))
-                        val response = future.get(2, TimeUnit.SECONDS)
-                        assertEquals(200, response.statusCode(), response.body())
-                        val text =
-                            if (stream)
-                                response
-                                    .body()
-                                    .lineSequence()
-                                    .filter { it.startsWith("data: {") }
-                                    .joinToString("") {
-                                        parse(it.substringAfter("data: "))["choices"]!!
-                                            .jsonArray[0]
-                                            .jsonObject["text"]!!
-                                            .jsonPrimitive
-                                            .content
-                                    }
-                            else
-                                parse(response.body())["choices"]!!
-                                    .jsonArray[0]
-                                    .jsonObject["text"]!!
-                                    .jsonPrimitive
-                                    .content
-                        assertEquals(expected, text)
-                        if (stream) assertTrue(response.body().endsWith("data: [DONE]\n\n"))
-                    } finally {
-                        release.countDown()
-                        future.cancel(true)
-                    }
+            runBlocking {
+                val future =
+                    async(Dispatchers.IO) { completion(upstream.provider(), stream, stops) }
+                try {
+                    assertTrue(sent.await(5, TimeUnit.SECONDS))
+                    val response = withTimeout(2_000) { future.await() }
+                    assertEquals(200, response.status, response.body)
+                    assertEquals(stream, response.streamed)
+                    val text =
+                        if (stream)
+                            response.body
+                                .lineSequence()
+                                .filter { it.startsWith("data: {") }
+                                .joinToString("") {
+                                    FimPayload.chatDeltaContent(it.substringAfter("data: "))
+                                        .orEmpty()
+                                }
+                        else FimPayload.chatMessageContent(response.body)
+                    assertEquals(expected, text)
+                    if (stream) assertTrue(response.body.endsWith("data: [DONE]\n\n"))
+                } finally {
+                    release.countDown()
                 }
             }
         }
@@ -220,76 +181,34 @@ class GitHubCopilotCompletionsTest {
     @Test
     fun nativeFimUsesSessionEndpointAndPreservesPrefixSuffixAndWhitespaceForBothResponseModes() {
         Upstream().use { upstream ->
-            withProxy(upstream) { port ->
-                for (stream in listOf(false, true)) {
-                    val response = completion(port, stream)
-                    assertEquals(200, response.statusCode(), response.body())
-                    if (stream) {
-                        assertTrue(
-                            response
-                                .headers()
-                                .firstValue("Content-Type")
-                                .orElse("")
-                                .contains("text/event-stream"),
-                        )
-                        val chunks =
-                            response
-                                .body()
-                                .lineSequence()
-                                .filter { it.startsWith("data: {") }
-                                .map { parse(it.substringAfter("data: ")) }
-                                .toList()
-                        assertEquals(
-                            "a + b",
-                            chunks.joinToString("") {
-                                it["choices"]!!
-                                    .jsonArray[0]
-                                    .jsonObject["text"]!!
-                                    .jsonPrimitive
-                                    .content
-                            },
-                        )
-                        assertEquals(
-                            "stop",
-                            chunks
-                                .last()["choices"]!!
-                                .jsonArray[0]
-                                .jsonObject["finish_reason"]!!
-                                .jsonPrimitive
-                                .content,
-                        )
-                        assertTrue(response.body().endsWith("data: [DONE]\n\n"))
-                    } else {
-                        val body = parse(response.body())
-                        assertEquals("text_completion", body["object"]!!.jsonPrimitive.content)
-                        assertEquals(
-                            "a + b",
-                            body["choices"]!!
-                                .jsonArray[0]
-                                .jsonObject["text"]!!
-                                .jsonPrimitive
-                                .content,
-                        )
-                    }
-                    val sent = parse(upstream.lastCompletionBody)
-                    assertEquals(
+            val provider = upstream.provider()
+            for (stream in listOf(false, true)) {
+                val text =
+                    provider.completeInEditor(
+                        "gh-gpt-41-copilot",
                         "function add(a, b) { return ",
-                        sent["prompt"]!!.jsonPrimitive.content,
+                        "; }",
+                        stream,
                     )
-                    assertEquals("; }", sent["suffix"]!!.jsonPrimitive.content)
-                    assertEquals("true", sent["stream"]!!.jsonPrimitive.content)
-                    assertEquals("1", sent["n"]!!.jsonPrimitive.content)
-                    assertTrue(sent["stop"]!!.jsonArray.size <= 4)
-                    assertFalse("messages" in sent)
-                    assertFalse("model" in sent)
-                    assertEquals("Bearer session-1", upstream.lastCompletionAuthorization)
-                    assertEquals("copilot-ghost", upstream.lastCompletionIntent)
-                    assertEquals("vscode-chat", upstream.lastCompletionIntegration)
-                }
-                assertEquals(1, upstream.exchanges.get())
-                assertEquals("token github-token", upstream.lastExchangeAuthorization)
-                assertEquals("vscode-chat", upstream.lastExchangeIntegration)
+                assertEquals("a + b", text)
+                val sent = parse(upstream.lastCompletionBody)
+                assertEquals(
+                    "function add(a, b) { return ",
+                    sent["prompt"]!!.jsonPrimitive.content,
+                )
+                assertEquals("; }", sent["suffix"]!!.jsonPrimitive.content)
+                assertEquals("true", sent["stream"]!!.jsonPrimitive.content)
+                assertEquals("1", sent["n"]!!.jsonPrimitive.content)
+                assertTrue(sent["stop"]!!.jsonArray.size <= 4)
+                assertFalse("messages" in sent)
+                assertFalse("model" in sent)
+                assertEquals("Bearer session-1", upstream.lastCompletionAuthorization)
+                assertEquals("copilot-ghost", upstream.lastCompletionIntent)
+                assertEquals("vscode-chat", upstream.lastCompletionIntegration)
             }
+            assertEquals(1, upstream.exchanges.get())
+            assertEquals("token github-token", upstream.lastExchangeAuthorization)
+            assertEquals("vscode-chat", upstream.lastExchangeIntegration)
         }
     }
 
@@ -297,12 +216,13 @@ class GitHubCopilotCompletionsTest {
     fun retriesRejectedSessionOnceAndCachesReplacement() {
         Upstream().use { upstream ->
             upstream.rejectFirstCompletion = true
-            withProxy(upstream) { port ->
-                assertEquals(200, completion(port).statusCode())
+            val provider = upstream.provider()
+            runBlocking {
+                assertEquals(200, completion(provider).status)
                 assertEquals(2, upstream.exchanges.get())
                 assertEquals(2, upstream.completions.get())
                 assertEquals("Bearer session-2", upstream.lastCompletionAuthorization)
-                assertEquals(200, completion(port).statusCode())
+                assertEquals(200, completion(provider).status)
                 assertEquals(2, upstream.exchanges.get())
             }
         }
@@ -312,11 +232,11 @@ class GitHubCopilotCompletionsTest {
     fun rejectsLegacyLoginWithActionableErrorWithoutSendingRawOAuthToCompletions() {
         Upstream().use { upstream ->
             upstream.exchangeStatus = 403
-            withProxy(upstream) { port ->
-                val response = completion(port)
-                assertEquals(401, response.statusCode())
-                assertTrue(response.body().contains("Log out and log in"), response.body())
-                assertFalse(response.body().contains("secret-from-upstream"))
+            runBlocking {
+                val response = completion(upstream.provider())
+                assertEquals(401, response.status)
+                assertTrue(response.body.contains("Log out and log in"), response.body)
+                assertFalse(response.body.contains("secret-from-upstream"))
                 assertEquals(0, upstream.completions.get())
             }
         }
@@ -326,8 +246,8 @@ class GitHubCopilotCompletionsTest {
     fun forwardsCompletionRateLimitWithoutRefreshingSession() {
         Upstream().use { upstream ->
             upstream.completionStatus = 429
-            withProxy(upstream) { port ->
-                assertEquals(429, completion(port).statusCode())
+            runBlocking {
+                assertEquals(429, completion(upstream.provider()).status)
                 assertEquals(1, upstream.exchanges.get())
                 assertEquals(1, upstream.completions.get())
             }
@@ -337,12 +257,13 @@ class GitHubCopilotCompletionsTest {
     @Test
     fun truncatedOrNonStreamingUpstreamDoesNotBecomeSuccessfulEmptyCompletion() {
         Upstream().use { upstream ->
-            withProxy(upstream) { port ->
+            runBlocking {
+                val provider = upstream.provider()
                 upstream.completionBody = "data: {\"choices\":[{\"text\":\"partial\"}]}\n\n"
-                assertEquals(502, completion(port).statusCode())
+                assertFailsWith<IllegalStateException> { completion(provider) }
                 upstream.completionContentType = "application/json"
                 upstream.completionBody = """{"error":{"message":"failed"}}"""
-                assertEquals(502, completion(port).statusCode())
+                assertEquals(502, completion(provider).status)
             }
         }
     }
@@ -352,21 +273,22 @@ class GitHubCopilotCompletionsTest {
         Upstream().use { upstream ->
             upstream.completionBody =
                 "data: {\"choices\":[{\"text\":\"answer <FI\"}]}\n\ndata: {\"choices\":[{\"text\":\"FTH>leak\",\"finish_reason\":\"length\"}]}\n\ndata: [DONE]\n\n"
-            withProxy(upstream) { port ->
+            runBlocking {
+                val provider = upstream.provider()
                 for (stream in listOf(false, true)) {
                     val response =
                         completion(
-                            port,
+                            provider,
                             stream,
                             listOf("<ONE>", "<TWO>", "<THREE>", "<FOUR>", "<FIFTH>"),
                         )
-                    assertEquals(200, response.statusCode(), response.body())
-                    assertFalse(response.body().contains("leak"), response.body())
-                    assertFalse(response.body().contains("<FI"), response.body())
-                    assertTrue(response.body().contains("answer "), response.body())
+                    assertEquals(200, response.status, response.body)
+                    assertFalse(response.body.contains("leak"), response.body)
+                    assertFalse(response.body.contains("<FI"), response.body)
+                    assertTrue(response.body.contains("answer "), response.body)
                     assertTrue(
-                        response.body().contains("\"finish_reason\":\"stop\""),
-                        response.body(),
+                        response.body.contains("\"finish_reason\":\"stop\""),
+                        response.body,
                     )
                     assertEquals(
                         listOf("<ONE>", "<TWO>", "<THREE>", "<FOUR>"),
@@ -470,48 +392,26 @@ class GitHubCopilotCompletionsTest {
         }
     }
 
-    private fun withProxy(upstream: Upstream, action: (Int) -> Unit) {
-        val provider = upstream.provider()
-        val server =
-            SubscriptionProxyServer(
-                port = 0,
-                localApiKeyProvider = { "local-key" },
-                providers = { listOf(provider) },
-                completionsConfig = {
-                    CompletionsConfig(
-                        enabled = true,
-                        modelLocalId = "gh-gpt-41-copilot",
-                        minIntervalMillis = 0,
-                    )
-                },
-            )
-        server.start()
-        try {
-            action(runBlocking { server.boundPort() })
-        } finally {
-            server.stop(gracePeriodMillis = 0)
-        }
-    }
-
-    private fun completion(
-        port: Int,
+    private suspend fun completion(
+        provider: GitHubCopilotSubscriptionProxyProvider,
         stream: Boolean = false,
         stops: List<String> = emptyList(),
-    ): HttpResponse<String> =
-        HttpClient.newHttpClient().use { client ->
-            client.send(
-                HttpRequest.newBuilder(URI("http://127.0.0.1:$port/v1/completions"))
-                    .header("Authorization", "Bearer local-key")
-                    .header("Content-Type", "application/json")
-                    .POST(
-                        HttpRequest.BodyPublishers.ofString(
-                            """{"model":"qwen2.5-coder","prompt":"function add(a, b) { return ","suffix":"; }","max_tokens":32,"stream":$stream,"stop":${JsonArray(stops.map(::JsonPrimitive))}}""",
-                        ),
-                    )
-                    .build(),
-                HttpResponse.BodyHandlers.ofString(),
-            )
-        }
+    ) =
+        provider.callDirect(
+            SubscriptionProxyRequest(
+                SubscriptionProxyRoute.COMPLETIONS,
+                "test",
+                provider.models().first { it.localId == "gh-gpt-41-copilot" },
+                FimPayload.nativeBody(
+                    "gh-gpt-41-copilot",
+                    FimContext(FimSchema.UNKNOWN_CHAT, "return ", ";"),
+                    32,
+                    stream,
+                    stops,
+                ),
+            ),
+            onEvent = null,
+        )
 
     private class MutableClock : Clock() {
         var now: Instant = Instant.parse("2026-10-13T12:00:00Z")

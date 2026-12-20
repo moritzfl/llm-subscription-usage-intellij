@@ -1,9 +1,9 @@
 package de.moritzf.quota.ollama.proxy
 
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.SubscriptionProxyServer
+import de.moritzf.quota.idea.completion.completeInEditor
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -206,39 +206,22 @@ class OllamaSubscriptionProxyProviderTest {
     @Test
     fun routesNativeCompletionsToGenerate() {
         TestUpstream().use { upstream ->
-            val proxy =
-                newProxy(
-                    upstream.baseUri,
-                    completionsConfig =
-                        CompletionsConfig(
-                            enabled = true,
-                            modelLocalId = "ol-qwen3-coder-next-fim",
-                        ),
-                )
-            try {
-                proxy.server.start()
-                get(proxy.port, "/v1/models")
-                assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-
-                val response =
-                    post(
-                        proxy.port,
-                        "/v1/completions",
-                        "{\"model\":\"qwen2.5-coder\",\"prompt\":\"fun add(a: Int, b: Int): Int {\\n    return \",\"suffix\":\"\\n}\\n\",\"stream\":false,\"max_tokens\":48}",
+            val text =
+                upstream
+                    .provider()
+                    .completeInEditor(
+                        "ol-qwen3-coder-next-fim",
+                        "fun add(a: Int, b: Int): Int {\n    return ",
+                        "\n}\n",
+                        false,
                     )
-
-                assertEquals(200, response.statusCode(), response.body())
-                val generate = generateSequence {
-                    upstream.requests.poll(2, TimeUnit.SECONDS)
-                }
-                    .first { it.path == "/api/generate" }
-                assertTrue(generate.body.contains("\"prompt\""), generate.body)
-                assertTrue(generate.body.contains("\"suffix\""), generate.body)
-                assertTrue(response.body().contains("\"text\""), response.body())
-                assertTrue(response.body().contains("a + b"), response.body())
-            } finally {
-                proxy.server.stop(gracePeriodMillis = 0)
+            assertEquals("a + b", text)
+            val generate = generateSequence {
+                upstream.requests.poll(2, TimeUnit.SECONDS)
             }
+                .first { it.path == "/api/generate" }
+            assertTrue(generate.body.contains("\"prompt\""), generate.body)
+            assertTrue(generate.body.contains("\"suffix\""), generate.body)
         }
     }
 
@@ -346,115 +329,41 @@ class OllamaSubscriptionProxyProviderTest {
     }
 
     @Test
-    fun enforcesStopsOmittedFromUpstreamLocally() {
-        val raw = """{"model":"deepseek-v4.1-flash","response":"a + bstop-5unwanted"}"""
-        val result =
-            OllamaSubscriptionProxyProvider.toTextCompletion(raw, (1..6).map { "stop-$it" })
-        assertEquals(
-            "a + b",
-            JsonHelper.JSON.parseToJsonElement(result)
-                .jsonObject["choices"]!!
-                .jsonArray[0]
-                .jsonObject["text"]!!
-                .jsonPrimitive
-                .content,
-        )
-    }
-
-    @Test
-    fun advertisesAndRoutesDeepSeekNativeFimForJsonAndSse() {
+    fun routesDeepSeekNativeFimForBothEditorRequestModes() {
         for (stream in listOf(false, true)) {
             TestUpstream(generateText = "a + b\n}").use { upstream ->
-                val proxy =
-                    newProxy(
-                        upstream.baseUri,
-                        CompletionsConfig(
-                            enabled = true,
-                            modelLocalId = "ol-deepseek-v4.1-flash",
-                        ),
-                    )
-                try {
-                    proxy.server.start()
-                    val info = get(proxy.port, "/v1/model/info")
-                    val modelInfo =
-                        JsonHelper.JSON.parseToJsonElement(info.body())
-                            .jsonObject["data"]!!
-                            .jsonArray
-                            .first {
-                                it.jsonObject["id"]!!.jsonPrimitive.content ==
-                                    "ol-deepseek-v4.1-flash"
-                            }
-                            .jsonObject["model_info"]!!
-                            .jsonObject
-                    assertEquals("true", modelInfo["supports_native_fim"]!!.jsonPrimitive.content)
-                    assertEquals("native", modelInfo["fim_mode"]!!.jsonPrimitive.content)
-                    assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-
-                    val response =
-                        post(
-                            proxy.port,
-                            "/v1/completions",
-                            JsonHelper.encodeToString(
-                                buildJsonObject {
-                                    put("model", "qwen2.5-coder")
-                                    put("prompt", "<｜fim▁begin｜>return <｜fim▁hole｜>\n}<｜fim▁end｜>")
-                                    put("stream", stream)
-                                    put("max_tokens", 48)
-                                },
-                            ),
-                        )
-                    assertEquals(200, response.statusCode(), response.body())
-                    val generate = generateSequence {
-                        upstream.requests.poll(2, TimeUnit.SECONDS)
-                    }
-                        .first { it.path == "/api/generate" }
-                    assertEquals("Bearer ollama-key", generate.firstHeader("Authorization"))
-                    val body = JsonHelper.JSON.parseToJsonElement(generate.body).jsonObject
-                    assertEquals("deepseek-v4.1-flash", body["model"]!!.jsonPrimitive.content)
-                    assertEquals(
-                        "<｜fim▁begin｜>return <｜fim▁hole｜>\n}<｜fim▁end｜>",
-                        body["prompt"]!!.jsonPrimitive.content,
-                    )
-                    assertEquals("true", body["raw"]!!.jsonPrimitive.content)
-                    assertEquals("false", body["think"]!!.jsonPrimitive.content)
-                    assertEquals("false", body["stream"]!!.jsonPrimitive.content)
-                    assertFalse("suffix" in body)
-                    assertEquals(
-                        listOf("<｜end▁of▁sentence｜>", "<｜fim▁"),
-                        body["options"]!!.jsonObject["stop"]!!.jsonArray.map {
-                            it.jsonPrimitive.content
-                        },
-                    )
-                    assertTrue(response.body().contains("a + b"), response.body())
-                    if (stream) {
-                        assertTrue(
-                            response
-                                .headers()
-                                .firstValue("Content-Type")
-                                .orElse("")
-                                .startsWith("text/event-stream"),
-                        )
-                        assertTrue(response.body().contains("data: [DONE]"), response.body())
-                        assertEquals("a + b", completionText(response.body(), stream))
-                    } else {
-                        val text =
-                            JsonHelper.JSON.parseToJsonElement(response.body())
-                                .jsonObject["choices"]!!
-                                .jsonArray[0]
-                                .jsonObject["text"]!!
-                                .jsonPrimitive
-                                .content
-                        assertEquals("a + b", text)
-                    }
-                } finally {
-                    proxy.server.stop(gracePeriodMillis = 0)
+                val text =
+                    upstream
+                        .provider()
+                        .completeInEditor("ol-deepseek-v4.1-flash", "return ", "\n}", stream)
+                assertEquals("a + b", text)
+                val generate = generateSequence {
+                    upstream.requests.poll(2, TimeUnit.SECONDS)
                 }
+                    .first { it.path == "/api/generate" }
+                assertEquals("Bearer ollama-key", generate.firstHeader("Authorization"))
+                val body = JsonHelper.JSON.parseToJsonElement(generate.body).jsonObject
+                assertEquals("deepseek-v4.1-flash", body["model"]!!.jsonPrimitive.content)
+                assertEquals(
+                    "<｜fim▁begin｜>return <｜fim▁hole｜>\n}<｜fim▁end｜>",
+                    body["prompt"]!!.jsonPrimitive.content,
+                )
+                assertEquals("true", body["raw"]!!.jsonPrimitive.content)
+                assertEquals("false", body["think"]!!.jsonPrimitive.content)
+                assertEquals("false", body["stream"]!!.jsonPrimitive.content)
+                assertFalse("suffix" in body)
+                assertEquals(
+                    listOf("<｜end▁of▁sentence｜>", "<｜fim▁"),
+                    body["options"]!!.jsonObject["stop"]!!.jsonArray.map {
+                        it.jsonPrimitive.content
+                    },
+                )
             }
         }
     }
 
     @Test
-    fun nativeFimCleansRecordedOutputsForJsonAndSseWithoutCorruptingSource() {
+    fun nativeFimCleansRecordedOutputsWithoutCorruptingSource() {
         data class Case(
             val prefix: String,
             val suffix: String,
@@ -489,70 +398,35 @@ class OllamaSubscriptionProxyProviderTest {
                 Case("val greeting = ", "\n", "\"Hello\"", "\"Hello\""),
                 Case("", "\n}\n", "first()\nsecond()", "first()\nsecond()"),
                 Case("return ", "\n}", "a + b</code_after_cursor>ignored", "a + b"),
+                Case("return ", "\n}", "a + b<|file_sep|>ignored", "a + b"),
                 Case("return ", "\n}", "a + b<｜end▁of▁sentence｜>ignored", "a + b"),
             )
         for (stream in listOf(false, true)) {
             for (case in cases) {
                 TestUpstream(generateText = case.raw).use { upstream ->
-                    val proxy =
-                        newProxy(
-                            upstream.baseUri,
-                            CompletionsConfig(
-                                enabled = true,
-                                modelLocalId = "ol-deepseek-v4.1-flash",
-                            ),
-                        )
-                    try {
-                        proxy.server.start()
-                        val response =
-                            post(
-                                proxy.port,
-                                "/v1/completions",
-                                JsonHelper.encodeToString(
-                                    buildJsonObject {
-                                        put("model", "qwen2.5-coder")
-                                        put("prompt", case.prefix)
-                                        put("suffix", case.suffix)
-                                        put("stream", stream)
-                                    },
-                                ),
+                    val text =
+                        upstream
+                            .provider()
+                            .completeInEditor(
+                                "ol-deepseek-v4.1-flash",
+                                case.prefix,
+                                case.suffix,
+                                stream,
                             )
-                        assertEquals(200, response.statusCode(), response.body())
-                        assertEquals(
-                            case.expected,
-                            completionText(response.body(), stream),
-                            case.toString(),
-                        )
-                    } finally {
-                        proxy.server.stop(gracePeriodMillis = 0)
-                    }
+                    assertEquals(case.expected, text, case.toString())
                 }
             }
         }
     }
 
-    private fun completionText(body: String, stream: Boolean): String {
-        val chunks =
-            if (stream)
-                body
-                    .lineSequence()
-                    .filter { it.startsWith("data: ") && it != "data: [DONE]" }
-                    .map { it.removePrefix("data: ") }
-                    .toList()
-            else listOf(body)
-        return chunks.joinToString("") {
-            JsonHelper.JSON.parseToJsonElement(it)
-                .jsonObject["choices"]!!
-                .jsonArray[0]
-                .jsonObject["text"]!!
-                .jsonPrimitive
-                .content
-        }
-    }
+    private fun TestUpstream.provider() =
+        OllamaSubscriptionProxyProvider(
+            apiKeyProvider = { "ollama-key" },
+            upstreamBaseUri = baseUri,
+        )
 
     private fun newProxy(
         upstreamBaseUri: URI,
-        completionsConfig: CompletionsConfig = CompletionsConfig.DISABLED,
     ): TestProxy {
         val port = freePort()
         val provider =
@@ -570,7 +444,6 @@ class OllamaSubscriptionProxyProviderTest {
                 providers = { listOf(provider) },
                 requestLogDir =
                     Files.createTempDirectory("subscription-proxy-test-logs").toString(),
-                completionsConfig = { completionsConfig },
             ),
         )
     }

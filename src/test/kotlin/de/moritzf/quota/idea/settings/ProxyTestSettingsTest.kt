@@ -29,7 +29,7 @@ class ProxyTestSettingsTest {
         }
         upstream.start()
         try {
-            val saved = QuotaSettingsState().apply { proxyCompletionsEnabled = false }
+            val saved = QuotaSettingsState()
             val account = saved.addAccount(QuotaProviderType.OPENAI_COMPATIBLE)
             account.setExtra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL, "https://saved.invalid/v1")
             account.setExtra(ProviderAccount.EXTRA_COMPATIBLE_MODELS, "saved-model")
@@ -43,17 +43,22 @@ class ProxyTestSettingsTest {
             }
             // Completion tests make direct upstream calls even while the proxy is off.
             draft.openAiProxyPort = upstream.address.port
-            draft.proxyCompletionsEnabled = true
-            draft.proxyCompletionsModelId = "api-${account.id}/draft-model"
-            draft.proxyCompletionsMaxOutputTokens = 123
+            val profile =
+                CompletionProfile(
+                    accountId = account.id,
+                    modelId = "api-${account.id}/draft-model",
+                    outputTokens = 123,
+                )
             draft.subscriptionProxyEnabledProviders =
                 mutableListOf(QuotaProviderType.OPENAI_COMPATIBLE.id)
-            val test = ProxyTestSettings(draft, mapOf(account.id to "unsaved-key"))
+            val test =
+                ProxyTestSettings(draft, mapOf(account.id to "unsaved-key")).forEditor(profile)
             assertEquals(
                 listOf("api-${account.id}/draft-model"),
                 SubscriptionModelCatalog(test.providers()).models.map { it.localId },
             )
 
+            draft.subscriptionProxyEnabledProviders.clear()
             repeat(2) {
                 val result = test.testCompletion()
                 assertTrue(result.ok, result.detail ?: result.status)
@@ -67,7 +72,8 @@ class ProxyTestSettingsTest {
                 assertEquals("123", json.getValue("max_tokens").jsonPrimitive.content)
             }
             assertFalse(saved.openAiProxyEnabled)
-            assertFalse(saved.proxyCompletionsEnabled)
+            assertEquals(CompletionProfile(), draft.completionProfile)
+            assertEquals(CompletionProfile(), saved.completionProfile)
             assertEquals(
                 "https://saved.invalid/v1",
                 account.extra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL),

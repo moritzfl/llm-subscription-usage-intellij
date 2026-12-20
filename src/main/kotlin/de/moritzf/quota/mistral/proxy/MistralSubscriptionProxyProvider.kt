@@ -1,21 +1,14 @@
 package de.moritzf.quota.mistral.proxy
 
 import de.moritzf.proxy.fim.FimModels
-import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.media.OpenAiMedia
-import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.OpenAiCompatibleApiKeySubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyRequest
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 import java.net.URI
 import java.net.http.HttpClient
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
 class MistralSubscriptionProxyProvider(
@@ -64,12 +57,9 @@ class MistralSubscriptionProxyProvider(
                 }
             },
             jsonResponseTransformer = { request, raw ->
-                when (request.route) {
-                    SubscriptionProxyRoute.COMPLETIONS,
-                    SubscriptionProxyRoute.FIM_COMPLETIONS -> toTextCompletion(raw)
-                    SubscriptionProxyRoute.CHAT_COMPLETIONS -> MistralThinking.chatResponse(raw)
-                    else -> raw
-                }
+                if (request.route == SubscriptionProxyRoute.CHAT_COMPLETIONS)
+                    MistralThinking.chatResponse(raw)
+                else raw
             },
             sseDataTransformer = { request, data ->
                 if (request.route == SubscriptionProxyRoute.CHAT_COMPLETIONS) {
@@ -109,41 +99,5 @@ class MistralSubscriptionProxyProvider(
         private val DEFAULT_REQUEST_LOG_DIR =
             System.getProperty("java.io.tmpdir") +
                 "/openai-usage-quota-intellij/subscription-proxy-mistral-requests"
-
-        internal fun toTextCompletion(raw: String): String {
-            val root = JsonHelper.parseToJsonElementOrNull(raw) as? JsonObject ?: return raw
-            val choices = root["choices"] as? JsonArray ?: return raw
-            val choice = choices.firstOrNull() as? JsonObject ?: return raw
-            if (choice["text"] is JsonPrimitive && choice["message"] == null) return raw
-            val text = FimPayload.chatMessageContent(raw)
-            return JsonHelper.encodeToString(
-                buildJsonObject {
-                    root.forEach { (key, value) ->
-                        when (key) {
-                            "object" -> put("object", "text_completion")
-                            "choices" ->
-                                put(
-                                    "choices",
-                                    buildJsonArray {
-                                        add(
-                                            buildJsonObject {
-                                                put("text", text)
-                                                put("index", 0)
-                                                put(
-                                                    "finish_reason",
-                                                    (choice["finish_reason"] as? JsonPrimitive)
-                                                        ?.contentOrNull ?: "stop",
-                                                )
-                                            },
-                                        )
-                                    },
-                                )
-                            else -> put(key, value)
-                        }
-                    }
-                    if ("object" !in root) put("object", "text_completion")
-                },
-            )
-        }
     }
 }

@@ -22,13 +22,13 @@ class SettingsLayoutTest {
         val status =
             JLabel(
                 statusDotHtml(
-                    "AI Completion looks configured (proxy URL and qwen2.5-coder). Type in the " +
-                        "editor and wait for gray suggestions.",
+                    "Another inline completion provider is registered first. Use Find Action → " +
+                        "Request Subscription Completion to request this provider directly.",
                     AuthStatusKind.CONNECTED,
                 ),
             )
         val form = panel {
-            row { button("Test AI Completion") {} }
+            row { button("Check editor setup") {} }
             row { statusCell(status) }
         }
         val scroll =
@@ -75,7 +75,7 @@ class SettingsLayoutTest {
         lateinit var scroll: JScrollPane
         lateinit var form: JComponent
         val status =
-            JLabel(statusDotHtml("AI Completion looks configured.", AuthStatusKind.CONNECTED))
+            JLabel(statusDotHtml("Inline completion is enabled.", AuthStatusKind.CONNECTED))
         SwingUtilities.invokeAndWait {
             form = panel {
                 repeat(6) { row { comment(help) } }

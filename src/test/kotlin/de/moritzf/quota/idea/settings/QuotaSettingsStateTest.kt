@@ -1,6 +1,5 @@
 package de.moritzf.quota.idea.settings
 
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.quota.idea.common.QuotaProviderType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,49 +93,5 @@ class QuotaSettingsStateTest {
         state.dropAccountData(account.id)
         state.pruneOrphanAccountData()
         assertEquals(null, state.lastActiveWindow(account.id))
-    }
-
-    @Test
-    fun completionsDefaultOnWhenProxyIsOn() {
-        val state = QuotaSettingsState()
-        assertTrue(state.proxyCompletionsEnabled)
-        assertFalse(state.completionsConfig().enabled)
-        state.openAiProxyEnabled = true
-        assertTrue(state.completionsConfig().enabled)
-    }
-
-    @Test
-    fun completionsStayDisabledUntilProxyAndFimAreEnabled() {
-        val state =
-            QuotaSettingsState().apply {
-                proxyCompletionsEnabled = true
-                proxyCompletionsModelId = " oa-gpt-5.5 "
-                proxyCompletionsMaxOutputTokens = 9_999
-                proxyCompletionsMaxRequestsPerMinute = 0
-                proxyCompletionsTimeoutSeconds = 1
-                proxyCompletionsPriorityTier = true
-            }
-        val reloaded = QuotaSettingsState()
-        reloaded.loadState(state)
-
-        assertFalse(reloaded.completionsConfig().enabled)
-        assertEquals("oa-gpt-5.5", reloaded.proxyCompletionsModelId)
-        assertEquals(CompletionsConfig.MAX_OUTPUT_TOKENS, reloaded.proxyCompletionsMaxOutputTokens)
-        assertEquals(
-            CompletionsConfig.MIN_REQUESTS_PER_MINUTE,
-            reloaded.proxyCompletionsMaxRequestsPerMinute,
-        )
-        assertEquals(CompletionsConfig.MIN_TIMEOUT_SECONDS, reloaded.proxyCompletionsTimeoutSeconds)
-        assertEquals(
-            CompletionsConfig.timeoutMillis(CompletionsConfig.MIN_TIMEOUT_SECONDS),
-            reloaded.completionsConfig().timeoutMillis,
-        )
-        assertTrue(reloaded.proxyCompletionsPriorityTier)
-        assertTrue(reloaded.completionsConfig().priorityTier)
-
-        reloaded.openAiProxyEnabled = true
-        assertTrue(reloaded.completionsConfig().enabled)
-        assertEquals("oa-gpt-5.5", reloaded.completionsConfig().modelLocalId)
-        assertTrue(reloaded.completionsConfig().acceptsModel(CompletionsConfig.FIM_ALIAS_ID))
     }
 }

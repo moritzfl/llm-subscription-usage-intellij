@@ -2,7 +2,8 @@
 
 ## [Unreleased]
 
-- **Code Completion:** Get inline suggestions from a selected subscription or custom FIM endpoint without JetBrains Air, AI Assistant or the local proxy. Preview the model and check provider order, popup settings and shortcut conflicts before enabling suggestions. Under **Editor → General → Code Completion → Inline**, search by language or file extension and configure automatic or manual suggestions, comments, multiline behavior, filtering and file exclusions. Commit message suggestions, related project context and **Languages → All others** are off by default. Pause suggestions per project from the tooltip or Find Action, or add a `.noai` file to the project root.
+- Streaming chat now returns the answer when a Responses provider sends text only in the final event.
+- **Code Completion:** Get inline suggestions from a selected subscription or custom FIM endpoint without JetBrains Air, AI Assistant or the local proxy. Preview the model and check provider order, popup settings and shortcut conflicts before enabling suggestions. Under **Editor → General → Code Completion → Inline**, search by language or file extension and configure automatic or manual suggestions, comments, multiline behavior, filtering and file exclusions. Commit message suggestions, related project context and **Languages → All others** are off by default. Pause suggestions per project from the tooltip or Find Action, or add a `.noai` file to the project root. **Breaking change for external FIM clients:** the local proxy no longer serves `/v1/completions` or `/completions` or advertises the `qwen2.5-coder` alias. Select an account and model under **Tools → LLM Subscription Usage → Code Completion** and enable inline completion; upgrading leaves editor suggestions off. Other FIM clients need a separate endpoint.
 
 ## [1.35.0] - 2026-12-20
 

@@ -1,7 +1,6 @@
 package de.moritzf.proxy.subscription
 
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.proxy.server.JsonHelper
 import java.net.InetAddress
@@ -192,17 +191,6 @@ class SubscriptionProxyServerTest {
                         .jsonPrimitive
                         .content,
                 )
-                assertEquals(
-                    "none",
-                    modelInfo["model_info"]!!.jsonObject["fim_mode"]!!.jsonPrimitive.content,
-                )
-                assertEquals(
-                    false,
-                    modelInfo["model_info"]!!
-                        .jsonObject["supports_native_fim"]!!
-                        .jsonPrimitive
-                        .boolean,
-                )
                 val info = modelInfo["model_info"]!!.jsonObject
                 assertEquals(true, info["supports_reasoning"]!!.jsonPrimitive.boolean)
                 assertEquals(
@@ -261,119 +249,77 @@ class SubscriptionProxyServerTest {
     }
 
     @Test
-    fun modelInfoIncludesFimAliasAndReportsAdapterOnlyForSelectedModel() {
+    fun publicDiscoveryOnlyIncludesRoutesServedByTheProxy() {
         TestUpstream().use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "github",
-                                "GitHub Copilot",
-                                upstream.baseUri,
-                                "gh-token",
-                                "gh-gpt-5.5",
-                                "gpt-5.5",
-                            ),
-                            fakeProvider(
-                                "xai",
-                                "SuperGrok",
-                                upstream.baseUri,
-                                "grok-token",
-                                "sg-grok-4.3",
-                                "grok-4.3",
-                            ),
-                        ),
-                    completionsConfig =
-                        CompletionsConfig(enabled = true, modelLocalId = "gh-gpt-5.5"),
+            val editorRoutes =
+                setOf(SubscriptionProxyRoute.COMPLETIONS, SubscriptionProxyRoute.FIM_COMPLETIONS)
+            val providers =
+                listOf(
+                    fakeProvider(
+                        "one",
+                        "One",
+                        upstream.baseUri,
+                        "test-key",
+                        "editor",
+                        "editor",
+                        routes = editorRoutes,
+                    ),
+                    fakeProvider(
+                        "two",
+                        "Two",
+                        upstream.baseUri,
+                        "test-key",
+                        "mixed",
+                        "mixed",
+                        routes = editorRoutes + SubscriptionProxyRoute.CHAT_COMPLETIONS,
+                    ),
                 )
+            val catalog = SubscriptionModelCatalog(providers)
+            assertEquals(
+                editorRoutes,
+                catalog.resolve("editor", SubscriptionProxyRoute.COMPLETIONS)?.supportedRoutes,
+            )
+            assertEquals(listOf("mixed"), catalog.proxyModels().map { it.localId })
+            val server = newServer(providers)
             try {
                 server.start()
-                val response = get(server.port, "/v1/model/info")
-
-                assertEquals(200, response.statusCode())
-                val data = parseObject(response.body())["data"]!!.jsonArray
-                assertEquals(
-                    "qwen2.5-coder",
-                    data[0].jsonObject["model_name"]!!.jsonPrimitive.content,
-                )
-                assertEquals(
-                    "adapter",
-                    data[0]
-                        .jsonObject["model_info"]!!
-                        .jsonObject["fim_mode"]!!
-                        .jsonPrimitive
-                        .content,
-                )
-                val byName = data.associate { row ->
-                    row.jsonObject["model_name"]!!.jsonPrimitive.content to
-                        row.jsonObject["model_info"]!!
-                            .jsonObject["fim_mode"]!!
-                            .jsonPrimitive
-                            .content
-                }
-                assertEquals("adapter", byName["gh-gpt-5.5"])
-                assertEquals("none", byName["sg-grok-4.3"])
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun modelInfoReportsNativeFimForNativeModels() {
-        TestUpstream().use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "mistral",
-                                "Mistral",
-                                upstream.baseUri,
-                                "mi-token",
-                                "mi-codestral-latest",
-                                "codestral-latest",
-                                routes =
-                                    setOf(
-                                        SubscriptionProxyRoute.CHAT_COMPLETIONS,
-                                        SubscriptionProxyRoute.FIM_COMPLETIONS,
-                                    ),
-                            ),
-                        ),
-                    completionsConfig =
-                        CompletionsConfig(enabled = true, modelLocalId = "mi-codestral-latest"),
-                )
-            try {
-                server.start()
-                val response = get(server.port, "/v1/model/info")
-
-                assertEquals(200, response.statusCode())
-                val data = parseObject(response.body())["data"]!!.jsonArray
-                assertEquals(
-                    "qwen2.5-coder",
-                    data[0].jsonObject["model_name"]!!.jsonPrimitive.content,
-                )
-                assertEquals(
-                    "native",
-                    data[0]
-                        .jsonObject["model_info"]!!
-                        .jsonObject["fim_mode"]!!
-                        .jsonPrimitive
-                        .content,
-                )
-                assertEquals(
-                    "native",
-                    data
-                        .first {
-                            it.jsonObject["model_name"]!!.jsonPrimitive.content ==
-                                "mi-codestral-latest"
+                for (prefix in listOf("", "/v1")) {
+                    for (path in listOf("/models", "/model/info")) {
+                        val response = get(server.port, prefix + path)
+                        assertEquals(200, response.statusCode())
+                        val row =
+                            parseObject(response.body())
+                                .getValue("data")
+                                .jsonArray
+                                .single()
+                                .jsonObject
+                        assertEquals("mixed", row.getValue("id").jsonPrimitive.content)
+                        if (path == "/model/info") {
+                            val info = row.getValue("model_info").jsonObject
+                            assertTrue(info.keys.none { "fim" in it })
+                            assertEquals(
+                                listOf("/chat/completions"),
+                                info.getValue("supported_routes").jsonArray.map {
+                                    it.jsonPrimitive.content
+                                },
+                            )
+                            assertEquals(
+                                listOf("/v1/chat/completions"),
+                                info.getValue("supported_endpoints").jsonArray.map {
+                                    it.jsonPrimitive.content
+                                },
+                            )
                         }
-                        .jsonObject["model_info"]!!
-                        .jsonObject["fim_mode"]!!
-                        .jsonPrimitive
-                        .content,
-                )
+                    }
+                    val result =
+                        post(
+                            server.port,
+                            "$prefix/chat/completions",
+                            """{"model":"editor","messages":[]}""",
+                        )
+                    assertEquals(400, result.statusCode())
+                }
+                assertNull(upstream.requests.poll())
             } finally {
                 server.stop()
             }
@@ -468,7 +414,7 @@ class SubscriptionProxyServerTest {
     }
 
     @Test
-    fun completionsDisabledReturns404() {
+    fun removedCompletionRoutesReturn404WithoutCallingUpstream() {
         TestUpstream().use { upstream ->
             val server =
                 newServer(
@@ -486,240 +432,18 @@ class SubscriptionProxyServerTest {
                 )
             try {
                 server.start()
-                val response =
-                    post(
-                        server.port,
+                for (path in
+                    listOf(
                         "/v1/completions",
-                        "{\"model\":\"grok-4.3\",\"prompt\":\"fun \"}",
-                    )
-                assertEquals(404, response.statusCode())
-                assertNull(upstream.requests.poll())
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun completionsAdvertisesAliasAndMapsChatToTextCompletion() {
-        val chatBody =
-            """{"id":"chatcmpl_1","object":"chat.completion","choices":[{"index":0,"message":{"role":"assistant","content":"a + b"},"finish_reason":"stop"}]}"""
-        TestUpstream(responseBody = chatBody).use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "xai",
-                                "SuperGrok",
-                                upstream.baseUri,
-                                "grok-token",
-                                "grok-4.3",
-                                "grok-4.3",
-                            ),
-                        ),
-                    completionsConfig =
-                        CompletionsConfig(enabled = true, modelLocalId = "grok-4.3"),
-                )
-            try {
-                server.start()
-                val models = get(server.port, "/v1/models")
-                val ids =
-                    parseObject(models.body())["data"]!!.jsonArray.map {
-                        it.jsonObject["id"]!!.jsonPrimitive.content
-                    }
-                assertEquals(CompletionsConfig.FIM_ALIAS_ID, ids.first())
-                assertTrue("grok-4.3" in ids)
-
-                val response =
-                    post(
-                        server.port,
-                        "/v1/completions",
-                        """{"model":"${CompletionsConfig.FIM_ALIAS_ID}","prompt":"fun add(a: Int, b: Int): Int {\n    return ","suffix":"\n}","stream":false}""",
-                    )
-                assertEquals(200, response.statusCode(), response.body())
-                val body = parseObject(response.body())
-                assertEquals("text_completion", body["object"]!!.jsonPrimitive.content)
-                val text = body["choices"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
-                assertEquals("a + b", text)
-                val upstreamRequest = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-                assertEquals("/v1/chat/completions", upstreamRequest.path)
-                assertTrue(
-                    upstreamRequest.body.contains("code_before_cursor"),
-                    upstreamRequest.body,
-                )
-                assertFalse(upstreamRequest.body.contains("<|fim_prefix|>"), upstreamRequest.body)
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun completionsRejectsModelNotAllowlisted() {
-        TestUpstream().use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "xai",
-                                "SuperGrok",
-                                upstream.baseUri,
-                                "grok-token",
-                                "grok-4.3",
-                                "grok-4.3",
-                            ),
-                        ),
-                    completionsConfig =
-                        CompletionsConfig(enabled = true, modelLocalId = "grok-4.3"),
-                )
-            try {
-                server.start()
-                val response =
-                    post(
-                        server.port,
                         "/completions",
-                        "{\"model\":\"other-model\",\"prompt\":\"fun \"}",
-                    )
-                assertEquals(400, response.statusCode())
-                assertTrue(response.body().contains("Unknown proxy model"))
+                        "/v1/fim/completions",
+                        "/fim/completions",
+                    )) {
+                    val response =
+                        post(server.port, path, """{"model":"qwen2.5-coder","prompt":"fun "}""")
+                    assertEquals(404, response.statusCode(), path)
+                }
                 assertNull(upstream.requests.poll())
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun nativeCompletionsPassThroughForNativeModels() {
-        val completionBody =
-            """{"id":"cmpl_1","object":"text_completion","choices":[{"index":0,"text":"a + b","finish_reason":"stop"}]}"""
-        TestUpstream(responseBody = completionBody).use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "ollama",
-                                "Ollama",
-                                upstream.baseUri,
-                                "ol-token",
-                                "ol-qwen",
-                                "qwen",
-                                routes = setOf(SubscriptionProxyRoute.COMPLETIONS),
-                            ),
-                        ),
-                    completionsConfig = CompletionsConfig(enabled = true, modelLocalId = "ol-qwen"),
-                )
-            try {
-                server.start()
-                val response =
-                    post(
-                        server.port,
-                        "/completions",
-                        """{"model":"ol-qwen","prompt":"fun add() { return ","suffix":"}","stream":false}""",
-                    )
-                assertEquals(200, response.statusCode(), response.body())
-                val upstreamRequest = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-                assertEquals("/v1/completions", upstreamRequest.path)
-                assertTrue(
-                    upstreamRequest.body.contains("\"model\":\"qwen\""),
-                    upstreamRequest.body,
-                )
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun nativeCompletionsStreamWrapsJsonAsSse() {
-        val completionBody =
-            """{"id":"cmpl_1","object":"text_completion","choices":[{"index":0,"text":"a + b","finish_reason":"stop"}]}"""
-        TestUpstream(responseBody = completionBody).use { upstream ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "ollama",
-                                "Ollama",
-                                upstream.baseUri,
-                                "ol-token",
-                                "ol-qwen",
-                                "qwen",
-                                routes = setOf(SubscriptionProxyRoute.COMPLETIONS),
-                            ),
-                        ),
-                    completionsConfig = CompletionsConfig(enabled = true, modelLocalId = "ol-qwen"),
-                )
-            try {
-                server.start()
-                val response =
-                    post(
-                        server.port,
-                        "/v1/completions",
-                        """{"model":"ol-qwen","prompt":"fun add() { return ","suffix":"}","stream":true}""",
-                    )
-                assertEquals(200, response.statusCode(), response.body())
-                assertTrue(
-                    response
-                        .headers()
-                        .firstValue("Content-Type")
-                        .orElse("")
-                        .contains("text/event-stream"),
-                )
-                assertTrue(response.body().contains("data: "), response.body())
-                assertTrue(
-                    response.body().contains("\"object\":\"text_completion\""),
-                    response.body(),
-                )
-                assertTrue(response.body().contains("data: [DONE]"), response.body())
-                assertTrue(response.body().contains("\n\n"), response.body())
-            } finally {
-                server.stop()
-            }
-        }
-    }
-
-    @Test
-    fun completionsStreamMapsChatChunks() {
-        val sse =
-            "data: {\"id\":\"chatcmpl_1\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"xyz\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n\n"
-        TestUpstream(responseBody = sse, responseContentType = "text/event-stream").use { upstream
-            ->
-            val server =
-                newServer(
-                    providers =
-                        listOf(
-                            fakeProvider(
-                                "xai",
-                                "SuperGrok",
-                                upstream.baseUri,
-                                "grok-token",
-                                "grok-4.3",
-                                "grok-4.3",
-                            ),
-                        ),
-                    completionsConfig =
-                        CompletionsConfig(enabled = true, modelLocalId = "grok-4.3"),
-                )
-            try {
-                server.start()
-                val response =
-                    post(
-                        server.port,
-                        "/v1/completions",
-                        """{"model":"grok-4.3","prompt":"abc","stream":true}""",
-                    )
-                assertEquals(200, response.statusCode(), response.body())
-                assertTrue(
-                    response.body().contains("\"object\":\"text_completion\""),
-                    response.body(),
-                )
-                assertTrue(response.body().contains("\"text\":\"xyz\""), response.body())
-                assertTrue(response.body().contains("data: [DONE]"), response.body())
             } finally {
                 server.stop()
             }
@@ -856,7 +580,6 @@ class SubscriptionProxyServerTest {
 
     private fun newServer(
         providers: List<SubscriptionProxyProvider>,
-        completionsConfig: CompletionsConfig = CompletionsConfig.DISABLED,
     ): TestServer {
         val port = freePort()
         return TestServer(
@@ -866,7 +589,6 @@ class SubscriptionProxyServerTest {
                     port = port,
                     localApiKeyProvider = { "local-key" },
                     providers = { providers },
-                    completionsConfig = { completionsConfig },
                 ),
         )
     }
@@ -900,7 +622,6 @@ class SubscriptionProxyServerTest {
 
     private class TestUpstream(
         private val responseBody: String = "{\"ok\":true}",
-        private val responseContentType: String = "application/json",
     ) : AutoCloseable {
         val requests = LinkedBlockingQueue<CapturedRequest>()
         private val server =
@@ -918,7 +639,7 @@ class SubscriptionProxyServerTest {
                         body = body,
                     )
                 val response = responseBody.toByteArray(Charsets.UTF_8)
-                exchange.responseHeaders.set("Content-Type", responseContentType)
+                exchange.responseHeaders.set("Content-Type", "application/json")
                 exchange.sendResponseHeaders(200, response.size.toLong())
                 exchange.responseBody.use { output -> output.write(response) }
             }

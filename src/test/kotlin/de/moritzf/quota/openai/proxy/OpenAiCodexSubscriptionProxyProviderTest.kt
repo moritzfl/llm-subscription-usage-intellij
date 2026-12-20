@@ -142,6 +142,83 @@ class OpenAiCodexSubscriptionProxyProviderTest {
     }
 
     @Test
+    fun streamingChatEmitsTerminalTextOnlyWhenNoDeltasArrived() {
+        val delta = """data: {"type":"response.output_text.delta","delta":"pong"}""" + "\n\n"
+        for (prefix in listOf("", delta)) {
+            val events = prefix + COMPLETED_RESPONSE_STREAM_WITH_TEXT
+            TestUpstream(responseBody = events).use { upstream ->
+                val proxy = newProxy(upstream.baseUri)
+                try {
+                    proxy.start()
+                    val response =
+                        post(
+                            proxy.port,
+                            "/v1/chat/completions",
+                            """{"model":"oa-gpt-5.5","stream":true,"messages":[{"role":"user","content":"Ping"}]}""",
+                        )
+                    assertEquals(200, response.statusCode())
+                    val content =
+                        response
+                            .body()
+                            .lineSequence()
+                            .filter { it.startsWith("data: {") }
+                            .mapNotNull { line ->
+                                val chunk =
+                                    JsonHelper.JSON.parseToJsonElement(line.removePrefix("data: "))
+                                        .jsonObject
+                                chunk
+                                    .getValue("choices")
+                                    .jsonArray
+                                    .single()
+                                    .jsonObject
+                                    .getValue("delta")
+                                    .jsonObject["content"]
+                                    ?.jsonPrimitive
+                                    ?.content
+                            }
+                            .joinToString("")
+                    assertEquals("pong", content)
+                } finally {
+                    proxy.stop()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun streamingChatKeepsTerminalTextAlongsideToolCall() {
+        val events =
+            """
+            data: {"type":"response.output_item.added","item":{"id":"fc_1","type":"function_call","call_id":"call_1","name":"create","arguments":""}}
+
+            data: {"type":"response.function_call_arguments.delta","item_id":"fc_1","delta":"{\"path\":\"issue.md\"}"}
+
+            data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"pong"}]},{"type":"function_call","call_id":"call_1","name":"create","arguments":"{\"path\":\"issue.md\"}"}]}}
+
+            """
+                .trimIndent()
+        TestUpstream(responseBody = events).use { upstream ->
+            val proxy = newProxy(upstream.baseUri)
+            try {
+                proxy.start()
+                val response =
+                    post(
+                        proxy.port,
+                        "/v1/chat/completions",
+                        """{"model":"oa-gpt-5.5","stream":true,"messages":[{"role":"user","content":"Ping"}]}""",
+                    )
+                assertEquals(200, response.statusCode())
+                val body = response.body()
+                assertEquals(1, body.split("\"content\":\"pong\"").size - 1, body)
+                assertTrue(body.contains("\"name\":\"create\""), body)
+                assertTrue(body.contains("\"finish_reason\":\"tool_calls\""), body)
+            } finally {
+                proxy.stop()
+            }
+        }
+    }
+
+    @Test
     fun fitsCodexEffortForChatAndResponsesAndDefaultsToGpt63Astra() {
         TestUpstream(responseBody = COMPLETED_RESPONSE_STREAM_WITH_TEXT).use { upstream ->
             val proxy = newProxy(upstream.baseUri)

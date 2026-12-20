@@ -3,8 +3,6 @@ package de.moritzf.quota.idea.settings
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
-import com.intellij.openapi.ui.ComboBox
-import com.intellij.openapi.ui.popup.ListSeparator
 import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
@@ -13,19 +11,15 @@ import com.intellij.ui.components.JBPasswordField
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.AlignY
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
-import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import com.intellij.util.ui.components.BorderLayoutPanel
-import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.fim.FimModels
+import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.proxy.subscription.SubscriptionProxyModel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
-import de.moritzf.quota.idea.openai.AiCompletionSetupInspector
 import de.moritzf.quota.idea.openai.OpenAiProxyApiKeyStore
 import de.moritzf.quota.idea.openai.OpenAiProxyService
 import java.awt.Desktop
@@ -36,7 +30,6 @@ import java.awt.event.HierarchyEvent
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicLong
-import javax.swing.DefaultComboBoxModel
 import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -56,7 +49,6 @@ internal class SubscriptionProxySettingsPanel(
 ) : BorderLayoutPanel() {
     val proxyEnabledCheckBox = JBCheckBox(message("settings.proxy.enable"))
     private val proxyLogRequestsCheckBox = JBCheckBox(message("settings.proxy.log"))
-    private val completionsPriorityCheckBox = JBCheckBox(message("settings.proxy.fim.priority"))
 
     private val providerCheckBoxes =
         QuotaSettingsState.SUBSCRIPTION_PROXY_SUPPORTED_PROVIDERS.associateWithTo(linkedMapOf()) {
@@ -113,47 +105,6 @@ internal class SubscriptionProxySettingsPanel(
     private val proxyApiKeyHintLabel = JBLabel().apply { isVisible = false }
     private val providerStatusLabel = JBLabel().apply { isVisible = false }
     private val logsStatusLabel = JBLabel().apply { isVisible = false }
-    private val completionsModelCombo =
-        ComboBox<String>().shrinkable().apply { prototypeDisplayValue = "sg-grok-4.6" }
-    private var completionsGroupHeaders: Map<String, ListSeparator> = emptyMap()
-    private var completionsModelLabels: Map<String, String> = emptyMap()
-    private val completionsModelWarning = ExplainerWarningIcon()
-    private var nativeCompletionsModelIds: Set<String> = emptySet()
-    private val completionsMaxTokensField =
-        ProxyNumberField(
-            message("settings.proxy.fim.tokens"),
-            CompletionsConfig.MIN_OUTPUT_TOKENS..CompletionsConfig.MAX_OUTPUT_TOKENS,
-            CompletionsConfig.DEFAULT_MAX_OUTPUT_TOKENS,
-        )
-    private val completionsRpmField =
-        ProxyNumberField(
-            message("settings.proxy.fim.rpm"),
-            CompletionsConfig.MIN_REQUESTS_PER_MINUTE..CompletionsConfig.MAX_REQUESTS_PER_MINUTE,
-            CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE,
-        )
-    private val completionsTimeoutField =
-        ProxyNumberField(
-            message("settings.proxy.fim.timeout"),
-            CompletionsConfig.MIN_TIMEOUT_SECONDS..CompletionsConfig.MAX_TIMEOUT_SECONDS,
-            CompletionsConfig.DEFAULT_TIMEOUT_SECONDS,
-        )
-    private val limits =
-        listOf(completionsMaxTokensField, completionsRpmField, completionsTimeoutField)
-    private val fimIdeModelIdField =
-        JBTextField(CompletionsConfig.FIM_ALIAS_ID).apply {
-            isEditable = false
-            columns = 14
-            toolTipText = message("settings.proxy.fim.model.help", CompletionsConfig.FIM_ALIAS_ID)
-        }
-    private val copyCompletionsModelButton =
-        CopyButton(message("settings.proxy.fim.model.copy"), message("settings.copy")) {
-            CompletionsConfig.FIM_ALIAS_ID
-        }
-    private val testFimButton =
-        JButton(message("modelTest.completion.title")).apply {
-            toolTipText = message("modelTest.completion.tooltip")
-        }
-    private val fimSetupStatusLabel = JBLabel().apply { isVisible = false }
     private val modelPreview =
         JBTextArea().apply {
             isEditable = false
@@ -175,15 +126,11 @@ internal class SubscriptionProxySettingsPanel(
             }
         }
     private var updatingProviders = false
-    private val fimOptions = buildFimOptions().apply { isVisible = false }
     private var savedProxyApiKey: String? = null
     private var proxyApiKeyLoading = false
     private var proxyApiKeyLoadError: String? = null
 
     init {
-        completionsModelCombo.renderModels(group = { completionsGroupHeaders[it] }) {
-            completionsModelLabels[it] ?: it
-        }
         generateProxyApiKeyButton.addActionListener {
             setProxyApiKeyText(OpenAiProxyApiKeyStore.getInstance().generateApiKeyForEditing())
         }
@@ -198,14 +145,6 @@ internal class SubscriptionProxySettingsPanel(
             }
         }
         showLogsButton.addActionListener { openRequestLogs() }
-        testFimButton.addActionListener { testFim() }
-        completionsPriorityCheckBox.addItemListener { updateProxyStatus() }
-        completionsModelCombo.addActionListener {
-            updateProxyStatus()
-            updateFimModelWarning()
-        }
-        limits.forEach { field -> onDocumentChange(field) { updateProxyStatus() } }
-
         proxyEnabledCheckBox.addItemListener {
             updateProxyApiKeyHint()
             updateProxyStatus()
@@ -272,22 +211,6 @@ internal class SubscriptionProxySettingsPanel(
                     row { statusCell(providerStatusLabel) }
                     row { link(message("settings.accounts.manage")) { openAccounts() } }
                 }
-                group(message("settings.proxy.fim")) {
-                    row(message("settings.proxy.fim.subscription")) {
-                        cell(completionsModelCombo)
-                            .resizableColumn()
-                            .align(AlignX.FILL)
-                            .gap(RightGap.SMALL)
-                        cell(completionsModelWarning).align(AlignY.TOP)
-                    }
-                    row {
-                        comment(
-                            message("settings.proxy.fim.help"),
-                            MAX_LINE_LENGTH_WORD_WRAP,
-                        )
-                    }
-                    row { cell(fimOptions).align(AlignX.FILL).resizableColumn() }
-                }
                 group(message("settings.proxy.logs")) {
                     row {
                         cell(proxyLogRequestsCheckBox)
@@ -317,42 +240,6 @@ internal class SubscriptionProxySettingsPanel(
         )
     }
 
-    private fun buildFimOptions() = panel {
-        row { cell(testFimButton) }
-        row(message("settings.proxy.fim.model.label")) {
-            cell(fimIdeModelIdField).resizableColumn().align(AlignX.FILL)
-            cell(copyCompletionsModelButton)
-        }
-        row {
-            comment(
-                message("settings.proxy.fim.model.help", CompletionsConfig.FIM_ALIAS_ID),
-                MAX_LINE_LENGTH_WORD_WRAP,
-            )
-        }
-        limits.forEach { numberRow(it) }
-        row {
-            cell(completionsPriorityCheckBox)
-                .comment(message("settings.proxy.fim.priority.help"), MAX_LINE_LENGTH_WORD_WRAP)
-        }
-        row { comment(message("settings.proxy.fim.air"), MAX_LINE_LENGTH_WORD_WRAP) }
-        if (AiCompletionSetupInspector.isAiAssistantEnabled()) {
-            row {
-                link(message("settings.proxy.fim.legacy.open")) {
-                    JetBrainsAiSettingsNavigator.openAiCompletion(
-                        this@SubscriptionProxySettingsPanel,
-                    )
-                }
-            }
-            row {
-                comment(
-                    message("settings.proxy.fim.legacy.setup", CompletionsConfig.FIM_ALIAS_ID),
-                    MAX_LINE_LENGTH_WORD_WRAP,
-                )
-            }
-        }
-        row { statusCell(fimSetupStatusLabel) }
-    }
-
     override fun addNotify() {
         super.addNotify()
         updateProxyStatus()
@@ -361,7 +248,6 @@ internal class SubscriptionProxySettingsPanel(
 
     override fun removeNotify() {
         proxyStatusRefreshTimer.stop()
-        inspectedBaseUrl = null
         modelPreviewGeneration.incrementAndGet()
         super.removeNotify()
     }
@@ -370,14 +256,6 @@ internal class SubscriptionProxySettingsPanel(
         val settings = QuotaSettingsState.getInstance()
         proxyEnabledCheckBox.isSelected = settings.openAiProxyEnabled
         proxyLogRequestsCheckBox.isSelected = settings.openAiProxyLogRequests
-        resetCompletionLimits(settings)
-        val selected = savedCompletionsModel(settings)
-        completionsModelCombo.model =
-            DefaultComboBoxModel(
-                (listOf(COMPLETIONS_OFF) + listOfNotNull(selected.takeIf { it.isNotBlank() }))
-                    .toTypedArray(),
-            )
-        completionsModelCombo.selectedItem = selected.ifBlank { COMPLETIONS_OFF }
         proxyPortField.text = OpenAiProxyService.sanitizePort(settings.openAiProxyPort).toString()
         loadProxyApiKeyField()
         updateProviderControls(resetSelections = true)
@@ -385,26 +263,10 @@ internal class SubscriptionProxySettingsPanel(
         updateProxyStatus()
     }
 
-    private fun resetCompletionLimits(settings: QuotaSettingsState) {
-        completionsPriorityCheckBox.isSelected = settings.proxyCompletionsPriorityTier
-        completionsMaxTokensField.text =
-            CompletionsConfig.clampMaxOutputTokens(settings.proxyCompletionsMaxOutputTokens)
-                .toString()
-        completionsRpmField.text =
-            CompletionsConfig.clampMaxRequestsPerMinute(
-                    settings.proxyCompletionsMaxRequestsPerMinute,
-                )
-                .toString()
-        completionsTimeoutField.text =
-            CompletionsConfig.clampTimeoutSeconds(settings.proxyCompletionsTimeoutSeconds)
-                .toString()
-    }
-
     fun refreshAfterApply() {
         toggleProxyApiKeyVisibilityButton.isSelected = false
         val settings = QuotaSettingsState.getInstance()
         proxyPortField.text = settings.openAiProxyPort.toString()
-        resetCompletionLimits(settings)
         updateProviderControls(resetSelections = true)
         updateProxyApiKeyHint()
         updateProxyStatus()
@@ -416,7 +278,6 @@ internal class SubscriptionProxySettingsPanel(
 
     fun applyTo(state: QuotaSettingsState) {
         val port = proxyPortField.requireNumber()
-        if (isCompletionsModified(state)) applyCompletionsSettings(state)
         state.openAiProxyEnabled = proxyEnabledCheckBox.isSelected
         state.openAiProxyPort = port
         state.openAiProxyLogRequests = proxyLogRequestsCheckBox.isSelected
@@ -432,8 +293,7 @@ internal class SubscriptionProxySettingsPanel(
             proxyPortField.number != OpenAiProxyService.sanitizePort(state.openAiProxyPort) ||
             isProxyApiKeyModified() ||
             proxyLogRequestsCheckBox.isSelected != state.openAiProxyLogRequests ||
-            isProviderSelectionModified(state) ||
-            isCompletionsModified(state)
+            isProviderSelectionModified(state)
 
     private fun isProviderSelectionModified(state: QuotaSettingsState): Boolean {
         return providerCheckBoxes.any { (provider, checkBox) ->
@@ -456,35 +316,6 @@ internal class SubscriptionProxySettingsPanel(
                 updateProxyApiKeyHint()
             },
         )
-    }
-
-    private fun isCompletionsModified(state: QuotaSettingsState): Boolean {
-        val model = selectedCompletionsModelId()
-        if (model != savedCompletionsModel(state)) return true
-        if (model.isBlank()) return false
-        return completionsMaxTokensField.number !=
-            CompletionsConfig.clampMaxOutputTokens(state.proxyCompletionsMaxOutputTokens) ||
-            completionsRpmField.number !=
-                CompletionsConfig.clampMaxRequestsPerMinute(
-                    state.proxyCompletionsMaxRequestsPerMinute,
-                ) ||
-            completionsTimeoutField.number !=
-                CompletionsConfig.clampTimeoutSeconds(state.proxyCompletionsTimeoutSeconds) ||
-            completionsPriorityCheckBox.isSelected != state.proxyCompletionsPriorityTier
-    }
-
-    private fun savedCompletionsModel(state: QuotaSettingsState): String =
-        if (state.proxyCompletionsEnabled) state.proxyCompletionsModelId.trim() else ""
-
-    private fun applyCompletionsSettings(state: QuotaSettingsState) {
-        val modelId = selectedCompletionsModelId()
-        state.proxyCompletionsEnabled = modelId.isNotBlank()
-        state.proxyCompletionsModelId = modelId
-        if (modelId.isBlank()) return
-        state.proxyCompletionsMaxOutputTokens = completionsMaxTokensField.requireNumber()
-        state.proxyCompletionsMaxRequestsPerMinute = completionsRpmField.requireNumber()
-        state.proxyCompletionsTimeoutSeconds = completionsTimeoutField.requireNumber()
-        state.proxyCompletionsPriorityTier = completionsPriorityCheckBox.isSelected
     }
 
     private fun applyProviderSelections(state: QuotaSettingsState) {
@@ -538,7 +369,6 @@ internal class SubscriptionProxySettingsPanel(
     }
 
     fun refreshDraftConnections() {
-        inspectedBaseUrl = null
         updateProviderControls()
         updateProxyStatus()
         refreshModelPreviewAsync()
@@ -549,12 +379,6 @@ internal class SubscriptionProxySettingsPanel(
         copyProxyApiKeyButton.isEnabled = proxyApiKey() != null
         if (!copyProxyApiKeyButton.isEnabled) toggleProxyApiKeyVisibilityButton.isSelected = false
         toggleProxyApiKeyVisibilityButton.isEnabled = copyProxyApiKeyButton.isEnabled
-        val completionsEnabled = selectedCompletionsModelId().isNotBlank()
-        fimOptions.isVisible = completionsEnabled
-        completionsPriorityCheckBox.isEnabled =
-            completionsEnabled && FimModels.supportsPriorityTier(selectedCompletionsModelId())
-        testFimButton.isEnabled = completionsEnabled && limits.all { it.number != null }
-        updateFimSetupStatus()
     }
 
     private fun updateProxyStatus() {
@@ -632,19 +456,14 @@ internal class SubscriptionProxySettingsPanel(
         modelPreview.text = message("settings.proxy.models.loading")
         val modality = ModalityState.stateForComponent(modalityComponentProvider() ?: this)
         ApplicationManager.getApplication().executeOnPooledThread {
-            val result = runCatching {
-                de.moritzf.proxy.subscription.SubscriptionModelCatalog(draft.providers()).models
-            }
+            val result = runCatching { SubscriptionModelCatalog(draft.providers()).proxyModels() }
             ApplicationManager.getApplication()
                 .invokeLater(
                     {
                         if (generation != modelPreviewGeneration.get()) return@invokeLater
                         modelPreview.text =
                             result.fold(
-                                onSuccess = { models ->
-                                    refreshCompletionsModelCombo(models)
-                                    formatModelPreview(models)
-                                },
+                                onSuccess = ::formatModelPreview,
                                 onFailure = { error ->
                                     message(
                                         "settings.proxy.models.error",
@@ -779,107 +598,6 @@ internal class SubscriptionProxySettingsPanel(
         proxyApiKeyHintLabel.isVisible = hint != null
     }
 
-    private fun selectedCompletionsModelId(): String {
-        val item = (completionsModelCombo.selectedItem as? String)?.trim().orEmpty()
-        return if (item == COMPLETIONS_OFF) "" else item
-    }
-
-    internal fun refreshCompletionsModelCombo(models: List<SubscriptionProxyModel>) {
-        completionsModelLabels =
-            models
-                .filter {
-                    it.providerId == QuotaProviderType.OPENAI_COMPATIBLE.id ||
-                        it.providerId == QuotaProviderType.LITELLM.id
-                }
-                .associate { it.localId to "${it.providerName} · ${it.upstreamId}" }
-        val eligible = models.filter(FimModels::isEligible).distinctBy { it.localId }
-        val native = eligible.filter(FimModels::isNativeFimId).map { it.localId }.distinct()
-        val generic = eligible.filterNot(FimModels::isNativeFimId).map { it.localId }.distinct()
-        nativeCompletionsModelIds = native.toSet()
-        val selected = selectedCompletionsModelId()
-        val kept = selected.takeIf { it.isNotBlank() && it !in native && it !in generic }
-        val choices = listOf(COMPLETIONS_OFF) + native + generic + listOfNotNull(kept)
-        completionsGroupHeaders = buildMap {
-            // A group that has no models keeps its heading out of the list.
-            native.firstOrNull()?.let {
-                put(it, ListSeparator(message("settings.model.completion.group.native")))
-            }
-            generic.firstOrNull()?.let {
-                put(it, ListSeparator(message("settings.model.completion.group.adapted")))
-            }
-        }
-        if (
-            (0 until completionsModelCombo.itemCount).map(completionsModelCombo::getItemAt) !=
-                choices
-        ) {
-            completionsModelCombo.model = DefaultComboBoxModel(choices.toTypedArray())
-        }
-        val target = selected.takeIf { it.isNotBlank() && it in choices } ?: COMPLETIONS_OFF
-        completionsModelCombo.selectedItem = target
-        updateFimModelWarning()
-    }
-
-    private fun testFim() {
-        FimTestDialog(this, ::captureTestSettings).show()
-    }
-
-    internal fun captureTestSettings(): ProxyTestSettings {
-        val draft = testSettingsProvider()
-        draft.settings.openAiProxyEnabled = proxyEnabledCheckBox.isSelected
-        applyProviderSelections(draft.settings)
-        applyCompletionsSettings(draft.settings)
-        return draft
-    }
-
-    private fun updateFimModelWarning() {
-        val selected = selectedCompletionsModelId()
-        if (selected.isBlank() || selected in nativeCompletionsModelIds) {
-            completionsModelWarning.setExplainer(
-                message("settings.model.completion.warning.title"),
-                null,
-            )
-            return
-        }
-        completionsModelWarning.setExplainer(
-            message("settings.model.completion.warning.title"),
-            message("settings.model.completion.warning"),
-        )
-    }
-
-    private var inspectedBaseUrl: String? = null
-
-    private fun updateFimSetupStatus() {
-        val url =
-            draftBaseUrl()?.takeIf {
-                isShowing &&
-                    proxyEnabledCheckBox.isSelected &&
-                    selectedCompletionsModelId().isNotBlank()
-            }
-        if (inspectedBaseUrl == url) return
-        inspectedBaseUrl = url
-        fimSetupStatusLabel.isVisible = false
-        if (url == null || !AiCompletionSetupInspector.isAiAssistantEnabled()) return
-        val modality = ModalityState.stateForComponent(modalityComponentProvider() ?: this)
-        ApplicationManager.getApplication().executeOnPooledThread {
-            val report = AiCompletionSetupInspector.inspect(url, CompletionsConfig.FIM_ALIAS_ID)
-            ApplicationManager.getApplication()
-                .invokeLater(
-                    {
-                        if (url != inspectedBaseUrl) return@invokeLater
-                        val ready =
-                            report.baseUrlFound && report.modelFound && report.issues.isEmpty()
-                        fimSetupStatusLabel.text =
-                            statusDotHtml(
-                                report.summary,
-                                if (ready) AuthStatusKind.CONNECTED else AuthStatusKind.PENDING,
-                            )
-                        fimSetupStatusLabel.isVisible = true
-                    },
-                    modality,
-                )
-        }
-    }
-
     private fun openRequestLogs() {
         val logDir = OpenAiProxyService.getInstance().requestLogDir()
         if (!Files.isDirectory(logDir)) {
@@ -940,6 +658,5 @@ internal class SubscriptionProxySettingsPanel(
 
     companion object {
         private const val PROXY_STATUS_REFRESH_MILLIS = 2_000
-        private const val COMPLETIONS_OFF = "-"
     }
 }

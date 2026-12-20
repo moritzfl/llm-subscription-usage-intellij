@@ -38,12 +38,6 @@ internal data class QuotaSettingsDraft(
     val proxyPort: Int,
     val proxyLogging: Boolean,
     val proxyProviders: List<String>,
-    val completionsEnabled: Boolean,
-    val completionsModel: String,
-    val completionsTokens: Int,
-    val completionsRpm: Int,
-    val completionsTimeout: Int,
-    val completionsPriority: Boolean,
     val completionProfile: CompletionProfile,
     val inlinePreferences: InlinePreferences,
 ) {
@@ -106,12 +100,6 @@ internal data class QuotaSettingsDraft(
             state.openAiProxyPort = proxyPort
             state.openAiProxyLogRequests = proxyLogging
             state.subscriptionProxyEnabledProviders = proxyProviders.toMutableList()
-            state.proxyCompletionsEnabled = completionsEnabled
-            state.proxyCompletionsModelId = completionsModel
-            state.proxyCompletionsMaxOutputTokens = completionsTokens
-            state.proxyCompletionsMaxRequestsPerMinute = completionsRpm
-            state.proxyCompletionsTimeoutSeconds = completionsTimeout
-            state.proxyCompletionsPriorityTier = completionsPriority
             state.completionProfile = completionProfile.forAccounts(state.accounts)
             state.inlinePreferences = inlinePreferences.copy()
         }
@@ -134,12 +122,6 @@ internal data class QuotaSettingsDraft(
                     state.openAiProxyPort,
                     state.openAiProxyLogRequests,
                     state.subscriptionProxyEnabledProviders.toList(),
-                    state.proxyCompletionsEnabled,
-                    state.proxyCompletionsModelId,
-                    state.proxyCompletionsMaxOutputTokens,
-                    state.proxyCompletionsMaxRequestsPerMinute,
-                    state.proxyCompletionsTimeoutSeconds,
-                    state.proxyCompletionsPriorityTier,
                     state.completionProfile.copy(),
                     state.inlinePreferences.copy(),
                 )

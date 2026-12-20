@@ -88,10 +88,29 @@ class CompletionSettingsTest {
     }
 
     @Test
+    fun retiredProxyOptionsCannotOptUsersIntoEditorCompletion() {
+        val old =
+            JDOMUtil.load(
+                """<component name="OpenAiUsageQuotaSettings">
+                <option name="openAiProxyEnabled" value="true" />
+                <option name="openAiProxyPort" value="14500" />
+                <option name="proxyCompletionsEnabled" value="true" />
+                <option name="proxyCompletionsModelId" value="gh-gpt-41-copilot" />
+                <option name="proxyCompletionsPriorityTier" value="true" />
+            </component>""",
+            )
+        val state = QuotaSettingsState()
+        state.loadState(XmlSerializer.deserialize(old, QuotaSettingsState::class.java))
+        assertTrue(state.openAiProxyEnabled)
+        assertEquals(14500, state.openAiProxyPort)
+        assertEquals(CompletionProfile(), state.completionProfile)
+        assertFalse("proxyCompletions" in JDOMUtil.write(XmlSerializer.serialize(state.state)))
+    }
+
+    @Test
     fun profileIsOptInAndIndependentOfServerAndRemovedAccount() {
         val state = QuotaSettingsState()
         state.openAiProxyEnabled = true
-        state.proxyCompletionsModelId = "legacy"
         assertFalse(state.completionProfile.config().enabled)
         val account = ProviderAccount.create(QuotaProviderType.GITHUB, "Test", true)
         val profile =
@@ -109,7 +128,7 @@ class CompletionSettingsTest {
         draft.applyTo(state)
         assertTrue(state.completionProfile.config().enabled)
         assertEquals(6144, state.completionProfile.config().maxPromptChars)
-        assertFalse(state.completionsConfig().enabled)
+        assertFalse(state.openAiProxyEnabled)
         val saved = state.state
         state.completionProfile.modelId = "changed"
         state.inlinePreferences.comments = true
@@ -118,7 +137,6 @@ class CompletionSettingsTest {
         assertEquals(prefs, state.inlinePreferences)
         draft.copy(accounts = emptyList()).applyTo(state)
         assertFalse(state.completionProfile.config().enabled)
-        assertEquals("legacy", state.proxyCompletionsModelId)
     }
 
     @Test

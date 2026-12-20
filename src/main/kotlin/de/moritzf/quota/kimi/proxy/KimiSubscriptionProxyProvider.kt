@@ -122,7 +122,7 @@ class KimiSubscriptionProxyProvider(
             SubscriptionProxyRoute.FIM_COMPLETIONS ->
                 JsonHelper.toErrorResponse(
                     ctx,
-                    "Kimi does not support native /v1/completions. Enable the chat-FIM adapter.",
+                    "Kimi does not support native completions.",
                     400,
                     "invalid_request_error",
                 )

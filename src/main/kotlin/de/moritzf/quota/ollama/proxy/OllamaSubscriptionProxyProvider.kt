@@ -1,7 +1,7 @@
 package de.moritzf.quota.ollama.proxy
 
 import de.moritzf.proxy.fim.CompletionSanitizer
-import de.moritzf.proxy.fim.CompletionsRequest
+import de.moritzf.proxy.fim.FimPayload
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.OpenAiCompatibleApiKeySubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
@@ -49,16 +49,6 @@ class OllamaSubscriptionProxyProvider(
             requestBodyTransformer = { request, body ->
                 if (request.route == SubscriptionProxyRoute.COMPLETIONS) toGenerateRequest(body)
                 else body
-            },
-            jsonResponseTransformer = { request, raw ->
-                if (request.route == SubscriptionProxyRoute.COMPLETIONS)
-                    toTextCompletion(
-                        raw,
-                        CompletionsRequest.stopSequences(request.body),
-                        (request.body["prompt"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-                        (request.body["suffix"] as? JsonPrimitive)?.contentOrNull.orEmpty(),
-                    )
-                else raw
             },
             httpClient = httpClient,
             fullRequestLogging = fullRequestLogging,
@@ -176,7 +166,7 @@ class OllamaSubscriptionProxyProvider(
                     // Raw infill uses DeepSeek boundaries, not the chat adapter's sentinel tags.
                     // Keep the four-stop provider limit; enforce all caller stops on output.
                     val requested =
-                        CompletionsRequest.stopSequences(body).filterNot {
+                        FimPayload.stopSequences(body).filterNot {
                             it in CompletionSanitizer.INTERNAL_STOPS
                         }
                     put(
@@ -216,37 +206,5 @@ class OllamaSubscriptionProxyProvider(
 
         private fun isDeepSeekNativeFimModel(id: String): Boolean =
             id.substringBefore(':') == "deepseek-v4.1-flash"
-
-        internal fun toTextCompletion(
-            raw: String,
-            stops: List<String> = emptyList(),
-            prefix: String = "",
-            suffix: String = "",
-        ): String {
-            val root = JsonHelper.parseToJsonElementOrNull(raw) as? JsonObject ?: return raw
-            val text = (root["response"] as? JsonPrimitive)?.contentOrNull ?: return raw
-            val completion = CompletionSanitizer.sanitizeNative(text, prefix, suffix, stops)
-            val model = (root["model"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-            return JsonHelper.encodeToString(
-                buildJsonObject {
-                    put("id", "cmpl-ollama")
-                    put("object", "text_completion")
-                    put("created", System.currentTimeMillis() / 1000L)
-                    put("model", model)
-                    put(
-                        "choices",
-                        buildJsonArray {
-                            add(
-                                buildJsonObject {
-                                    put("text", completion)
-                                    put("index", 0)
-                                    put("finish_reason", "stop")
-                                },
-                            )
-                        },
-                    )
-                },
-            )
-        }
     }
 }

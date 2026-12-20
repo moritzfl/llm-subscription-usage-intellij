@@ -16,7 +16,6 @@ import java.awt.Container
 import java.nio.file.Path
 import javax.swing.JButton
 import javax.swing.JCheckBox
-import javax.swing.JComboBox
 import javax.swing.JPanel
 import javax.swing.JTabbedPane
 import javax.swing.JTextField
@@ -151,7 +150,7 @@ class ProviderTestConnectionTest {
     }
 
     @Test
-    fun completionDraftSelectionSurvivesModelRefreshAndWorksWhileProxyIsOff() = onEdt {
+    fun proxyShowsConfiguredProvidersAndKeepsEditorControlsSeparate() = onEdt {
         val proxy = registerProxy()
         val settings = QuotaSettingsState.getInstance()
         settings.addAccount(QuotaProviderType.OPENAI_COMPATIBLE)
@@ -160,18 +159,6 @@ class ProviderTestConnectionTest {
             SubscriptionProxySettingsPanel(
                 testSettingsProvider = { ProxyTestSettings(settings.state) },
             )
-        val models =
-            listOf(
-                de.moritzf.proxy.subscription.SubscriptionProxyModel(
-                    "draft-model",
-                    "draft-model",
-                    "openai-compatible",
-                    "Draft",
-                    "openai",
-                    setOf(de.moritzf.proxy.subscription.SubscriptionProxyRoute.CHAT_COMPLETIONS),
-                ),
-            )
-        val combo = panel.descendants().filterIsInstance<JComboBox<*>>().single()
         panel.refreshAfterApply()
         val providers =
             QuotaSettingsState.SUBSCRIPTION_PROXY_SUPPORTED_PROVIDERS.map { it.displayName }
@@ -186,25 +173,16 @@ class ProviderTestConnectionTest {
             ),
             offered.map { it.text }.toSet(),
         )
-        panel.refreshCompletionsModelCombo(models)
-        assertFalse(panel.isModified(settings), "No model selected in a fresh installation")
-        combo.selectedItem = "draft-model"
-        val testButton =
-            panel.descendants().filterIsInstance<JButton>().single {
+        assertFalse(panel.isModified(settings))
+        assertFalse(
+            panel.descendants().filterIsInstance<JButton>().any {
                 it.text == message("modelTest.completion.title")
-            }
-        assertTrue(testButton.isEnabled)
-        val timeout =
-            panel.descendants().filterIsInstance<ProxyNumberField>().single {
-                it.label == message("settings.proxy.fim.timeout")
-            }
-        timeout.text = "29"
-        assertFalse(testButton.isEnabled)
+            },
+        )
         val scroll = verticalScrollPane(panel)
         scroll.setSize(520, 2000)
         layoutHeadless(scroll)
         assertFalse(scroll.horizontalScrollBar.isVisible)
-        assertTrue(timeout.isVisible && timeout.height > 0)
         val keyButtons = panel.descendants().filterIsInstance<JButton>()
         val copyKey = keyButtons.single {
             it.accessibleContext.accessibleName == message("settings.proxy.key.copy")
@@ -217,17 +195,7 @@ class ProviderTestConnectionTest {
         panel.setSize(520, panel.preferredSize.height)
         layoutHeadless(panel)
         panel.writeUiSnapshot("proxy-settings")
-        assertFailsWith<ConfigurationException> { panel.applyTo(settings.state) }
-        timeout.text = "15"
-        assertTrue(testButton.isEnabled)
-        assertEquals(15, panel.captureTestSettings().settings.proxyCompletionsTimeoutSeconds)
         assertFalse(panel.proxyEnabledCheckBox.isSelected)
-        assertEquals("draft-model", panel.captureTestSettings().settings.proxyCompletionsModelId)
-        timeout.text = ""
-        combo.selectedItem = "-"
-        panel.refreshCompletionsModelCombo(models)
-        assertEquals("-", combo.selectedItem)
-        assertFalse(panel.captureTestSettings().settings.proxyCompletionsEnabled)
         assertFalse(panel.isModified(settings))
         proxy.dispose()
     }

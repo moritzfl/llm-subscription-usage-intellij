@@ -153,7 +153,7 @@ class OpenAiCodexSubscriptionProxyProvider(
             SubscriptionProxyRoute.FIM_COMPLETIONS ->
                 JsonHelper.toErrorResponse(
                     ctx,
-                    "OpenAI/Codex does not support native /v1/completions. Enable the chat-FIM adapter.",
+                    "OpenAI/Codex does not support native completions.",
                     400,
                     "invalid_request_error",
                 )

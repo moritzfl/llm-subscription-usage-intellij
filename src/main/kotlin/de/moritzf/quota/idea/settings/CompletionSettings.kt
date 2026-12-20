@@ -16,7 +16,7 @@ data class CompletionProfile(
     var inputTokens: Int = 4096,
     var outputTokens: Int = CompletionsConfig.DEFAULT_MAX_OUTPUT_TOKENS,
     var requestsPerMinute: Int = CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE,
-    var timeoutSeconds: Int = 10,
+    var timeoutSeconds: Int = CompletionsConfig.DEFAULT_TIMEOUT_SECONDS,
     var priority: Boolean = false,
 ) {
     internal fun forAccounts(accounts: List<ProviderAccount>): CompletionProfile =

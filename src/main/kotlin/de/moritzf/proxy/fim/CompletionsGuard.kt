@@ -2,24 +2,13 @@ package de.moritzf.proxy.fim
 
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Job
 
 class CompletionsGuard(private val clock: () -> Long = { System.currentTimeMillis() }) {
-    private val inFlight = ConcurrentHashMap<String, InFlight>()
-    private val lastStartMillis = ConcurrentHashMap<String, Long>()
     private val requestTimes = ConcurrentHashMap<String, ArrayDeque<Long>>()
     private val circuitOpenUntil = ConcurrentHashMap<String, Long>()
     private val quotaErrors = ConcurrentHashMap<String, Int>()
 
-    fun tryStart(
-        key: String,
-        config: CompletionsConfig,
-        job: Job?,
-        fingerprint: String = "",
-        coalesce: Boolean = true,
-    ): GuardDecision {
+    fun tryStart(key: String, config: CompletionsConfig): GuardDecision {
         if (!config.enabled) return GuardDecision.Skip("disabled")
         if (config.modelLocalId.isBlank()) return GuardDecision.Skip("no-model")
         val now = clock()
@@ -27,18 +16,12 @@ class CompletionsGuard(private val clock: () -> Long = { System.currentTimeMilli
         if (openUntil != null && now < openUntil) {
             return GuardDecision.Skip("circuit-open")
         }
-        if (coalesce) {
-            val existing = inFlight[key]
-            if (existing != null && existing.job.isActive && existing.fingerprint == fingerprint) {
-                return GuardDecision.Join(existing.result)
-            }
-        }
-        val last = lastStartMillis[key]
-        if (last != null && now - last < config.minIntervalMillis) {
-            return GuardDecision.Skip("min-interval")
-        }
         val window = requestTimes.getOrPut(key) { ArrayDeque() }
         synchronized(window) {
+            val last = window.peekLast()
+            if (last != null && now - last < config.minIntervalMillis) {
+                return GuardDecision.Skip("min-interval")
+            }
             while (window.isNotEmpty() && now - window.peekFirst() >= 60_000L) {
                 window.removeFirst()
             }
@@ -47,34 +30,7 @@ class CompletionsGuard(private val clock: () -> Long = { System.currentTimeMilli
             }
             window.addLast(now)
         }
-        if (job != null) {
-            val next =
-                InFlight(fingerprint = fingerprint, job = job, result = CompletableDeferred())
-            val previous = inFlight.put(key, next)
-            if (previous != null && previous.job.isActive && previous.job !== job) {
-                previous.job.cancel()
-            }
-            previous?.result?.complete("")
-        }
-        lastStartMillis[key] = now
         return GuardDecision.Allow
-    }
-
-    fun publish(key: String, job: Job?, text: String) {
-        val current = inFlight[key] ?: return
-        if (job != null && current.job !== job) return
-        current.result.complete(text)
-    }
-
-    fun finish(key: String, job: Job?) {
-        inFlight.computeIfPresent(key) { _, current ->
-            if (job == null || current.job === job) {
-                current.result.complete("")
-                null
-            } else {
-                current
-            }
-        }
     }
 
     fun noteQuotaError(key: String) {
@@ -89,21 +45,9 @@ class CompletionsGuard(private val clock: () -> Long = { System.currentTimeMilli
         quotaErrors.remove(key)
     }
 
-    private data class InFlight(
-        val fingerprint: String,
-        val job: Job,
-        val result: CompletableDeferred<String>,
-    )
-
     companion object {
         const val CIRCUIT_ERROR_THRESHOLD = 3
         const val CIRCUIT_OPEN_MILLIS = 5 * 60_000L
-
-        fun clampMaxTokens(requested: Int?, config: CompletionsConfig): Int {
-            val cap = CompletionsConfig.clampMaxOutputTokens(config.maxOutputTokens)
-            if (requested == null || requested <= 0) return cap
-            return requested.coerceAtMost(cap).coerceAtLeast(CompletionsConfig.MIN_OUTPUT_TOKENS)
-        }
 
         fun budget(context: FimContext, maxChars: Int): FimContext {
             if (maxChars <= 0)
@@ -134,6 +78,4 @@ sealed class GuardDecision {
     data object Allow : GuardDecision()
 
     data class Skip(val reason: String) : GuardDecision()
-
-    data class Join(val result: Deferred<String>) : GuardDecision()
 }

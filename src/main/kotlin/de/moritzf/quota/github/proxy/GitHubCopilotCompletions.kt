@@ -1,10 +1,11 @@
 package de.moritzf.quota.github.proxy
 
 import de.moritzf.proxy.fim.CompletionSanitizer
-import de.moritzf.proxy.fim.CompletionsRequest
+import de.moritzf.proxy.fim.FimPayload
+import de.moritzf.proxy.fim.FimPayload.textCompletionChunk
+import de.moritzf.proxy.fim.FimPayload.textCompletionJson
 import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.proxy.server.AccessLogFields
-import de.moritzf.proxy.server.CompletionsHandler
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.server.ProxyCall
 import de.moritzf.proxy.server.UpstreamErrorMapper
@@ -84,7 +85,7 @@ internal class GitHubCopilotCompletions(
             val id = "cmpl-${request.requestId}"
             val created = System.currentTimeMillis() / 1000
             val model = request.model.localId
-            val stops = CompletionsRequest.stopSequences(request.body)
+            val stops = FimPayload.stopSequences(request.body)
             if ((request.body["stream"] as? JsonPrimitive)?.booleanOrNull == true) {
                 JsonHelper.setSseHeaders(ctx)
                 ctx.setStatus(200)
@@ -99,26 +100,14 @@ internal class GitHubCopilotCompletions(
                                 emit(
                                     ctx,
                                     JsonHelper.encodeToString(
-                                        CompletionsHandler.textCompletionChunk(
-                                            id,
-                                            created,
-                                            model,
-                                            text,
-                                            null,
-                                        ),
+                                        textCompletionChunk(id, created, model, text, null),
                                     ),
                                 )
                             }
                         emit(
                             ctx,
                             JsonHelper.encodeToString(
-                                CompletionsHandler.textCompletionChunk(
-                                    id,
-                                    created,
-                                    model,
-                                    "",
-                                    finishReason,
-                                ),
+                                textCompletionChunk(id, created, model, "", finishReason),
                             ),
                         )
                         emit(ctx, "[DONE]")
@@ -132,13 +121,7 @@ internal class GitHubCopilotCompletions(
                     }
                 JsonHelper.toJsonResponse(
                     ctx,
-                    CompletionsHandler.textCompletionJson(
-                        id,
-                        created,
-                        model,
-                        text.toString(),
-                        finishReason,
-                    ),
+                    textCompletionJson(id, created, model, text.toString(), finishReason),
                 )
             }
         }
@@ -157,7 +140,7 @@ internal class GitHubCopilotCompletions(
             if ("suffix" !in request.body) put("suffix", "")
             if ("temperature" !in request.body) put("temperature", 0)
             // Copilot rejects more than four stops. Enforce the full list while consuming SSE.
-            val stops = CompletionsRequest.stopSequences(request.body).distinct().take(4)
+            val stops = FimPayload.stopSequences(request.body).distinct().take(4)
             if (stops.isNotEmpty()) put("stop", JsonArray(stops.map(::JsonPrimitive)))
             put("n", 1)
             put("stream", true)

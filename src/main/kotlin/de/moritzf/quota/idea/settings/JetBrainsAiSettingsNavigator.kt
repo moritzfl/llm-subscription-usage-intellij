@@ -11,7 +11,6 @@ import javax.swing.JComponent
 
 internal object JetBrainsAiSettingsNavigator {
     private const val AIR_ACCOUNTS_ID = "com.intellij.air.settings.ai.providers"
-    private const val AI_ASSISTANT_PROVIDERS_ID = "ml.llm.LLMThirdPartyAiProvidersConfigurable"
 
     fun openInline(invoker: JComponent) =
         open(
@@ -52,15 +51,6 @@ internal object JetBrainsAiSettingsNavigator {
             AIR_ACCOUNTS_ID,
             message("settings.proxy.air.accounts"),
             message("settings.proxy.air.accounts.unavailable"),
-        )
-
-    fun openAiCompletion(invoker: JComponent) =
-        open(
-            invoker,
-            AI_ASSISTANT_PROVIDERS_ID,
-            message("settings.proxy.fim.legacy.open"),
-            message("settings.proxy.fim.legacy.unavailable"),
-            searchText = "AI Completion",
         )
 
     private fun open(

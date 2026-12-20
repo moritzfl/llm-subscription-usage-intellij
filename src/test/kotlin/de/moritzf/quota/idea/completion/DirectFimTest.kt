@@ -3,7 +3,6 @@ package de.moritzf.quota.idea.completion
 import com.sun.net.httpserver.HttpServer
 import de.moritzf.proxy.fim.ChatFimPromptBuilder
 import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.fim.CompletionsRequest
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimFileSlice
 import de.moritzf.proxy.fim.FimPayload
@@ -52,8 +51,7 @@ class DirectFimTest {
                 isCommitMessage = true,
             )
         val fit = CompletionFormat.CHAT.budget(draft, 768)
-        val request = CompletionsRequest("model", fit.prefix, fit.suffix)
-        val body = FimPayload.chatBody("model", request, fit, 128)
+        val body = FimPayload.chatBody("model", fit, 128, stream = true)
         assertFalse("prompt_cache_key" in body)
         val (system, user) =
             body.getValue("messages").jsonArray.map {
@@ -85,7 +83,7 @@ class DirectFimTest {
         val config = CompletionProfile(timeoutSeconds = 60).config()
         assertEquals(60_000L, config.timeoutMillis)
         assertEquals(10_000L, CompletionProfile().config().timeoutMillis)
-        assertEquals(28_000L, CompletionsConfig().timeoutMillis)
+        assertEquals(CompletionProfile().config(), CompletionsConfig())
         val small = CompletionFormat.QWEN.limits(config, model, InlinePreferences())
         assertEquals(90, small.maxOutputTokens)
         assertEquals((2048 - 90) * 3, small.maxPromptChars)
@@ -279,10 +277,8 @@ data: [DONE]
                 DirectFim(
                         catalog,
                         config,
-                        CompletionTarget.Editor(
-                            CompletionFormat.PREFIX_SUFFIX,
-                            InlinePreferences(multiline = false),
-                        ),
+                        CompletionFormat.PREFIX_SUFFIX,
+                        InlinePreferences(multiline = false),
                     )
                     .complete(context, onLines = {})
                     .text,
@@ -294,7 +290,7 @@ data: [DONE]
                 DirectFim(
                         catalog,
                         config,
-                        CompletionTarget.Editor(CompletionFormat.CHAT),
+                        CompletionFormat.CHAT,
                     )
                     .complete(context)
                     .text,

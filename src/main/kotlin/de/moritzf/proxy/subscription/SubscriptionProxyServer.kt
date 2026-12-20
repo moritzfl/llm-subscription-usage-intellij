@@ -1,13 +1,10 @@
 package de.moritzf.proxy.subscription
 
-import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.fim.FimModels
 import de.moritzf.proxy.logging.RequestLogger
 import de.moritzf.proxy.media.OpenAiMedia
 import de.moritzf.proxy.model.ReasoningCapabilities
 import de.moritzf.proxy.server.AccessLogFields
 import de.moritzf.proxy.server.ApiKeyStore
-import de.moritzf.proxy.server.CompletionsHandler
 import de.moritzf.proxy.server.HealthHandler
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.server.ProxyCall
@@ -45,7 +42,6 @@ class SubscriptionProxyServer(
     private val allowedCorsOrigins: List<String> = emptyList(),
     fullRequestLogging: Boolean = false,
     requestLogDir: String = REQUEST_LOG_DIR,
-    private val completionsConfig: () -> CompletionsConfig = { CompletionsConfig.DISABLED },
     mediaOperations: de.moritzf.proxy.media.MediaOperations =
         de.moritzf.proxy.media.UnsupportedMediaOperations(),
 ) {
@@ -54,15 +50,6 @@ class SubscriptionProxyServer(
     private val mediaHandler =
         de.moritzf.proxy.media.MediaProxyHandler(mediaOperations, requestLogger)
     private val usageTracker = UsageTracker()
-    private val completionsHandler =
-        CompletionsHandler(
-            catalog = { catalog() },
-            config = completionsConfig,
-            requestLogger = requestLogger,
-            host = host,
-            port = port,
-            localApiKey = localApiKeyProvider,
-        )
     private var app: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? =
         null
     @Volatile private var apiKeyStore: ApiKeyStore? = null
@@ -105,14 +92,10 @@ class SubscriptionProxyServer(
                             postProxy("/audio/speech", mediaHandler::speech)
                             postProxy("/v1/audio/transcriptions", mediaHandler::transcriptions)
                             postProxy("/audio/transcriptions", mediaHandler::transcriptions)
-                            postProxy("/v1/chat/completions", ::inference)
-                            postProxy("/chat/completions", ::inference)
-                            postProxy("/v1/responses", ::inference)
-                            postProxy("/responses", ::inference)
-                            postProxy("/v1/messages", ::inference)
-                            postProxy("/messages", ::inference)
-                            postProxy("/v1/completions", completionsHandler::handle)
-                            postProxy("/completions", completionsHandler::handle)
+                            for (route in SubscriptionModelCatalog.PROXY_ROUTES) {
+                                postProxy("/v1${route.normalizedPath}") { inference(it, route) }
+                                postProxy(route.normalizedPath) { inference(it, route) }
+                            }
                             optionsProxy("{...}", ::notFound)
                             getProxy("{...}", ::notFound)
                             postProxy("{...}", ::notFound)
@@ -203,7 +186,8 @@ class SubscriptionProxyServer(
     private suspend fun models(ctx: ProxyCall) {
         val catalog = catalog()
         val data =
-            catalog.models
+            catalog
+                .proxyModels()
                 .filter(::isOpenAiCompatibleModel)
                 .map { model ->
                     linkedMapOf<String, Any>(
@@ -222,17 +206,6 @@ class SubscriptionProxyServer(
                         }
                 }
                 .toMutableList()
-        fimAliasModel()?.let { alias ->
-            data.add(
-                0,
-                linkedMapOf(
-                    "id" to alias,
-                    "object" to "model",
-                    "created" to 0,
-                    "owned_by" to "fim-adapter",
-                ),
-            )
-        }
         extraMediaModels().forEach { media ->
             if (data.none { it["id"] == media.localId }) {
                 data.add(
@@ -249,8 +222,7 @@ class SubscriptionProxyServer(
     }
 
     private suspend fun modelInfo(ctx: ProxyCall) {
-        val data = catalog().models.map(::liteLlmInfo).toMutableList()
-        fimAliasLiteLlmInfo()?.let { data.add(0, it) }
+        val data = catalog().proxyModels().map(::liteLlmInfo).toMutableList()
         extraMediaModels().forEach { media ->
             if (data.none { it["id"] == media.localId }) {
                 data.add(mediaLiteLlmInfo(media))
@@ -259,13 +231,7 @@ class SubscriptionProxyServer(
         JsonHelper.toJsonResponse(ctx, mapOf("data" to data))
     }
 
-    private suspend fun inference(ctx: ProxyCall) {
-        val route =
-            routeForPath(ctx.path())
-                ?: run {
-                    JsonHelper.toErrorResponse(ctx, "Route not found.", 404, "not_found_error")
-                    return
-                }
+    private suspend fun inference(ctx: ProxyCall, route: SubscriptionProxyRoute) {
         AccessLogFields.mode(
             ctx,
             if (ctx.header(HttpHeaders.Accept)?.contains("text/event-stream") == true) "stream"
@@ -325,47 +291,6 @@ class SubscriptionProxyServer(
 
     private fun catalog(): SubscriptionModelCatalog = SubscriptionModelCatalog(providers())
 
-    private fun selectedFimModel(): SubscriptionProxyModel? {
-        val cfg = completionsConfig()
-        if (!cfg.enabled) return null
-        val selected =
-            cfg.modelLocalId.trim().ifBlank {
-                return null
-            }
-        val model = FimModels.resolve(catalog(), selected) ?: return null
-        if (!FimModels.isEligible(model)) return null
-        return model
-    }
-
-    private fun fimAliasModel(): String? {
-        val selected = selectedFimModel() ?: return null
-        val alias = completionsConfig().aliasId.trim()
-        if (alias.isEmpty() || alias == selected.localId) return null
-        if (catalog().models.any { it.localId == alias }) return null
-        return alias
-    }
-
-    private fun fimAliasLiteLlmInfo(): Map<String, Any>? {
-        val alias = fimAliasModel() ?: return null
-        val selected = selectedFimModel() ?: return null
-        return liteLlmInfo(
-            selected.copy(
-                localId = alias,
-                providerId = "fim-adapter",
-                providerName = "FIM",
-                litellmProvider = "fim-adapter",
-                supportedRoutes = selected.supportedRoutes + SubscriptionProxyRoute.COMPLETIONS,
-                isDefault = false,
-            ),
-        )
-    }
-
-    private fun isSelectedFimModel(model: SubscriptionProxyModel): Boolean {
-        if (selectedFimModel() == null) return false
-        if (model.localId == completionsConfig().aliasId) return true
-        return selectedFimModel()?.localId == model.localId
-    }
-
     private fun extraMediaModels(): List<OpenAiMedia.AdvertisedMediaModel> {
         return OpenAiMedia.advertisedMediaModels(catalog().configuredProviderIds())
     }
@@ -384,9 +309,6 @@ class SubscriptionProxyServer(
                     "id" to model.localId,
                     "mode" to model.mode,
                     "litellm_provider" to model.providerId,
-                    "fim_mode" to "none",
-                    "supports_native_fim" to false,
-                    "supports_fim_adapter" to false,
                 ),
         )
     }
@@ -459,11 +381,6 @@ class SubscriptionProxyServer(
                 "supported_routes" to model.supportedRoutes.map { it.normalizedPath },
                 "supports_anthropic_messages" to
                     (SubscriptionProxyRoute.ANTHROPIC_MESSAGES in model.supportedRoutes),
-                "supports_native_fim" to
-                    (SubscriptionProxyRoute.COMPLETIONS in model.supportedRoutes ||
-                        SubscriptionProxyRoute.FIM_COMPLETIONS in model.supportedRoutes),
-                "supports_fim_adapter" to fimAdapterEnabled(model),
-                "fim_mode" to fimMode(model),
                 "is_default" to model.isDefault,
             )
         model.supportsFunctionCalling?.let { modelInfo["supports_function_calling"] = it }
@@ -503,27 +420,6 @@ class SubscriptionProxyServer(
         return model.supportedRoutes.map { route -> "/v1${route.normalizedPath}" }
     }
 
-    private fun fimAdapterEnabled(model: SubscriptionProxyModel): Boolean {
-        val selected = selectedFimModel() ?: return false
-        return isSelectedFimModel(model) &&
-            FimModels.isEligible(selected) &&
-            !FimModels.isNativeFimId(selected)
-    }
-
-    private fun fimMode(model: SubscriptionProxyModel): String {
-        val selected = selectedFimModel()
-        if (selected != null && isSelectedFimModel(model)) {
-            return if (FimModels.isNativeFimId(selected)) "native" else "adapter"
-        }
-        if (
-            SubscriptionProxyRoute.FIM_COMPLETIONS in model.supportedRoutes ||
-                FimModels.isNativeFimId(model)
-        ) {
-            return "native"
-        }
-        return "none"
-    }
-
     private fun isOpenAiCompatibleModel(model: SubscriptionProxyModel): Boolean {
         return model.supportedRoutes.any { route ->
             route == SubscriptionProxyRoute.CHAT_COMPLETIONS ||
@@ -554,11 +450,6 @@ class SubscriptionProxyServer(
             return ctx.method().equals("OPTIONS", ignoreCase = true) &&
                 ctx.header(HttpHeaders.Origin) != null &&
                 ctx.header(HttpHeaders.AccessControlRequestMethod) != null
-        }
-
-        private fun routeForPath(path: String): SubscriptionProxyRoute? {
-            val normalized = path.removePrefix("/v1")
-            return SubscriptionProxyRoute.entries.firstOrNull { it.normalizedPath == normalized }
         }
     }
 }

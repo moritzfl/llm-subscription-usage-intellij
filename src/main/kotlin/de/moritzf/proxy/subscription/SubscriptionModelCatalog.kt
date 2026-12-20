@@ -36,8 +36,27 @@ class SubscriptionModelCatalog(private val providers: List<SubscriptionProxyProv
         return providers.filter { it.isConfigured() }.map { it.id }.toSet()
     }
 
+    /** Native completion routes are upstream capabilities for the editor only. */
+    internal fun proxyModels(): List<SubscriptionProxyModel> = models.mapNotNull { model ->
+        val routes = model.supportedRoutes.intersect(PROXY_ROUTES)
+        when {
+            routes.isEmpty() -> null
+            routes == model.supportedRoutes -> model
+            else -> model.copy(supportedRoutes = routes)
+        }
+    }
+
     fun defaultModel(route: SubscriptionProxyRoute): SubscriptionProxyModel? {
         val routeModels = models.filter { route in it.supportedRoutes }
         return routeModels.firstOrNull { it.isDefault } ?: routeModels.maxByOrNull { it.localId }
+    }
+
+    companion object {
+        internal val PROXY_ROUTES =
+            setOf(
+                SubscriptionProxyRoute.CHAT_COMPLETIONS,
+                SubscriptionProxyRoute.RESPONSES,
+                SubscriptionProxyRoute.ANTHROPIC_MESSAGES,
+            )
     }
 }

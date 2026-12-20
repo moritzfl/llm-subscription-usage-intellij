@@ -1,10 +1,10 @@
 package de.moritzf.quota.mistral.proxy
 
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.media.OpenAiMedia
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.SubscriptionProxyServer
+import de.moritzf.quota.idea.completion.completeInEditor
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -323,7 +323,7 @@ class MistralSubscriptionProxyProviderTest {
     }
 
     @Test
-    fun advertisesNativeFimOnCodestralAndKeepsChatModelsNone() {
+    fun proxyAdvertisesOnlyChatForMixedCodestralModels() {
         TestUpstream().use { upstream ->
             val proxy = newProxy(upstream.baseUri)
             try {
@@ -342,78 +342,57 @@ class MistralSubscriptionProxyProviderTest {
                             obj["model_name"]!!.jsonPrimitive.content to
                                 obj["model_info"]!!.jsonObject
                         }
-                val codestral = assertNotNull(byName["mi-codestral-latest"])
-                assertEquals("native", codestral["fim_mode"]!!.jsonPrimitive.content)
-                assertTrue(codestral["supports_native_fim"]!!.jsonPrimitive.content.toBoolean())
-                val small = assertNotNull(byName["mi-mistral-small-latest"])
-                assertEquals("none", small["fim_mode"]!!.jsonPrimitive.content)
-                assertTrue(!small["supports_native_fim"]!!.jsonPrimitive.content.toBoolean())
+                for (name in listOf("mi-codestral-latest", "mi-mistral-small-latest")) {
+                    val info = assertNotNull(byName[name])
+                    assertEquals(
+                        listOf("/v1/chat/completions"),
+                        info.getValue("supported_endpoints").jsonArray.map {
+                            it.jsonPrimitive.content
+                        },
+                    )
+                }
             } finally {
                 proxy.server.stop(gracePeriodMillis = 0)
             }
         }
-    }
-
-    @Test
-    fun convertsChatShapedFimReplyToTextCompletion() {
-        val raw =
-            "{\"id\":\"fim_1\",\"object\":\"chat.completion\",\"choices\":[{\"index\":0,\"message\":{\"role\":\"assistant\",\"content\":\"a + b\"},\"finish_reason\":\"stop\"}]}"
-        val converted = MistralSubscriptionProxyProvider.toTextCompletion(raw)
-        assertTrue(converted.contains("\"text\":\"a + b\""), converted)
-        assertTrue(converted.contains("\"object\":\"text_completion\""), converted)
-        assertTrue(!converted.contains("\"message\""), converted)
     }
 
     @Test
     fun routesNativeCompletionsToMistralFimEndpoint() {
         TestUpstream().use { upstream ->
-            val proxy =
-                newProxy(
-                    upstream.baseUri,
-                    completionsConfig =
-                        CompletionsConfig(
-                            enabled = true,
-                            modelLocalId = "mi-codestral-latest",
-                        ),
+            val provider =
+                MistralSubscriptionProxyProvider(
+                    { "mistral-key" },
+                    upstreamBaseUri = upstream.baseUri,
                 )
-            try {
-                proxy.server.start()
-                get(proxy.port, "/v1/models")
-                assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-
-                val response =
-                    post(
-                        proxy.port,
-                        "/v1/completions",
-                        "{\"model\":\"qwen2.5-coder\",\"prompt\":\"fun add(a: Int, b: Int): Int {\\n    return \",\"suffix\":\"\\n}\\n\",\"stream\":false,\"max_tokens\":48}",
-                    )
-
-                assertEquals(200, response.statusCode(), response.body())
-                val fimRequest = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
-                assertEquals("/v1/fim/completions", fimRequest.path)
-                assertTrue(
-                    fimRequest.body.contains("\"model\":\"codestral-latest\""),
-                    fimRequest.body,
+            val text =
+                provider.completeInEditor(
+                    "mi-codestral-latest",
+                    "fun add(a: Int, b: Int): Int {\n    return ",
+                    "\n}\n",
+                    false,
                 )
-                assertTrue(fimRequest.body.contains("\"prompt\""), fimRequest.body)
-                assertTrue(!fimRequest.body.contains("\"messages\""), fimRequest.body)
-                val prompt =
-                    JsonHelper.JSON.parseToJsonElement(fimRequest.body)
-                        .jsonObject["prompt"]!!
-                        .jsonPrimitive
-                        .content
-                assertTrue(!prompt.contains("<|fim_"), prompt)
-                assertTrue(response.body().contains("\"text\""), response.body())
-                assertTrue(response.body().contains("a + b"), response.body())
-            } finally {
-                proxy.server.stop(gracePeriodMillis = 0)
-            }
+            assertEquals("a + b", text)
+            assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
+            val fimRequest = assertNotNull(upstream.requests.poll(2, TimeUnit.SECONDS))
+            assertEquals("/v1/fim/completions", fimRequest.path)
+            assertTrue(
+                fimRequest.body.contains("\"model\":\"codestral-latest\""),
+                fimRequest.body,
+            )
+            assertTrue(fimRequest.body.contains("\"prompt\""), fimRequest.body)
+            assertTrue(!fimRequest.body.contains("\"messages\""), fimRequest.body)
+            val prompt =
+                JsonHelper.JSON.parseToJsonElement(fimRequest.body)
+                    .jsonObject["prompt"]!!
+                    .jsonPrimitive
+                    .content
+            assertTrue(!prompt.contains("<|fim_"), prompt)
         }
     }
 
     private fun newProxy(
         upstreamBaseUri: URI,
-        completionsConfig: CompletionsConfig = CompletionsConfig.DISABLED,
     ): TestProxy {
         val port = freePort()
         val provider =
@@ -431,7 +410,6 @@ class MistralSubscriptionProxyProviderTest {
                 providers = { listOf(provider) },
                 requestLogDir =
                     Files.createTempDirectory("subscription-proxy-test-logs").toString(),
-                completionsConfig = { completionsConfig },
             ),
         )
     }

@@ -58,24 +58,24 @@ internal class CompletionSettingsPanel(
         )
     private val output =
         ProxyNumberField(
-            message("settings.proxy.fim.tokens"),
+            message("settings.completion.tokens"),
             CompletionsConfig.MIN_OUTPUT_TOKENS..CompletionsConfig.MAX_OUTPUT_TOKENS,
             defaults.outputTokens,
         )
     private val rpm =
         ProxyNumberField(
-            message("settings.proxy.fim.rpm"),
+            message("settings.completion.rpm"),
             CompletionsConfig.MIN_REQUESTS_PER_MINUTE..CompletionsConfig.MAX_REQUESTS_PER_MINUTE,
             defaults.requestsPerMinute,
         )
     private val timeout =
         ProxyNumberField(
-            message("settings.proxy.fim.timeout"),
+            message("settings.completion.timeout"),
             CompletionProfile.TIMEOUT_RANGE,
             defaults.timeoutSeconds,
         )
     private val fields = listOf(input, output, rpm, timeout)
-    private val priority = JBCheckBox(message("settings.proxy.fim.priority"))
+    private val priority = JBCheckBox(message("settings.completion.priority"))
     private val test =
         JButton(message("modelTest.completion.title")).apply {
             toolTipText = message("modelTest.completion.tooltip")
@@ -160,7 +160,7 @@ internal class CompletionSettingsPanel(
                     priorityRow = row {
                         cell(priority)
                             .comment(
-                                message("settings.proxy.fim.priority.help"),
+                                message("settings.completion.priority.help"),
                                 MAX_LINE_LENGTH_WORD_WRAP,
                             )
                     }

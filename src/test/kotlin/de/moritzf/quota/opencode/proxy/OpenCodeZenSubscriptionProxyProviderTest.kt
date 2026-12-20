@@ -1,11 +1,11 @@
 package de.moritzf.quota.opencode.proxy
 
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
 import de.moritzf.proxy.subscription.SubscriptionProxyServer
 import de.moritzf.proxy.subscription.adaptReasoningEffort
+import de.moritzf.quota.idea.completion.completeInEditor
 import de.moritzf.quota.opencode.OpenCodeQuotaException
 import de.moritzf.quota.opencode.OpenCodeTestServer
 import java.net.InetSocketAddress
@@ -334,74 +334,35 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                     pools = { OpenCodePools(go = catalogOf("claude")) },
                 )
             for (pool in listOf("go", "zen")) {
-                withProxy(
-                    provider,
-                    CompletionsConfig(
-                        enabled = true,
-                        modelLocalId = "oc-$pool-claude",
-                        minIntervalMillis = 0,
-                    ),
-                ) { port ->
-                    for (stream in listOf(false, true)) {
-                        val response =
-                            post(
-                                port,
-                                "/v1/completions",
-                                """{"model":"qwen2.5-coder","prompt":"val greeting = \"","suffix":"\"\n","max_tokens":32,"stop":["STOP_FIM"],"stream":$stream}""",
-                            )
-                        assertEquals(200, response.statusCode(), response.body())
-                        val chunks =
-                            if (stream) {
-                                assertTrue(
-                                    response.body().endsWith("data: [DONE]\n\n"),
-                                    response.body(),
-                                )
-                                response
-                                    .body()
-                                    .lineSequence()
-                                    .filter { it.startsWith("data: {") }
-                                    .map {
-                                        JsonHelper.JSON.parseToJsonElement(
-                                                it.removePrefix("data: "),
-                                            )
-                                            .jsonObject
-                                    }
-                                    .toList()
-                            } else {
-                                listOf(
-                                    JsonHelper.JSON.parseToJsonElement(response.body()).jsonObject,
-                                )
-                            }
-                        assertTrue(
-                            chunks.all {
-                                it["object"]!!.jsonPrimitive.content == "text_completion"
-                            },
-                        )
-                        val choices = chunks.map { it["choices"]!!.jsonArray.single().jsonObject }
-                        assertEquals(
-                            "hello",
-                            choices.joinToString("") { it["text"]!!.jsonPrimitive.content },
-                        )
-                        val inference = upstream.requests.last()
-                        val expectedPath =
-                            if (pool == "go") "/inference/go/anthropic/v1/messages"
-                            else "/inference/anthropic/v1/messages"
-                        assertEquals(expectedPath, inference.path)
-                        assertEquals("Bearer oauth", inference.authorization)
-                        assertEquals("org_a", inference.inferenceOrganization)
-                        val body = JsonHelper.JSON.parseToJsonElement(inference.body).jsonObject
-                        assertEquals("claude", body["model"]!!.jsonPrimitive.content)
-                        assertEquals("32", body["max_tokens"]!!.jsonPrimitive.content)
-                        assertEquals(stream.toString(), body["stream"]!!.jsonPrimitive.content)
-                        assertTrue(
-                            body["system"]!!.jsonPrimitive.content.contains("exact text to insert"),
-                        )
-                        assertTrue(
-                            body["stop_sequences"]!!.jsonArray.any {
-                                it.jsonPrimitive.content == "STOP_FIM"
-                            },
-                        )
-                    }
+                for (stream in listOf(false, true)) {
+                    assertEquals(
+                        "hello",
+                        provider.completeInEditor(
+                            "oc-$pool-claude",
+                            "val greeting = \"",
+                            "\"\n",
+                            stream,
+                        ),
+                    )
+                    val inference = upstream.requests.last()
+                    val expectedPath =
+                        if (pool == "go") "/inference/go/anthropic/v1/messages"
+                        else "/inference/anthropic/v1/messages"
+                    assertEquals(expectedPath, inference.path)
+                    assertEquals("Bearer oauth", inference.authorization)
+                    assertEquals("org_a", inference.inferenceOrganization)
+                    val body = JsonHelper.JSON.parseToJsonElement(inference.body).jsonObject
+                    assertEquals("claude", body["model"]!!.jsonPrimitive.content)
+                    assertEquals("32", body["max_tokens"]!!.jsonPrimitive.content)
+                    assertEquals(stream.toString(), body["stream"]!!.jsonPrimitive.content)
+                    assertTrue(
+                        body["system"]!!.jsonPrimitive.content.contains("exact text to insert"),
+                    )
+                    assertTrue(
+                        body["stop_sequences"]!!.jsonArray.any {
+                            it.jsonPrimitive.content == "<|fim_"
+                        },
+                    )
                 }
             }
         }
@@ -444,7 +405,6 @@ class OpenCodeZenSubscriptionProxyProviderTest {
 
     private fun withProxy(
         provider: OpenCodeZenSubscriptionProxyProvider,
-        completionsConfig: CompletionsConfig = CompletionsConfig(),
         block: (Int) -> Unit,
     ) {
         val port = ServerSocket(0).use { it.localPort }
@@ -453,7 +413,6 @@ class OpenCodeZenSubscriptionProxyProviderTest {
                 port = port,
                 localApiKeyProvider = { "local" },
                 providers = { listOf(provider) },
-                completionsConfig = { completionsConfig },
             )
         try {
             proxy.start()

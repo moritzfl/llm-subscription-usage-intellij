@@ -1,7 +1,6 @@
 package de.moritzf.quota.compatible
 
 import com.sun.net.httpserver.HttpServer
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.server.JsonHelper
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyRoute
@@ -9,6 +8,8 @@ import de.moritzf.proxy.subscription.SubscriptionProxyServer
 import de.moritzf.quota.compatible.proxy.CompatibleSubscriptionProxyProvider
 import de.moritzf.quota.idea.common.IndependentAccountProxyProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.completion.CompletionFormat
+import de.moritzf.quota.idea.completion.completeInEditor
 import de.moritzf.quota.idea.settings.ProviderAccount
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -380,7 +381,7 @@ class CompatibleSubscriptionProxyTest {
                         "input_cost_per_token",
                         "output_cost_per_token",
                     )) assertFalse(unknown in info, unknown)
-                assertEquals("false", info["supports_native_fim"]!!.jsonPrimitive.content)
+                assertFalse("supports_native_fim" in info)
                 assertEquals(
                     listOf("/v1/chat/completions"),
                     info["supported_endpoints"]!!.jsonArray.map { it.jsonPrimitive.content },
@@ -400,30 +401,29 @@ class CompatibleSubscriptionProxyTest {
     }
 
     @Test
-    fun genericCodestralAndDeepSeekUseChatFimForJsonAndSseWithoutProviderWorkarounds() {
+    fun explicitChatFormatUsesCompatibleChatForJsonAndSse() {
         Upstream().use { upstream ->
             for (model in listOf("vendor/codestral", "deepseek-v4")) {
-                withProxy(upstream.provider("one", manual = model), "api-one/$model") { port ->
-                    for (stream in listOf(false, true)) {
-                        val response =
-                            post(
-                                port,
-                                "/v1/completions",
-                                """{"model":"qwen2.5-coder","prompt":"function add(a, b) { return ","suffix":"; }","stream":$stream}""",
-                            )
-                        assertEquals(200, response.statusCode(), response.body())
-                        assertTrue(response.body().contains("a + b"), response.body())
-                        if (stream) assertTrue(response.body().endsWith("data: [DONE]\n\n"))
-                        val sent = parse(upstream.requests.last().body)
-                        assertEquals(model, sent["model"]!!.jsonPrimitive.content)
-                        assertTrue("messages" in sent)
-                        assertFalse("reasoning_effort" in sent)
-                        assertFalse("service_tier" in sent)
-                        assertEquals(
-                            "/custom%20api/v1/chat/completions",
-                            upstream.requests.last().path,
+                val provider = upstream.provider("one", manual = model)
+                for (stream in listOf(false, true)) {
+                    val text =
+                        provider.completeInEditor(
+                            "api-one/$model",
+                            "function add(a, b) { return ",
+                            "; }",
+                            stream,
+                            CompletionFormat.CHAT,
                         )
-                    }
+                    assertEquals("a + b", text)
+                    val sent = parse(upstream.requests.last().body)
+                    assertEquals(model, sent["model"]!!.jsonPrimitive.content)
+                    assertTrue("messages" in sent)
+                    assertFalse("reasoning_effort" in sent)
+                    assertFalse("service_tier" in sent)
+                    assertEquals(
+                        "/custom%20api/v1/chat/completions",
+                        upstream.requests.last().path,
+                    )
                 }
             }
         }
@@ -436,7 +436,6 @@ class CompatibleSubscriptionProxyTest {
 
     private fun withProxy(
         provider: SubscriptionProxyProvider,
-        fim: String = "",
         block: (Int) -> Unit,
     ) {
         val port = ServerSocket(0).use { it.localPort }
@@ -445,11 +444,6 @@ class CompatibleSubscriptionProxyTest {
                 port,
                 { "local-key" },
                 { listOf(provider) },
-                completionsConfig = {
-                    if (fim.isEmpty()) CompletionsConfig.DISABLED
-                    else
-                        CompletionsConfig(enabled = true, modelLocalId = fim, minIntervalMillis = 0)
-                },
             )
         proxy.start()
         try {

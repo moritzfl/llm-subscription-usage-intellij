@@ -202,7 +202,7 @@ The proxy serves your subscriptions and API-key connections as a local OpenAI- a
 2. Click **Copy** beside **Base URL** and **API key** to configure your client. The URL reflects the port you entered. Apply port changes before connecting and use the URL **without `/v1`**.
 3. For supported agents in JetBrains Air, click **Open Air Accounts** and choose **More Providers → OpenAI**. Paste the proxy URL and key, test the connection, then select that account in the agent session. For Junie CLI, use a LiteLLM provider.
 
-The proxy serves `/v1/chat/completions`, `/v1/responses` where supported, `/v1/completions` for FIM, `/v1/models`, and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
+The proxy serves `/v1/chat/completions`, `/v1/responses` and `/v1/messages` for supported models, plus `/v1/models` and LiteLLM-style `/v1/model/info`. Image generation, speech, and transcription routes use the same base URL and provider-prefixed model IDs. OpenCode Gemini models are bridged through Google `generateContent`, including streaming, tool calls, and inline image/PDF parts.
 
 For SuperGrok audio, use `sg-grok-tts` or `sg-grok-voice-transcribe-2.0`. For Mistral, use `mi-voxtral-mini-tts-3-0` or `mi-voxtral-mini-transcribe-3`. OpenAI/Codex supports transcription with `oa-gpt-transcribe`. For MiniMax images, use `mm-MiniMax-H3-Image`, `mm-MiniMax-H3-Image-Highspeed`, or the older `mm-image-01`. Access depends on your plan.
 
@@ -222,20 +222,6 @@ Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint g
 
 MCP vision/document calls use upstream model IDs. With multiple connections of one type, pass `account=` with the connection name or ID. The PDF action lists connections individually.
 
-### External FIM clients
-
-For suggestions in this IDE, skip this section and use [Code Completion](#inline-code-completion-fim). The **Proxy** tab has an independent completion model and test. Select **Off** there to disable the external endpoint. Custom connections through the proxy use chat adaptation.
-
-Air provides its own cloud completion and next edit suggestions through JetBrains AI. Its Accounts settings configure agents, not a custom editor FIM endpoint. The proxy’s `/v1/completions` remains available to other FIM clients and to the legacy AI Assistant integration. JetBrains [ends AI Assistant support on January 8, 2027](https://www.jetbrains.com/help/ai-assistant/switch-to-air.html).
-
-On an IDE with legacy AI Assistant enabled:
-
-1. Open `Settings` > `Tools` > `AI Assistant` > `Providers & API keys` > `AI Completion`.
-2. Select **OpenAI Compatible** and enter the copied proxy URL (without `/v1`) and API key.
-3. Set the model to **`qwen2.5-coder`** and prompt schema to **Auto** (recognized as `(fim) Qwen`). Do not select Zeta/Sweep or Mellum.
-
-`qwen2.5-coder` is the stable completion alias: change the underlying model in this plugin without changing the IDE configuration. Do not use that alias for chat. Older Copilot logins need to reconnect once for native FIM.
-
 ### Other proxy options
 
 - **Copilot Auto:** use `gh-auto` on `/v1/chat/completions`. Named models remain available when your plan allows manual selection.
@@ -244,6 +230,8 @@ On an IDE with legacy AI Assistant enabled:
 ## Inline code completion (FIM)
 
 **You don’t need JetBrains Air, AI Assistant or the local proxy.** LLM Subscription Usage calls your selected model directly. Editor suggestions are off by default, including for existing proxy users.
+
+**Upgrading from proxy completion?** The local `/v1/completions` and `/completions` routes and the `qwen2.5-coder` proxy alias have been removed. Disconnect legacy AI Assistant’s AI Completion provider from the proxy and set up this plugin below. Other FIM clients need their own upstream endpoint. Chat clients can keep their existing settings.
 
 1. In **Settings → Tools → LLM Subscription Usage → Accounts**, connect a provider. For a custom endpoint, enter its API root, key and, if discovery is unavailable, the model ID.
 2. Under **Code Completion**, choose the account and model. Prefer a native FIM model when available. The picker shows how the plugin will send requests and the effective limits.
@@ -285,10 +273,10 @@ An empty `.noai` in the project root disables editor completion for that project
 
 All model, document, vision, and completion tests use the current unsaved settings and call the provider directly. Apply saves the configuration for regular use.
 
-- **Native FIM (fill-in-the-middle):** the model directly generates missing code between the text before and after your cursor. Available with GitHub Copilot completion models, Mistral Codestral/FIM, and Ollama Cloud `deepseek-v4.1-flash`.
+- **Native FIM (fill-in-the-middle):** the model directly generates missing code between the text before and after your cursor. Available with GitHub Copilot completion models, Mistral Codestral/FIM, and Ollama Cloud `deepseek-v4.1-flash`. Older Copilot logins may need to reconnect once.
 - **Adapted via chat:** other eligible models, including Claude models available through Copilot or OpenCode, receive the code before and after the cursor as a chat request. Suggestions may take seconds and consume chat quota; quality varies by model.
 - **Model availability:** the picker lists eligible models for the selected login. Editor requests stay on that account.
-- **Advanced settings → Prompt schema** appears for OpenAI-compatible and LiteLLM accounts. **Auto** recognizes common FIM model names. For aliases, select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to `/completions`, or **Adapted via chat** for `/chat/completions`.
+- **Advanced settings → Prompt schema** appears for OpenAI-compatible and LiteLLM accounts. **Auto** recognizes common FIM model names. For aliases, select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to the provider’s `/completions` endpoint, or **Adapted via chat** for `/chat/completions`.
 - **Advanced settings → Limits:** editor defaults are 4,096 estimated input tokens, 512 output tokens, 20 requests/minute and a 10-second timeout. The input estimate includes prompt instructions and related files at three characters per token. Actual token counts vary. The plugin reserves space for output within advertised model limits. Native FIM requests use at most 64 output tokens for single-line suggestions, 128 for Focused and 256 for Balanced. Creative and chat requests use the configured output limit, subject to model limits.
 
 ## Troubleshooting

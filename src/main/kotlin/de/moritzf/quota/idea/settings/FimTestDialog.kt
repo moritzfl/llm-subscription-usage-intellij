@@ -20,7 +20,7 @@ import java.awt.event.ActionEvent
 import javax.swing.Action
 import javax.swing.JComponent
 
-/** Common preview for the Code Completion and Proxy tabs. Capture each draft on the EDT. */
+/** Capture the editor profile and unsaved account credentials on the EDT before each attempt. */
 internal class FimTestDialog(
     parent: JComponent,
     private val prepare: () -> ProxyTestSettings,

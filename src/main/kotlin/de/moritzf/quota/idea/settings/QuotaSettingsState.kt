@@ -6,7 +6,6 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
 import com.intellij.util.xmlb.XmlSerializerUtil
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
@@ -50,13 +49,6 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     var openAiProxyEnabled: Boolean = false
     var openAiProxyPort: Int = OpenAiProxyService.DEFAULT_PORT
     var openAiProxyLogRequests: Boolean = false
-    var proxyCompletionsEnabled: Boolean = true
-    var proxyCompletionsModelId: String = ""
-    var proxyCompletionsMaxOutputTokens: Int = CompletionsConfig.DEFAULT_MAX_OUTPUT_TOKENS
-    var proxyCompletionsMaxRequestsPerMinute: Int =
-        CompletionsConfig.DEFAULT_MAX_REQUESTS_PER_MINUTE
-    var proxyCompletionsTimeoutSeconds: Int = CompletionsConfig.DEFAULT_TIMEOUT_SECONDS
-    var proxyCompletionsPriorityTier: Boolean = false
     @Volatile var completionProfile = CompletionProfile()
     @Volatile var inlinePreferences = InlinePreferences()
     var subscriptionProxyEnabledProviders: MutableList<String> =
@@ -124,15 +116,6 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
                 state.openAiProxyPort.takeIf { it > 0 } ?: OpenAiProxyService.DEFAULT_PORT,
             )
         openAiProxyLogRequests = state.openAiProxyLogRequests
-        proxyCompletionsEnabled = state.proxyCompletionsEnabled
-        proxyCompletionsModelId = state.proxyCompletionsModelId.trim()
-        proxyCompletionsMaxOutputTokens =
-            CompletionsConfig.clampMaxOutputTokens(state.proxyCompletionsMaxOutputTokens)
-        proxyCompletionsMaxRequestsPerMinute =
-            CompletionsConfig.clampMaxRequestsPerMinute(state.proxyCompletionsMaxRequestsPerMinute)
-        proxyCompletionsTimeoutSeconds =
-            CompletionsConfig.clampTimeoutSeconds(state.proxyCompletionsTimeoutSeconds)
-        proxyCompletionsPriorityTier = state.proxyCompletionsPriorityTier
         inlinePreferences = state.inlinePreferences.copy()
         subscriptionProxyEnabledProviders =
             sanitizeSubscriptionProxyProviders(state.subscriptionProxyEnabledProviders)
@@ -304,19 +287,6 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         }
         subscriptionProxyEnabledProviders =
             sanitizeSubscriptionProxyProviders(subscriptionProxyEnabledProviders).toMutableList()
-    }
-
-    fun completionsConfig(): CompletionsConfig {
-        return CompletionsConfig(
-            enabled = openAiProxyEnabled && proxyCompletionsEnabled,
-            modelLocalId = proxyCompletionsModelId.trim(),
-            maxOutputTokens =
-                CompletionsConfig.clampMaxOutputTokens(proxyCompletionsMaxOutputTokens),
-            maxRequestsPerMinute =
-                CompletionsConfig.clampMaxRequestsPerMinute(proxyCompletionsMaxRequestsPerMinute),
-            timeoutMillis = CompletionsConfig.timeoutMillis(proxyCompletionsTimeoutSeconds),
-            priorityTier = proxyCompletionsPriorityTier,
-        )
     }
 
     fun enabledSubscriptionProxyProviders(): Set<QuotaProviderType> {

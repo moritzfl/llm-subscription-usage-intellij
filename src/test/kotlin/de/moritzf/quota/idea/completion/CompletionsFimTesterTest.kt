@@ -75,7 +75,7 @@ class CompletionsFimTesterTest {
                             priorityTier = true,
                         ),
                     )
-                assertTrue(result.ok, result.detail ?: result.status)
+                assertTrue(result.ok, "$model: ${result.detail ?: result.status}")
                 assertEquals("a + b", result.insert)
             }
             assertEquals(2, requests.size)

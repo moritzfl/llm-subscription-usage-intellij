@@ -389,12 +389,12 @@ private fun miniMaxRegion(value: String?): MiniMaxRegion {
 }
 
 private fun printModels(providers: List<SubscriptionProxyProvider>) {
-    val catalog = SubscriptionModelCatalog(providers)
-    if (catalog.models.isEmpty()) {
+    val models = SubscriptionModelCatalog(providers).proxyModels()
+    if (models.isEmpty()) {
         println("No models available. Check selected providers and credentials.")
         return
     }
-    catalog.models.forEach { model ->
+    models.forEach { model ->
         println("${model.localId}\t${model.providerId}\t${model.upstreamId}")
     }
 }

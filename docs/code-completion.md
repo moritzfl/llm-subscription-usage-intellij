@@ -1,6 +1,6 @@
 # Code completion architecture
 
-The editor and the settings preview call a subscription provider in process. They work with the local proxy disabled. The external `/v1/completions` endpoint has its own model selection, request limits and HTTP lifecycle.
+The editor and settings preview call the selected account’s provider in process through `DirectFim`. Both work with the local proxy disabled. `COMPLETIONS` and `FIM_COMPLETIONS` describe upstream capabilities used by the editor. `SubscriptionModelCatalog.proxyModels()` limits public discovery, the Proxy tab and the standalone model list to routes served by the local proxy. Completion-only models remain available under Code Completion.
 
 ## Legacy AI Assistant comparison
 
@@ -43,7 +43,7 @@ JetBrains' local model downloads and next edit prediction are separate from FIM.
 - When a member access resolves to a local field, parameter or zero-argument method, check its explicit type once. For example, `cart().subt` can lead through `Basket<String> cart()` to `subtotalInCents()` in a closed `Basket.java`. With at least two characters of the member name, inspect up to 384 direct PSI children for a matching declaration to center the excerpt on. The lookup also considers up to three identifiers after the caret on the same line. For declarations outside the caret window in the current file, combine up to three declaration lines into one excerpt. Inferred types, nested generics and chained expressions may have no usable declaration.
 - Keep requests pinned to the selected account. A quota limit can suppress inference; it must never move source code to another account. Keep provider bodies, prompts and exception text out of editor hints and logs.
 - Emit only extensions of already displayed text. Discard results after settings or document changes. The popup checks cached source versions without loading documents or invoking the model.
-- Capture test drafts on the EDT. Run the fixed sample in the background. `CompletionTarget.Editor` exercises the editor schema, stream and insertion filter; `CompletionTarget.Proxy` follows the external endpoint’s advertised format.
+- Capture test drafts on the EDT. Run the fixed sample in the background through `DirectFim`, using the selected account, editor schema, streaming adaptation and insertion filter. Preview and editor requests share this direct path; neither needs an external completion endpoint.
 
 ## Verification
 

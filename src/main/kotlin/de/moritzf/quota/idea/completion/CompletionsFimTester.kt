@@ -5,6 +5,7 @@ import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimSchema
 import de.moritzf.proxy.subscription.SubscriptionModelCatalog
 import de.moritzf.quota.idea.common.QuotaBundle.message
+import de.moritzf.quota.idea.settings.InlinePreferences
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -29,11 +30,12 @@ internal object CompletionsFimTester {
     suspend fun test(
         catalog: SubscriptionModelCatalog,
         config: CompletionsConfig,
-        target: CompletionTarget = CompletionTarget.Proxy,
+        format: CompletionFormat = CompletionFormat.AUTO,
+        preferences: InlinePreferences = InlinePreferences(),
     ): CompletionsFimTestResult =
         try {
             withTimeout(config.timeoutMillis.milliseconds) {
-                execute(catalog, config, target)
+                execute(DirectFim(catalog, config, format, preferences))
             }
         } catch (_: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
@@ -44,11 +46,7 @@ internal object CompletionsFimTester {
             )
         }
 
-    private suspend fun execute(
-        catalog: SubscriptionModelCatalog,
-        config: CompletionsConfig,
-        target: CompletionTarget,
-    ): CompletionsFimTestResult {
+    private suspend fun execute(fim: DirectFim): CompletionsFimTestResult {
         val started = System.nanoTime()
         val context =
             FimContext(
@@ -58,12 +56,7 @@ internal object CompletionsFimTester {
                 "Example.kt",
                 languageHint = "kt",
             )
-        val result =
-            DirectFim(catalog, config, target)
-                .complete(
-                    context,
-                    onLines = if (target is CompletionTarget.Editor) { _ -> } else null,
-                )
+        val result = fim.complete(context, onLines = {})
         val elapsedMs = (System.nanoTime() - started) / 1_000_000L
         if (result.status !in 200..<300) {
             return CompletionsFimTestResult(

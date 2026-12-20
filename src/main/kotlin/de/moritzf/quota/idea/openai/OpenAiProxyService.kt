@@ -5,7 +5,6 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.util.concurrency.AppExecutorUtil
-import de.moritzf.proxy.fim.CompletionsConfig
 import de.moritzf.proxy.subscription.SubscriptionProxyProvider
 import de.moritzf.proxy.subscription.SubscriptionProxyServer
 import de.moritzf.proxy.util.ApiKeyUtils
@@ -103,9 +102,6 @@ class OpenAiProxyService(
                         providers = { providers },
                         fullRequestLogging = logRequests,
                         requestLogDir = requestLogDir().toString(),
-                        completionsConfig = {
-                            settingsProvider()?.completionsConfig() ?: CompletionsConfig.DISABLED
-                        },
                         mediaOperations = IdeMediaOperations(),
                     )
                 proxyServer.start()

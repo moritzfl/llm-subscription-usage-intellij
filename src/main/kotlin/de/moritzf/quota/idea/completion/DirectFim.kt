@@ -2,8 +2,6 @@ package de.moritzf.quota.idea.completion
 
 import de.moritzf.proxy.fim.CompletionSanitizer
 import de.moritzf.proxy.fim.CompletionsConfig
-import de.moritzf.proxy.fim.CompletionsGuard
-import de.moritzf.proxy.fim.CompletionsRequest
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.proxy.fim.FimModels
 import de.moritzf.proxy.fim.FimPayload
@@ -18,34 +16,19 @@ import java.util.UUID
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** A proxy preview uses only advertised routes. Editor previews use the actual editor policy. */
-internal sealed interface CompletionTarget {
-    data object Proxy : CompletionTarget
-
-    data class Editor(
-        val format: CompletionFormat = CompletionFormat.AUTO,
-        val preferences: InlinePreferences = InlinePreferences(),
-    ) : CompletionTarget
-}
-
 internal data class FimResult(val status: Int, val text: String, val detail: String)
 
 /** Both preview and editor use this path for model selection, streaming and final insertion. */
 internal class DirectFim(
     catalog: SubscriptionModelCatalog,
     private val config: CompletionsConfig,
-    private val target: CompletionTarget = CompletionTarget.Editor(),
+    schema: CompletionFormat = CompletionFormat.AUTO,
+    private val preferences: InlinePreferences = InlinePreferences(),
 ) {
     val model =
         FimModels.resolve(catalog, config.modelLocalId)
             ?: error(message("modelTest.completion.unavailable"))
-    private val format =
-        when (target) {
-            CompletionTarget.Proxy ->
-                if (FimModels.isNativeFimId(model)) CompletionFormat.PREFIX_SUFFIX
-                else CompletionFormat.CHAT
-            is CompletionTarget.Editor -> target.format.resolve(model)
-        }
+    private val format = schema.resolve(model)
     val route =
         if (format == CompletionFormat.CHAT) SubscriptionProxyRoute.CHAT_COMPLETIONS
         else SubscriptionProxyRoute.COMPLETIONS
@@ -67,7 +50,7 @@ internal class DirectFim(
     suspend fun complete(context: FimContext, onLines: ((String) -> Unit)? = null): FimResult {
         currentCoroutineContext().ensureActive()
         val request = prepare(context, onLines != null)
-        val stream = FimStream(request, context, target, onLines)
+        val stream = FimStream(request, context, preferences, onLines)
         val job = currentCoroutineContext()
         val response =
             try {
@@ -103,55 +86,38 @@ internal class DirectFim(
     )
 
     private fun prepare(context: FimContext, streaming: Boolean): Request {
-        val fim: FimContext
-        val limit: Int
-        when (target) {
-            CompletionTarget.Proxy -> {
-                fim = CompletionsGuard.budget(context, config.maxPromptChars)
-                limit = CompletionsGuard.clampMaxTokens(null, config)
-            }
-            is CompletionTarget.Editor -> {
-                val limits = format.limits(config, model, target.preferences)
-                fim = format.budget(context, limits.maxPromptChars)
-                limit = limits.maxOutputTokens
-            }
+        val limits = format.limits(config, model, preferences)
+        val fim = format.budget(context, limits.maxPromptChars)
+        val stops = buildList {
+            if (!preferences.multiline) add("\n")
+            // Prioritize file boundaries within the four stops supported by compatible endpoints.
+            if (format == CompletionFormat.QWEN) add("<|file_sep|>")
         }
-        val singleLine = target is CompletionTarget.Editor && !target.preferences.multiline
-        val request =
-            CompletionsRequest(
-                model.localId,
-                fim.prefix,
-                fim.suffix,
-                stream = streaming,
-                stop =
-                    buildList {
-                        if (singleLine) add("\n")
-                        // Qwen can start generating another file after the insertion. Prioritize
-                        // this boundary within the four stops supported by compatible endpoints.
-                        if (format == CompletionFormat.QWEN) add("<|file_sep|>")
-                    },
-            )
         val body =
             if (route == SubscriptionProxyRoute.COMPLETIONS) {
-                FimPayload.nativeBody(model.localId, request, format.encode(fim), limit)
+                FimPayload.nativeBody(
+                    model.localId,
+                    format.encode(fim),
+                    limits.maxOutputTokens,
+                    streaming,
+                    stops,
+                )
             } else {
                 FimPayload.chatBody(
                     model.localId,
-                    request,
                     fim,
-                    limit,
+                    limits.maxOutputTokens,
+                    streaming,
+                    stops,
                     priorityTier = config.priorityTier && FimModels.supportsPriorityTier(model),
                     reasoningEffort = FimModels.fimReasoningEffort(model),
                 )
             }
-        val payload =
-            if (target is CompletionTarget.Editor && CompletionFormat.isCustom(model))
-                FimPayload.compatible(body)
-            else body
+        val payload = if (CompletionFormat.isCustom(model)) FimPayload.compatible(body) else body
         return Request(
             SubscriptionProxyRequest(route, UUID.randomUUID().toString(), model, payload),
             fim,
-            CompletionSanitizer.effectiveStops(fim.prefix, request.stop, fim.languageHint) +
+            CompletionSanitizer.effectiveStops(fim.prefix, stops, fim.languageHint) +
                 listOf("<|endoftext|>", "<|file_sep|>", "<EOT>", "</s>"),
         )
     }
@@ -159,10 +125,9 @@ internal class DirectFim(
     private class FimStream(
         request: Request,
         private val original: FimContext,
-        target: CompletionTarget,
+        private val preferences: InlinePreferences,
         private val onLines: ((String) -> Unit)?,
     ) {
-        private val preferences = (target as? CompletionTarget.Editor)?.preferences
         private val fim = request.context
         private val native = request.upstream.route == SubscriptionProxyRoute.COMPLETIONS
         private val stops = request.stops
@@ -175,7 +140,7 @@ internal class DirectFim(
             val delta = FimPayload.chatDeltaContent(data) ?: return
             streamed.append(delta)
             // Hold the unfinished line: it may still contain a partial stop or echo the suffix.
-            if (onLines != null && preferences?.multiline != false && '\n' in delta) {
+            if (onLines != null && preferences.multiline && '\n' in delta) {
                 val stable = clean(streamed.toString()).substringBeforeLast('\n', "")
                 if (stable.isNotBlank()) onLines(filter(stable))
             }
@@ -193,7 +158,6 @@ internal class DirectFim(
             else CompletionSanitizer.sanitize(raw, fim.prefix, fim.suffix, stops, fim.languageHint)
 
         private fun filter(text: String) =
-            if (preferences == null) text
-            else InsertionFilter.apply(original, text, preferences.multiline, preferences.policy)
+            InsertionFilter.apply(original, text, preferences.multiline, preferences.policy)
     }
 }
