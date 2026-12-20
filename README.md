@@ -136,7 +136,9 @@ Enable IntelliJ's built-in MCP server to make these tools available to connected
 | `subscription_text_to_speech` / `subscription_list_voices` | Generate speech or list voices. Specify `provider`: `SUPERGROK`, `MISTRAL`, or `MINIMAX`. |
 | `subscription_video_generation` / `supergrok_video_generation` | Generate video with SuperGrok or Z.ai |
 
-Pass `capability` to `subscription_tools_status`, for example `LIST_VOICES`, `TEXT_TO_SPEECH`, `WEB_FETCH`, or `IMAGE_EDIT`. `operation_configured` checks the credentials and settings for that operation. `quota_available` appears when a relevant cached limit is known. The check makes no provider requests. A MiniMax Code login alone can show Credits; tools require a subscription key.
+Pass `capability` to `subscription_tools_status`, for example `LIST_VOICES`, `TEXT_TO_SPEECH`, `WEB_FETCH`, or `IMAGE_EDIT`. `operation_configured` checks the credentials and settings for that operation. `quota_available` appears when a relevant cached limit is known. The check makes no provider requests.
+
+MiniMax Code login can show usage and Credits. Search, media, vision, and proxy requests require a MiniMax subscription key. Choose **CN** to connect directly to the China service. **Auto** tries Global first and tries CN only if Global rejects the key. Proxy chat and MiniMax Code login use Global in Auto mode.
 
 All three audio tools accept `account` by name or ID. Use the same account to list voices and generate speech, especially for saved voices. For Mistral, pass `next_page_token` as `pageToken` to read another page. Use a preset slug or saved voice ID as `voiceId`, or supply a local `refAudioFile` on its own.
 

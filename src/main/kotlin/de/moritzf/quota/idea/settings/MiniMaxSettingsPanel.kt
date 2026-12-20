@@ -17,9 +17,9 @@ import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.mcp.VisionProvider
 import de.moritzf.quota.idea.minimax.MiniMaxApiKeyStore
+import de.moritzf.quota.idea.operations.withMiniMaxRegion
 import de.moritzf.quota.minimax.MiniMaxQuota
 import de.moritzf.quota.minimax.MiniMaxQuotaClient
-import de.moritzf.quota.minimax.MiniMaxQuotaException
 import de.moritzf.quota.minimax.MiniMaxRegion
 import de.moritzf.quota.minimax.MiniMaxRegionPreference
 import de.moritzf.quota.minimax.MiniMaxVisionClient
@@ -54,6 +54,7 @@ internal class MiniMaxSettingsPanel(
     override val visionModelCombo = VisionModelCombo()
 
     init {
+        regionComboBox.addActionListener { apiKey.clearCheck() }
         codeLoginButton.addActionListener { startCodeLogin() }
         codeCancelButton.addActionListener {
             codeGeneration++
@@ -74,7 +75,10 @@ internal class MiniMaxSettingsPanel(
         install(
             panel {
                 row { statusCell(statusLabel) }
-                row("Region:") { cell(regionComboBox) }
+                row(message("settings.minimax.region.label")) {
+                    cell(regionComboBox)
+                        .comment(message("settings.minimax.region.help"), MAX_LINE_LENGTH_WORD_WRAP)
+                }
                 row("Subscription key:") {
                     cell(apiKeyField).resizableColumn().align(AlignX.FILL)
                     cell(apiKey.checkButton { _, key -> checkKey(key) })
@@ -107,25 +111,12 @@ internal class MiniMaxSettingsPanel(
         selectedRegion() != state.miniMaxRegionFor(account.id) ||
             super.accountFieldsModified(account, saved, state)
 
-    /** Reads the region on the EDT; the request accepts the key in either region on Auto. */
+    /** Capture the draft region on the EDT, then check the draft key off the EDT. */
     private fun checkKey(key: String): () -> Unit {
-        val regions =
-            when (selectedRegion()) {
-                MiniMaxRegionPreference.GLOBAL -> listOf(MiniMaxRegion.GLOBAL)
-                MiniMaxRegionPreference.CN -> listOf(MiniMaxRegion.CN)
-                else -> listOf(MiniMaxRegion.GLOBAL, MiniMaxRegion.CN)
-            }
+        val preference = selectedRegion() ?: MiniMaxRegionPreference.AUTO
         return {
-            val failures = regions.map { region ->
-                runCatching { MiniMaxQuotaClient().fetchQuota(key, region) }.exceptionOrNull()
-                    ?: return@map null
-            }
-            if (failures.none { it == null }) {
-                throw failures.filterNotNull().let { all ->
-                    all.firstOrNull { (it as? MiniMaxQuotaException)?.statusCode != 401 }
-                        ?: all.first()
-                }
-            }
+            val client = MiniMaxQuotaClient()
+            withMiniMaxRegion(preference) { client.fetchQuota(key, it) }
         }
     }
 

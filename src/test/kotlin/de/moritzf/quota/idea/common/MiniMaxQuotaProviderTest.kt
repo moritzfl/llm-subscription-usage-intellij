@@ -53,19 +53,14 @@ class MiniMaxQuotaProviderTest {
     }
 
     @Test
-    fun theOtherRegionRejectingTheKeyDoesNotHideTheRealFailure() {
+    fun anOutageDoesNotSendTheKeyToAnotherRegion() {
         val provider =
             provider(
                 FakeMiniMaxClient { region ->
                     when (region) {
                         MiniMaxRegion.GLOBAL ->
                             throw MiniMaxQuotaException("Request failed (HTTP 503).", 503, "global")
-                        MiniMaxRegion.CN ->
-                            throw MiniMaxQuotaException(
-                                "Session expired. Check your MiniMax subscription key.",
-                                401,
-                                "cn",
-                            )
+                        MiniMaxRegion.CN -> error("Only retry after a rejected key.")
                     }
                 },
             )
@@ -74,6 +69,23 @@ class MiniMaxQuotaProviderTest {
 
         assertEquals("Request failed (HTTP 503).", provider.getLastError())
         assertEquals("global", provider.getLastRawJson())
+    }
+
+    @Test
+    fun autoRegionUsesChinaWhenGlobalRejectsTheKey() {
+        val requested = mutableListOf<MiniMaxRegion>()
+        val provider =
+            provider(
+                FakeMiniMaxClient { region ->
+                    requested += region
+                    if (region == MiniMaxRegion.GLOBAL) throw MiniMaxQuotaException("Rejected", 401)
+                    MiniMaxQuota(region = region, rawJson = "{}")
+                },
+            )
+        provider.refresh()
+        assertEquals(listOf(MiniMaxRegion.GLOBAL, MiniMaxRegion.CN), requested)
+        assertEquals(MiniMaxRegion.CN, provider.getLastQuota()?.region)
+        assertNull(provider.getLastError())
     }
 
     @Test

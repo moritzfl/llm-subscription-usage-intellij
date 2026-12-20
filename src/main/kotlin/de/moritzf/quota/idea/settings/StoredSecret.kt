@@ -138,7 +138,8 @@ internal class StoredSecret(
             )
     }
 
-    private fun clearCheck() {
+    /** Discard the result and ignore pending checks when a connection setting changes. */
+    fun clearCheck() {
         checkGeneration++
         checkButton?.isEnabled = true
         checkStatus.text = ""

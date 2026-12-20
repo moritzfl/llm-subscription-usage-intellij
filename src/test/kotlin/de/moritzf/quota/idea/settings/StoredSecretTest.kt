@@ -153,6 +153,22 @@ class StoredSecretTest {
     }
 
     @Test
+    fun changingTheConnectionDiscardsPendingChecksWithoutChangingTheDraft() = onEdt {
+        val secret = secret()
+        val button = secret.checkButton { _, _ -> { Unit } }
+        secret.show("a")
+        finishReads()
+        field.text = "draft"
+        button.doClick()
+        secret.clearCheck()
+        assertTrue(button.isEnabled)
+        finishReads()
+        assertFalse(secret.checkStatus.isVisible)
+        assertEquals("draft", field.text)
+        assertTrue(store.isEmpty())
+    }
+
+    @Test
     fun checkTestsTheTypedValueWithoutSavingIt() = onEdt {
         val secret = secret()
         val checked = mutableListOf<String>()

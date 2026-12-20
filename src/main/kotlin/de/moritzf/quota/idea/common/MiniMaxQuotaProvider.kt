@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.common
 import de.moritzf.quota.idea.auth.OAuthConnectionState
 import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.minimax.MiniMaxApiKeyStore
+import de.moritzf.quota.idea.operations.withMiniMaxRegion
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.minimax.MiniMaxCodeAccount
 import de.moritzf.quota.minimax.MiniMaxCodeAccountClient
@@ -87,6 +88,7 @@ class MiniMaxQuotaProvider(
             try {
                 keyQuota = fetchWithKey(apiKey)
             } catch (exception: MiniMaxQuotaException) {
+                exception.rethrowIfCancellation()
                 keyFailure = exception
             }
         }
@@ -132,27 +134,7 @@ class MiniMaxQuotaProvider(
     private fun fetchWithKey(apiKey: String): MiniMaxQuota {
         val preference =
             settingsProvider()?.miniMaxRegionFor(accountId) ?: MiniMaxRegionPreference.AUTO
-        val regions =
-            when (preference) {
-                MiniMaxRegionPreference.GLOBAL -> listOf(MiniMaxRegion.GLOBAL)
-                MiniMaxRegionPreference.CN -> listOf(MiniMaxRegion.CN)
-                MiniMaxRegionPreference.AUTO -> listOf(MiniMaxRegion.GLOBAL, MiniMaxRegion.CN)
-            }
-        var reported: MiniMaxQuotaException? = null
-        for (region in regions) {
-            try {
-                return client.fetchQuota(apiKey, region)
-            } catch (exception: MiniMaxQuotaException) {
-                exception.rethrowIfCancellation()
-                if (exception.statusCode == 429) throw exception
-                // A key belongs to one region, so the other region's rejection says nothing
-                // about it: keep the failure from the region that accepted the key.
-                if (reported == null || reported.isRejectedKey() || !exception.isRejectedKey()) {
-                    reported = exception
-                }
-            }
-        }
-        throw reported ?: MiniMaxQuotaException("Request failed. Check your connection.")
+        return withMiniMaxRegion(preference) { client.fetchQuota(apiKey, it) }
     }
 
     private fun storeKeyFailure(failure: MiniMaxQuotaException?, raw: String?) {
