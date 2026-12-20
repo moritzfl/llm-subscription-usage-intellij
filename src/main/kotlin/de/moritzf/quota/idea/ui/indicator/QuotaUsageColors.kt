@@ -47,9 +47,10 @@ internal class QuotaPalette(component: Component) {
         // Snapshot dynamic theme colors and paint opaque pixels so the measured contrast holds.
         val source = Color(themeColor.rgb)
         if (legible(source)) return source
-        // Preserve hue before mixing in black or white, especially for small green fills.
+        // Boost saturation first so the small fills stay distinct when adjusted for contrast.
         val vivid =
-            if (useLightFill) ColorUtil.brighter(source, 2) else ColorUtil.saturate(source, 8)
+            if (useLightFill) ColorUtil.brighter(ColorUtil.saturate(source, 3), 5)
+            else ColorUtil.saturate(source, 8)
         for (step in 0 until 20) {
             val adjusted = ColorUtil.mix(vivid, ink, step / 20.0)
             if (legible(adjusted)) return adjusted

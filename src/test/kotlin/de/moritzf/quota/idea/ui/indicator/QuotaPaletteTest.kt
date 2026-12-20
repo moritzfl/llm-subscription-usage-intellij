@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.ui.indicator
 
 import com.intellij.ui.ColorUtil
+import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.ui.onFormEdt
 import java.awt.Color
@@ -47,6 +48,25 @@ class QuotaPaletteTest {
         assertTrue(green.green >= 135 && green.green - green.red > 90, "$green")
         assertTrue(orange.red >= 195 && orange.green in 75..120 && orange.blue < 20, "$orange")
         assertTrue(red.red > red.green && red.green < orange.green, "$red")
+    }
+
+    @Test
+    fun darkThemeKeepsGreenOrangeAndRedDistinct() = onFormEdt {
+        val wasDark = !JBColor.isBright()
+        try {
+            JBColor.setDark(true)
+            val surface = Color(0x2B2D30)
+            val palette = QuotaPalette(JPanel().apply { background = surface })
+            val green = palette.fill(QuotaUsageColors.GREEN)
+            val orange = palette.fill(QuotaUsageColors.ORANGE)
+            val red = palette.fill(QuotaUsageColors.RED)
+            for (color in listOf(green, orange, red)) assertContrast(color, palette.track, surface)
+            assertTrue(green.green - maxOf(green.red, green.blue) >= 80, "$green")
+            assertTrue(orange.red > orange.green && orange.green - orange.blue >= 80, "$orange")
+            assertTrue(red.red - red.green >= 100 && red.blue > orange.blue, "$red")
+        } finally {
+            JBColor.setDark(wasDark)
+        }
     }
 
     @Test

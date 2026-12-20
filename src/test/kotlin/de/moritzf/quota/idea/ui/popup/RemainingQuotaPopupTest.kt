@@ -1,8 +1,10 @@
 package de.moritzf.quota.idea.ui.popup
 
+import com.intellij.ui.ColorUtil
 import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.github.GitHubUsageWindow
 import de.moritzf.quota.idea.settings.QuotaSettingsState
+import de.moritzf.quota.idea.ui.indicator.QuotaPalette
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.kimi.KimiQuota
@@ -17,8 +19,10 @@ import de.moritzf.quota.supergrok.SuperGrokQuota
 import de.moritzf.quota.supergrok.SuperGrokUsageWindow
 import de.moritzf.quota.zai.ZaiQuota
 import de.moritzf.quota.zai.ZaiUsageWindow
+import java.awt.Color
 import java.awt.image.BufferedImage
 import javax.swing.JLabel
+import javax.swing.JPanel
 import javax.swing.JProgressBar
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +32,54 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 
 class RemainingQuotaPopupTest {
+    @Test
+    fun popupPaintsTheSelectedColorsOnEachBackground() = onFormEdt {
+        val settings = QuotaSettingsState()
+        registerService(QuotaSettingsState::class.java, settings)
+        val block = WindowBlockPanel()
+        val host = JPanel().apply { add(block) }
+        val bar = block.components.filterIsInstance<JProgressBar>().single()
+        bar.size = bar.preferredSize
+        val image = BufferedImage(bar.width, bar.height, BufferedImage.TYPE_INT_RGB)
+        fun pixel(x: Int) = Color(image.getRGB(x, bar.height - 2))
+        fun paint() {
+            val g = image.createGraphics()
+            try {
+                g.color = host.background
+                g.fillRect(0, 0, bar.width, bar.height)
+                bar.paint(g)
+            } finally {
+                g.dispose()
+            }
+        }
+
+        for ((used, color) in
+            listOf(
+                50 to QuotaUsageColors.GREEN,
+                75 to QuotaUsageColors.ORANGE,
+                95 to QuotaUsageColors.RED,
+                100 to QuotaUsageColors.MONOCHROME,
+            )) {
+            settings.monochromeQuotaDisplay = used == 100
+            block.update("Quota", quotaPercentText(used), used)
+            for (background in listOf(Color(0xEEEEEE), Color(0x2B2D30))) {
+                host.background = background
+                paint()
+                val palette = QuotaPalette(host)
+                val fill = pixel(bar.width / 4)
+                assertEquals(palette.fill(color), fill)
+                assertTrue(ColorUtil.getContrast(fill, background) >= 3)
+                val end = pixel(bar.width - 4)
+                if (used == 100) {
+                    assertEquals(fill, end)
+                } else {
+                    assertEquals(palette.track, end)
+                    assertTrue(ColorUtil.getContrast(fill, end) >= 3)
+                }
+            }
+        }
+    }
+
     @Test
     fun popupBarsCountDownWithRemainingSeverityAndPreserveUnknown() = onFormEdt {
         val settings = QuotaSettingsState().apply { showRemainingQuota = true }
@@ -71,7 +123,10 @@ class RemainingQuotaPopupTest {
                 (0 until image.width).map { x -> image.getRGB(x, y) }
             }
         assertTrue(pixels.any { it ushr 24 != 0 }, "empty quota keeps its track visible")
-        assertTrue(pixels.none { it == QuotaUsageColors.RED.rgb }, "empty quota has no red bar")
+        val palette = QuotaPalette(progress)
+        assertEquals(palette.track.rgb, image.getRGB(100, 4))
+        val red = palette.fill(QuotaUsageColors.RED).rgb
+        assertTrue(red !in pixels, "empty quota has no red bar")
 
         settings.monochromeQuotaDisplay = true
         update(95)

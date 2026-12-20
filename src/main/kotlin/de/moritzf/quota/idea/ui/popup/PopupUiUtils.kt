@@ -17,8 +17,10 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
 import de.moritzf.quota.idea.ui.QuotaUiUtil
+import de.moritzf.quota.idea.ui.indicator.QuotaPalette
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.indicator.displayQuotaPercentOrNull
+import de.moritzf.quota.idea.ui.indicator.paintQuotaTrack
 import de.moritzf.quota.idea.ui.indicator.remainingQuotaEnabled
 import de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize
 import de.moritzf.quota.openai.OpenAiCodexQuota
@@ -26,9 +28,9 @@ import de.moritzf.quota.openai.UsageWindow
 import de.moritzf.quota.openai.creditsLimitWarning
 import java.awt.Component
 import java.awt.Cursor
-import java.awt.Dimension
 import java.awt.FlowLayout
 import java.awt.Font
+import java.awt.Graphics
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.time.Duration
@@ -236,10 +238,27 @@ internal fun quotaPercentText(usedPercent: Int?): String {
 }
 
 internal fun createUsageProgressBar(percent: Int): JProgressBar {
-    return JProgressBar(0, 100).apply {
-        value = percent
-        isStringPainted = false
-        preferredSize = Dimension(200, 4)
+    // Keep progress semantics for accessibility. Some look and feels ignore the foreground color.
+    return object : JProgressBar(0, 100) {
+        init {
+            value = percent
+            isOpaque = false
+            preferredSize = JBUI.size(200, 4)
+            border = JBUI.Borders.emptyTop(1)
+        }
+
+        override fun paintComponent(g: Graphics) {
+            val top = insets.top
+            paintQuotaTrack(
+                g,
+                width,
+                top,
+                height - top,
+                percentComplete,
+                foreground,
+                QuotaPalette(this),
+            )
+        }
     }
 }
 
@@ -256,7 +275,7 @@ internal class WindowBlockPanel(topInset: Int = 3) :
     JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)) {
     private val titleLabel = createWindowTitleLabel("")
     private val infoLabel = TruncatingPopupLabel("").apply { border = JBUI.Borders.emptyTop(1) }
-    private val progressBar = createUsageProgressBar(0).apply { border = JBUI.Borders.emptyTop(1) }
+    private val progressBar = createUsageProgressBar(0)
 
     init {
         isOpaque = false

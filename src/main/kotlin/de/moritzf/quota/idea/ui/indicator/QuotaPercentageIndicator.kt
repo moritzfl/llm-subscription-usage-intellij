@@ -116,51 +116,54 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
         val top = textLabel.y + textLabel.height
         val elapsed = periodFraction
         val palette = QuotaPalette(this)
-        val graphics = g.create() as Graphics2D
-        try {
-            graphics.setRenderingHint(
-                RenderingHints.KEY_ANTIALIASING,
-                RenderingHints.VALUE_ANTIALIAS_ON,
-            )
-            if (elapsed == null || tracksHeight == 1) {
-                paintTrack(graphics, top, tracksHeight, usageFraction, usageColor, palette)
-            } else {
-                val gap = minOf(JBUI.scale(1), tracksHeight - 2)
-                val periodHeight = (tracksHeight - gap) / 2
-                val usageHeight = tracksHeight - gap - periodHeight
-                paintTrack(graphics, top, usageHeight, usageFraction, usageColor, palette)
-                paintTrack(
-                    graphics,
-                    top + usageHeight + gap,
-                    periodHeight,
-                    elapsed,
-                    periodColor,
-                    palette,
-                )
-            }
-        } finally {
-            graphics.dispose()
+        if (elapsed == null || tracksHeight == 1) {
+            paintQuotaTrack(g, width, top, tracksHeight, usageFraction, usageColor, palette)
+            return
         }
-    }
-
-    private fun paintTrack(
-        graphics: Graphics2D,
-        y: Int,
-        height: Int,
-        fraction: Double,
-        fill: Color,
-        palette: QuotaPalette,
-    ) {
-        graphics.color = palette.track
-        graphics.fillRoundRect(0, y, width, height, height, height)
-        if (fraction > 0.0) {
-            val fillWidth = (width * fraction).roundToInt().coerceAtLeast(1)
-            graphics.color = palette.fill(fill)
-            graphics.fillRoundRect(0, y, fillWidth, height, height, height)
-        }
+        val gap = minOf(JBUI.scale(1), tracksHeight - 2)
+        val periodHeight = (tracksHeight - gap) / 2
+        val usageHeight = tracksHeight - gap - periodHeight
+        paintQuotaTrack(g, width, top, usageHeight, usageFraction, usageColor, palette)
+        paintQuotaTrack(
+            g,
+            width,
+            top + usageHeight + gap,
+            periodHeight,
+            elapsed,
+            periodColor,
+            palette,
+        )
     }
 
     private companion object {
         private const val DUAL_TRACK_HEIGHT = 7
+    }
+}
+
+internal fun paintQuotaTrack(
+    g: Graphics,
+    width: Int,
+    top: Int,
+    height: Int,
+    fraction: Double,
+    fill: Color,
+    palette: QuotaPalette,
+) {
+    if (width <= 0 || height <= 0) return
+    val graphics = g.create(0, top, width, height) as Graphics2D
+    try {
+        graphics.setRenderingHint(
+            RenderingHints.KEY_ANTIALIASING,
+            RenderingHints.VALUE_ANTIALIAS_ON,
+        )
+        graphics.color = palette.track
+        graphics.fillRoundRect(0, 0, width, height, height, height)
+        if (fraction > 0.0) {
+            val fillWidth = (width * fraction).roundToInt().coerceAtLeast(1)
+            graphics.color = palette.fill(fill)
+            graphics.fillRoundRect(0, 0, fillWidth, height, height, height)
+        }
+    } finally {
+        graphics.dispose()
     }
 }
