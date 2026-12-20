@@ -90,7 +90,7 @@ class QuotaAuthService(
 
         val credentialsLock = Any()
         val cachedCredentials = AtomicReference<OAuthCredentials?>()
-        val cacheLoading = AtomicBoolean(false)
+        var cacheLoad: Job? = null
         val cacheLoaded = AtomicBoolean(false)
         val authInProgress = AtomicBoolean(false)
         val pendingFlow = AtomicReference<OAuthLoginFlow?>()
@@ -365,7 +365,30 @@ class QuotaAuthService(
 
     fun connectionState(accountId: String, type: QuotaProviderType): OAuthConnectionState {
         val state = stateFor(accountId, type)
-        val credentials = cachedCredentialsOrScheduleLoad(state)
+        return connectionState(state, cachedCredentialsOrScheduleLoad(state))
+    }
+
+    /** A cold Password Safe cache says nothing about whether the account is signed in. */
+    internal fun connectionStateWhenLoaded(
+        accountId: String,
+        type: QuotaProviderType,
+        onLoaded: () -> Unit,
+    ): OAuthConnectionState? {
+        val state = stateFor(accountId, type)
+        if (!state.cacheLoaded.get() && !state.credentialLoadFailed.get()) {
+            val load = loadCacheAsync(state)
+            if (!load.isCompleted) {
+                load.invokeOnCompletion { if (it == null) onLoaded() }
+                return null
+            }
+        }
+        return connectionState(state, state.cachedCredentials.get())
+    }
+
+    private fun connectionState(
+        state: ProviderAuthState,
+        credentials: OAuthCredentials?,
+    ): OAuthConnectionState {
         val failure = matchingFailure(state, credentials)
         return when {
             failure?.reconnectRequired == true -> OAuthConnectionState.RECONNECT_REQUIRED
@@ -532,19 +555,14 @@ class QuotaAuthService(
     }
 
     fun refreshCacheAsync(accountId: String, type: QuotaProviderType) {
-        val state = stateFor(accountId, type)
-        if (!state.cacheLoading.compareAndSet(false, true)) {
-            return
-        }
-
-        scope.launch {
-            try {
-                getCredentialsBlocking(state)
-            } finally {
-                state.cacheLoading.set(false)
-            }
-        }
+        loadCacheAsync(stateFor(accountId, type))
     }
+
+    private fun loadCacheAsync(state: ProviderAuthState): Job =
+        synchronized(state) {
+            state.cacheLoad?.takeUnless { it.isCompleted }
+                ?: scope.launch { getCredentialsBlocking(state) }.also { state.cacheLoad = it }
+        }
 
     private suspend fun runLoginFlow(
         state: ProviderAuthState,
@@ -689,7 +707,6 @@ class QuotaAuthService(
                 }
             }
         synchronized(state.credentialsLock) {
-            state.cacheLoaded.set(true)
             if (state.credentialClearCounter.get() != clearMarker) {
                 state.cachedCredentials.set(null)
                 return null
@@ -697,6 +714,7 @@ class QuotaAuthService(
             state.credentialLoadFailed.set(false)
             logExternalCredentialChange(state, credentials)
             state.cachedCredentials.set(credentials)
+            state.cacheLoaded.set(true)
             return credentials
         }
     }

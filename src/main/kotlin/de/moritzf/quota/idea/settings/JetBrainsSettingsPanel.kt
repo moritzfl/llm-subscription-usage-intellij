@@ -9,10 +9,13 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
+import de.moritzf.quota.idea.auth.OAuthConnectionState
 import de.moritzf.quota.idea.auth.QuotaAuthService
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.common.rethrowIfCancellation
+import de.moritzf.quota.idea.common.withJetBrainsLogin
 import de.moritzf.quota.jetbrains.JetBrainsNativeQuotaClient
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -179,12 +182,11 @@ internal class JetBrainsSettingsPanel(
         loadSources.isEnabled = false
         ApplicationManager.getApplication().executeOnPooledThread {
             val result = runCatching {
-                val credentials =
-                    QuotaAuthService.getInstance()
-                        .getCredentialsForRequestBlocking(id, QuotaProviderType.JETBRAINS)
-                        ?: error(message("settings.status.notLoggedIn"))
-                JetBrainsNativeQuotaClient().listSources(credentials).sources
+                QuotaAuthService.getInstance().withJetBrainsLogin(id) { credentials ->
+                    JetBrainsNativeQuotaClient().listSources(credentials).sources
+                }
             }
+                .onFailure { it.rethrowIfCancellation() }
             ApplicationManager.getApplication()
                 .invokeLater(
                     {
@@ -195,6 +197,11 @@ internal class JetBrainsSettingsPanel(
                         }
                         result
                             .onSuccess { items ->
+                                if (items == null) {
+                                    // Let updateStatus distinguish a temporary failure from logout.
+                                    feedback = null
+                                    return@onSuccess
+                                }
                                 sources.removeAllItems()
                                 sources.addItem(
                                     Choice(null, message("settings.jetbrains.autoSource")),
@@ -277,28 +284,59 @@ internal class JetBrainsSettingsPanel(
         if (boundAccount?.providerType() != QuotaProviderType.JETBRAINS) return
         val id = accountKey(QuotaProviderType.JETBRAINS)
         val cli = method.selectedIndex == 0
-        val auth = QuotaAuthService.getInstance()
-        val loggedIn = !cli && auth.isLoggedIn(id, QuotaProviderType.JETBRAINS)
-        val progress = !cli && auth.isLoginInProgress(id, QuotaProviderType.JETBRAINS)
         executable.isEnabled = cli
-        login.isEnabled = !cli && !progress
-        cancel.isEnabled = !cli && progress
-        logout.isEnabled = !cli && loggedIn && !progress
         sources.isEnabled = !cli
-        loadSources.isEnabled = !cli && loggedIn && !progress
-        val error = QuotaUsageService.getInstance().getLastError(id)
-        val state =
-            feedback
-                ?: if (error != null) AuthStatusMessage(error, true)
-                else
-                    AuthStatusMessage(
-                        if (cli) message("settings.jetbrains.cliStatus")
-                        else if (loggedIn) message("settings.status.connected")
-                        else message("settings.status.notLoggedIn"),
-                        kind =
-                            if (cli || !loggedIn) AuthStatusKind.PENDING
-                            else AuthStatusKind.CONNECTED,
-                    )
+        val error =
+            QuotaUsageService.getInstance().getLastError(id)?.takeIf {
+                cli == boundAccount?.jetBrainsUsesCli()
+            }
+        if (cli) {
+            status.text =
+                if (error != null) statusDotHtml(error, AuthStatusKind.DISCONNECTED)
+                else statusDotHtml(message("settings.jetbrains.cliStatus"), AuthStatusKind.PENDING)
+            return
+        }
+
+        val auth = QuotaAuthService.getInstance()
+        val type = QuotaProviderType.JETBRAINS
+        val guard = accountUiGuard()
+        val modality = modality()
+        val connection =
+            auth.connectionStateWhenLoaded(id, type) {
+                ApplicationManager.getApplication()
+                    .invokeLater({ if (guard()) updateStatus() }, modality)
+            }
+        if (connection == null) {
+            login.isEnabled = false
+            cancel.isEnabled = false
+            logout.isEnabled = false
+            loadSources.isEnabled = false
+            status.text = statusDotHtml(message("settings.status.loading"), AuthStatusKind.PENDING)
+            return
+        }
+        val loggedIn = connection != OAuthConnectionState.LOGGED_OUT
+        val progress = auth.isLoginInProgress(id, type)
+        val ui =
+            QuotaSettingsAuthUiState.create(
+                loggedIn,
+                progress,
+                feedback,
+                connection,
+                quotaError = error?.takeIf { feedback == null },
+            )
+        login.isEnabled =
+            ui.loginEnabled ||
+                (connection == OAuthConnectionState.CONNECTED &&
+                    !progress &&
+                    (error != null || feedback?.isError == true))
+        login.text =
+            if (loggedIn) message("settings.login.reconnectWith", type.displayName)
+            else message("settings.login.logIn")
+        cancel.isEnabled = ui.cancelEnabled
+        logout.isEnabled = ui.logoutEnabled
+        loadSources.isEnabled =
+            ui.logoutEnabled && connection != OAuthConnectionState.RECONNECT_REQUIRED
+        val state = requireNotNull(ui.visibleStatusMessage)
         status.text = statusDotHtml(state.text, state.kind)
     }
 

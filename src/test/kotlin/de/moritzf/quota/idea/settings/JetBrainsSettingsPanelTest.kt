@@ -11,6 +11,7 @@ import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.onFormEdt
 import de.moritzf.quota.shared.auth.OAuthCredentials
 import java.awt.Component
+import java.awt.Toolkit
 import javax.swing.AbstractButton
 import javax.swing.JComboBox
 import javax.swing.JLabel
@@ -24,6 +25,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.TestScope
 
 class JetBrainsSettingsPanelTest {
     @Test
@@ -37,6 +39,60 @@ class JetBrainsSettingsPanelTest {
             panel.updateResponseArea()
         }
     }
+
+    @Test
+    fun coldBrowserLoginWaitsForPasswordSafeBeforeOfferingLogin() {
+        val scope = TestScope()
+        var reads = 0
+        withServices(
+            authScope = scope,
+            read = {
+                reads++
+                OAuthCredentials("test", expiresAt = Long.MAX_VALUE)
+            },
+        ) {
+            scope.testScheduler.runCurrent()
+            val before = reads
+            val account =
+                ProviderAccount("work", QuotaProviderType.JETBRAINS.id, "Work").apply {
+                    setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+                }
+            val panel = JetBrainsSettingsPanel { null }
+            panel.boundAccountId = account.id
+            panel.boundAccount = account
+            panel.updateFields()
+            panel.updateStatus()
+            assertTrue(panel.hasVisibleText(message("settings.status.loading")))
+            assertFalse(panel.hasVisibleText(message("settings.status.notLoggedIn")))
+            assertEquals(before, reads)
+            scope.testScheduler.runCurrent()
+            assertEquals(before + 1, reads)
+            // MockApplication posts the completion to Swing. Drain it before the fixture closes.
+            val loop = Toolkit.getDefaultToolkit().systemEventQueue.createSecondaryLoop()
+            SwingUtilities.invokeLater { loop.exit() }
+            loop.enter()
+            assertTrue(panel.hasVisibleText(message("settings.status.connected")))
+        }
+    }
+
+    @Test
+    fun temporaryPasswordSafeFailureShowsRetryInsteadOfLoginPrompt() =
+        withServices(
+            read = { throw IllegalStateException("store temporarily unavailable") },
+        ) {
+            val account =
+                ProviderAccount("work", QuotaProviderType.JETBRAINS.id, "Work").apply {
+                    setExtra(ProviderAccount.EXTRA_JETBRAINS_METHOD, "login")
+                }
+            val panel = JetBrainsSettingsPanel { null }
+            panel.boundAccountId = account.id
+            panel.boundAccount = account
+            panel.updateFields()
+            panel.updateStatus()
+            assertTrue(panel.hasVisibleText(message("settings.status.retrying")))
+            assertFalse(panel.hasVisibleText(message("settings.status.notLoggedIn")))
+            assertFalse(panel.hasVisibleText(message("settings.status.reconnect")))
+        }
 
     @Test
     fun connectionMethodShowsOnlyRelevantRowsAndKeepsDrafts() = withServices {
@@ -136,15 +192,18 @@ class JetBrainsSettingsPanelTest {
             value?.takeIf { component.visibleIn(this) }?.replace(Regex("\\s+"), " ")
         }
 
-    private fun withServices(block: () -> Unit) {
+    private fun withServices(
+        read: () -> OAuthCredentials? = { null },
+        authScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
+        block: () -> Unit,
+    ) {
         onFormEdt {
             val settings = QuotaSettingsState()
-            val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
             val store =
                 object : OAuthCredentialStore {
                     override val coordinator = OAuthCredentialCoordinator()
 
-                    override fun load() = null
+                    override fun load() = read()
 
                     override fun save(credentials: OAuthCredentials) = Unit
 
