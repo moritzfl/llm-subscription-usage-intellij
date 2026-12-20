@@ -83,7 +83,7 @@ dependencies {
     testImplementation(libs.archunit.junit5)
     // Match the IDE's coroutines runtime without adding another core/stdlib to the test classpath.
     testImplementation(libs.kotlinx.coroutines.test) { isTransitive = false }
-    testRuntimeOnly(libs.junit4)
+    testImplementation(libs.junit4)
     testRuntimeOnly(libs.junit.platform.launcher)
 
     // IntelliJ Platform Gradle Plugin Dependencies Extension - read more:
@@ -164,6 +164,13 @@ tasks {
         maxHeapSize = "2g"
         // Tests never fetch the public OpenRouter or models.dev lists.
         systemProperty("llm.subscription.reasoningCatalogs", "off")
+        // The real IDE fixture owns ApplicationManager. Keep it separate from MockApplication
+        // tests.
+        if (providers.gradleProperty("editorFixture").isPresent) {
+            filter { includeTestsMatching("*SubscriptionEditorFixtureTest") }
+        } else {
+            filter { excludeTestsMatching("*SubscriptionEditorFixtureTest") }
+        }
     }
 
     register<JavaExec>("runStandaloneOpenAiProxy") {

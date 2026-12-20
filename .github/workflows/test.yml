@@ -31,6 +31,11 @@ jobs:
         env:
           GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
 
+      - name: Run IntelliJ inline completion fixture
+        run: ./gradlew test -PeditorFixture --no-daemon --console=plain
+        env:
+          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g
+
   releaseDraft:
     name: Release draft
     if: "${{ github.event_name == 'push' && startsWith(github.event.head_commit.message, 'chore: release ') }}"

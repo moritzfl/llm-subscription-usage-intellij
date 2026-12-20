@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Code Completion:** Get inline suggestions directly in the editor from a selected subscription or custom FIM endpoint, even with the proxy off. Test the model and prompt schema before applying. Configure automatic or manual suggestions, languages, comments, multiline behavior, filtering and file exclusions under **Editor → General → Code Completion → Inline**. Editor completion and additional project context are separate opt-ins. Pause suggestions per project from the tooltip or Find Action.
+
 ## [1.35.0] - 2026-12-20
 
 - Choose **Usage colors**, **Monochrome**, or **IDE progress bar** separately for the indicator and popup. Usage colors adapt to the IDE theme for better contrast and turn orange at 70% used and red at 90%. Existing monochrome settings carry over to both displays.

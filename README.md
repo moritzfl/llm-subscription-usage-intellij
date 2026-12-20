@@ -30,7 +30,7 @@ Track and use your LLM subscriptions directly in IntelliJ IDEA.
 
 - **See your quota** for ChatGPT, Claude, Grok, Copilot & more in the status bar and a detail popup.
 - **Use your subscriptions from IDE chat** for web search, media generation, document conversion, and image questions via MCP tools.
-- **Reuse subscriptions for chat and inline code completion** through a local OpenAI-compatible proxy for JetBrains AI Assistant, Junie, and other clients.
+- **Complete code in the editor** with a subscription or custom endpoint. The optional local proxy also serves Junie and other OpenAI-compatible clients.
 - **Keep AI client configs in sync** with IntelliJ's MCP server URL, which changes port between restarts.
 
 <img src="docs/quota-popup.png" alt="Subscription usage popup with Ollama up to date, Codex refreshing and a failed Claude refresh" width="320" />
@@ -62,7 +62,7 @@ Availability depends on your account and selected model. Search, media, document
 - **Docs** — PDF/image-to-Markdown conversion. ✓ uses a dedicated document/OCR service; (✓) requires a **general-purpose model that accepts PDF files natively**. Image/vision support alone is insufficient for PDF conversion.
 - **Vision** — image questions through an image-capable model. PDF support is not required. Select a separate **Vision model** in settings; it defaults to **Off**.
 - **Proxy** — use subscriptions in OpenAI-compatible clients for chat and other supported requests.
-- **Code completion** — inline suggestions with **every proxy-enabled provider**. ✓ means built-in code completion (native support); (✓) means the plugin asks a chat model to generate the completion; — means unavailable. See [setup and model limits](#inline-code-completion-fim).
+- **Code completion** — inline suggestions with any proxy-capable provider, even with the proxy off. ✓ means native FIM is available; (✓) means completion via chat; — means unavailable. Custom endpoints can also use native FIM with a compatible model and schema. See [setup and model limits](#inline-code-completion-fim).
 
 Claude, Cursor, JetBrains AI, and Antigravity accounts provide quota tracking only.
 
@@ -212,9 +212,9 @@ For **GPT-6.3 Astra** (`oa-gpt-6.3-astra`), `max` is the highest fixed reasoning
 2. Enter the API base URL (including `/v1` if required) and API key. Models load automatically; use **Refresh models** to retry.
 3. Select a **Chat model** and click **Test** to send a short request with your unsaved settings. If discovery is unavailable, expand **Model IDs (Optional)** and enter one ID per line. A manual list replaces discovery.
 4. Optionally select separate **Document** and **Vision** models and use their test buttons. Both default to **Off**; document conversion requires native PDF input.
-5. Enable the provider on the **Proxy** tab, then **Apply**. Use the existing proxy setup for Junie, AI Chat, and completion.
+5. Select the connection under **Code Completion** for editor suggestions or enable it on the **Proxy** tab for Junie and other clients. Click **Apply**.
 
-Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint gets stable model IDs (`api-<account-id>/<model-id>`), keeping overlapping catalogs separate. Chat, streaming, tool calls, images, and native PDF parts pass through; completion uses the chat adapter. Selected vision/PDF capabilities are advertised. Other unknown capabilities and prices stay unset. Generic APIs have no quota tracking; API-only setups show a neutral indicator and connection details with local proxy status.
+Keys are saved in Password Safe on Apply; Cancel discards edits. Each endpoint gets stable model IDs (`api-<account-id>/<model-id>`), keeping overlapping catalogs separate. Chat, streaming, tool calls, images, and native PDF parts pass through. Selected vision/PDF capabilities are advertised. Other unknown capabilities and prices stay unset. Generic APIs have no quota tracking; API-only setups show a neutral indicator and connection details with local proxy status.
 
 **LiteLLM** adds Responses support, declared capabilities/prices from `/model/info`, and virtual-key spend/budgets from `/key/info`. Management permissions are optional for chat. Budgets describe the key only; team/user limits may also apply. Click **Check key budget** beside the API key to test the URL and key before Apply. The full reply appears under **Last quota response**.
 
@@ -222,13 +222,31 @@ MCP vision/document calls use upstream model IDs. With multiple connections of o
 
 ### Inline code completion (FIM)
 
-**Every proxy-enabled provider supports inline code completion ("ghost text")**, including providers without native FIM models. Select a completion model on the Proxy tab and use **Test AI Completion** before Apply. Select **Off** to disable completion.
+The plugin can show native IntelliJ inline suggestions on its own. This is off by default, including for existing proxy users. Air, AI Assistant and a running proxy are optional.
+
+1. In **Settings → Tools → LLM Subscription Usage → Accounts**, connect a provider. For a custom endpoint, enter its API root, key and, if discovery is unavailable, the model ID.
+2. Under **Code Completion**, choose the account and model. **Auto** uses the advertised native route or adapts chat. For OpenAI-compatible and LiteLLM accounts it also recognizes common FIM model names. Override the schema for aliases: select **Native FIM** for separate `prompt` and `suffix` fields, a model family for a single formatted `prompt` sent to `/completions`, or **Adapted via chat** for `/chat/completions`.
+3. Use **Test AI Completion** to preview a sample insertion and latency with the draft settings. Check the context, output, request and timeout limits. Enable inline completion and click **Apply**.
+4. Open **Editor → General → Code Completion → Inline** to choose languages, automatic or manual invocation, Focused/Balanced/Creative filtering, comments, multiple lines, completion popup synchronization and exclusions.
+
+Use **Call Inline Completion** or assign **Request Subscription Completion** in Keymap to target this plugin. **Tab** accepts a suggestion; **Escape** dismisses it. IntelliJ’s word and line acceptance actions use the current keymap. If another provider takes over automatic completion, disable its automatic suggestions or use the dedicated action. Next Edit Suggestions are separate from fill-in-the-middle.
+
+**Pause Subscription Completion in This Project** stops automatic and manual suggestions for the current workspace. Toggle it in **Find Action** to pause or resume. The suggestion tooltip also offers pause and model settings.
+
+- **Focused** suggests up to four lines at line endings and before closing punctuation. **Balanced** also fills gaps before existing code, up to twelve lines. **Creative** can complete inside words and uses the configured output limit. Manual invocation skips the automatic trigger checks.
+- **Synchronize with the completion popup** continues a selected lookup item inline. Matching suggestions already available when the popup opens can also appear in its list. Opening the list never waits for a new network request.
+
+**Privacy:** Suggestions can send nearby code and the file name to the selected account. Enable this only in trusted projects whose source you’re allowed to share. **Include related project files** is off by default. When enabled across trusted projects, it adds up to three excerpts from enclosing declarations, referenced definitions, recent edits or related open files, within one quarter of the input budget. The plugin skips excluded project roots, symbolic links within those roots, common private keys and environment files. Configure additional comma-separated globs (for example `*.secret, private/**`) under Inline. These filters cannot detect secrets embedded in other source files. The editor uses its own exclusions independently of AI Assistant’s `.aiignore`.
 
 All model, document, vision, and completion tests use the current unsaved settings and call the provider directly. Apply saves the configuration for regular use.
 
 - **Native FIM (fill-in-the-middle):** the model directly generates missing code between the text before and after your cursor. Available with GitHub Copilot completion models, Mistral Codestral/FIM, and Ollama Cloud `deepseek-v4.1-flash`.
 - **Adapted via chat:** other eligible models, including Claude models available through Copilot or OpenCode, receive the code before and after the cursor as a chat request. Suggestions may take seconds and consume chat quota; quality varies by model.
-- **Model availability:** the completion picker lists eligible models for your connected accounts.
+- **Model availability:** the completion picker lists eligible models for the selected login. Editor requests stay on that account. The context estimate uses three characters per token after reserving output space. Actual usage depends on the model and prompt overhead.
+
+#### External FIM clients
+
+The **Proxy** tab has an independent completion model and test. Select **Off** there to disable the external endpoint. Custom connections through the proxy use chat adaptation.
 
 Air provides its own cloud completion and next edit suggestions through JetBrains AI. Its Accounts settings configure agents, not a custom editor FIM endpoint. The proxy’s `/v1/completions` remains available to other FIM clients and to the legacy AI Assistant integration. JetBrains [ends AI Assistant support on January 8, 2027](https://www.jetbrains.com/help/ai-assistant/switch-to-air.html).
 
@@ -260,6 +278,7 @@ Use JDK 21 and the Gradle wrapper. Kotlin sources and Gradle Kotlin scripts use 
 ```sh
 ./gradlew ktfmtFormat  # Format Kotlin sources and scripts
 ./gradlew check        # Check formatting and run tests
+./gradlew test -PeditorFixture  # Run IntelliJ editor integration tests in a separate JVM
 ./gradlew verifyPlugin buildPlugin
 ```
 
