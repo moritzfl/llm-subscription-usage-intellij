@@ -118,6 +118,35 @@ class QuotaSettingsMigrationsTest {
     }
 
     @Test
+    fun sharedMonochromeAppliesToBothDisplaysOnceAndTheyCanThenDiverge() {
+        val legacy =
+            deserialize(
+                """
+                <component name="OpenAiUsageQuotaSettings">
+                  <option name="settingsVersion" value="4" />
+                  <option name="monochromeQuotaDisplay" value="true" />
+                  <option name="showRemainingQuota" value="true" />
+                </component>
+                """
+                    .trimIndent(),
+            )
+        val state = QuotaSettingsState().apply { loadState(legacy) }
+        assertEquals(QuotaColorMode.MONOCHROME, state.indicatorColorMode)
+        assertEquals(QuotaColorMode.MONOCHROME, state.popupColorMode)
+        assertTrue(state.showRemainingQuota)
+        for (indicator in QuotaColorMode.entries) {
+            for (popup in QuotaColorMode.entries) {
+                state.indicatorColorMode = indicator
+                state.popupColorMode = popup
+                val saved = deserialize(JDOMUtil.write(XmlSerializer.serialize(state.state)))
+                val reloaded = QuotaSettingsState().apply { loadState(saved) }
+                assertEquals(indicator, reloaded.indicatorColorMode)
+                assertEquals(popup, reloaded.popupColorMode)
+            }
+        }
+    }
+
+    @Test
     fun recordedVersionSurvivesASettingsRoundTrip() {
         val state =
             QuotaSettingsState().apply { settingsVersion = QuotaSettingsMigrations.CURRENT_VERSION }

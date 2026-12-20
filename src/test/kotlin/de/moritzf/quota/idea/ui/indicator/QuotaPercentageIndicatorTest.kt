@@ -2,6 +2,7 @@ package de.moritzf.quota.idea.ui.indicator
 
 import com.intellij.ui.scale.JBUIScale
 import com.intellij.util.ui.JBUI
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import java.awt.image.BufferedImage
 import javax.swing.JLabel
 import javax.swing.SwingUtilities
@@ -97,29 +98,31 @@ class QuotaPercentageIndicatorTest {
     }
 
     @Test
-    fun monochromeNeutralizesUsageAndPeriodTracks() = SwingUtilities.invokeAndWait {
-        val indicator = QuotaPercentageIndicator()
-        indicator.update(
-            text = "50%",
-            fraction = 0.5,
-            fillColor = QuotaUsageColors.MONOCHROME,
-            periodElapsedFraction = 0.5,
-            monochrome = true,
-        )
-        indicator.setSize(indicator.preferredSize)
-        indicator.doLayout()
-        val image = BufferedImage(indicator.width, indicator.height, BufferedImage.TYPE_INT_ARGB)
-        val graphics = image.createGraphics()
-        try {
-            indicator.paint(graphics)
-        } finally {
-            graphics.dispose()
+    fun singleColorModesApplyToBothUsageAndElapsedTime() = SwingUtilities.invokeAndWait {
+        val bar = QuotaPercentageBar()
+        val indicator = bar.components.filterIsInstance<QuotaPercentageIndicator>().single()
+        for ((mode, color) in
+            listOf(
+                QuotaColorMode.MONOCHROME to QuotaUsageColors.MONOCHROME,
+                QuotaColorMode.IDE_PROGRESS to JBUI.CurrentTheme.ProgressBar.PROGRESS,
+            )) {
+            bar.updateUsage("95%", 95, 0.5, showRemaining = false, colorMode = mode)
+            indicator.setSize(indicator.preferredSize)
+            indicator.doLayout()
+            val image =
+                BufferedImage(indicator.width, indicator.height, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                indicator.paint(graphics)
+            } finally {
+                graphics.dispose()
+            }
+            val label = indicator.getComponent(0) as JLabel
+            val trackTop = label.y + label.height
+            val fill = QuotaPalette(indicator).fill(color)
+            assertEquals(fill.rgb, image.getRGB(2, trackTop + 1))
+            assertEquals(fill.rgb, image.getRGB(2, indicator.height - 2))
         }
-        val label = indicator.getComponent(0) as JLabel
-        val trackTop = label.y + label.height
-        val neutral = QuotaPalette(indicator).fill(QuotaUsageColors.MONOCHROME)
-        assertEquals(neutral.rgb, image.getRGB(2, trackTop + 1))
-        assertEquals(neutral.rgb, image.getRGB(2, indicator.height - 2))
     }
 
     private fun paintedTrackRows(indicator: QuotaPercentageIndicator, textHeight: Int): List<Int> {

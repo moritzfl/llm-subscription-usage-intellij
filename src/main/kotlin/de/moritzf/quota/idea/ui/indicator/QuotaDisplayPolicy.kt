@@ -1,13 +1,19 @@
 package de.moritzf.quota.idea.ui.indicator
 
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 
 /** Display-only policy. Provider readings and quota-selection logic always keep used semantics. */
 internal fun remainingQuotaEnabled(): Boolean =
     runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.showRemainingQuota == true
 
-internal fun monochromeQuotaDisplayEnabled(): Boolean =
-    runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.monochromeQuotaDisplay == true
+internal fun indicatorColorMode(): QuotaColorMode =
+    runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.indicatorColorMode
+        ?: QuotaColorMode.USAGE
+
+internal fun popupColorMode(): QuotaColorMode =
+    runCatching { QuotaSettingsState.getInstance() }.getOrNull()?.popupColorMode
+        ?: QuotaColorMode.USAGE
 
 internal fun displayQuotaPercent(
     usedPercent: Int,

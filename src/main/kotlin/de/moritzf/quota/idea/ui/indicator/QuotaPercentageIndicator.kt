@@ -4,6 +4,7 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.panels.NonOpaquePanel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.components.BorderLayoutPanel
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.Graphics
@@ -34,17 +35,17 @@ internal class QuotaPercentageBar : BorderLayoutPanel() {
         usedPercent: Int,
         periodElapsedFraction: Double?,
         showRemaining: Boolean = remainingQuotaEnabled(),
-        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
+        colorMode: QuotaColorMode = indicatorColorMode(),
     ) {
         val displayedPercent = displayQuotaPercent(usedPercent, showRemaining)
+        val color = QuotaUsageColors.usageColor(usedPercent, colorMode)
         indicator.update(
             text = text,
             fraction = displayedPercent.coerceAtLeast(0) / 100.0,
-            fillColor =
-                if (usedPercent < 0) QuotaUsageColors.GRAY
-                else QuotaUsageColors.usageColor(usedPercent, monochrome),
+            fillColor = color,
             periodElapsedFraction = periodElapsedFraction,
-            monochrome = monochrome,
+            periodColor =
+                if (colorMode == QuotaColorMode.USAGE) QuotaUsageColors.ELAPSED else color,
         )
     }
 }
@@ -76,13 +77,13 @@ internal class QuotaPercentageIndicator : NonOpaquePanel() {
         fraction: Double,
         fillColor: Color,
         periodElapsedFraction: Double? = null,
-        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
+        periodColor: Color = QuotaUsageColors.ELAPSED,
     ) {
         textLabel.text = text
         usageFraction = fraction.coerceIn(0.0, 1.0)
         usageColor = fillColor
         periodFraction = periodElapsedFraction?.coerceIn(0.0, 1.0)
-        periodColor = if (monochrome) QuotaUsageColors.MONOCHROME else QuotaUsageColors.ELAPSED
+        this.periodColor = periodColor
         revalidate()
         repaint()
     }

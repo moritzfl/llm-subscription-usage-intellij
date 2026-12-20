@@ -3,7 +3,8 @@
 ## [Unreleased]
 
 - The new monochrome plugin logo pairs a usage gauge with a star and stays legible at 16 pixels in the status bar and main toolbar.
-- Quota indicators and popup bars adapt to the IDE theme for better contrast. The warning color at 70% usage is now orange.
+- Under **Indicator**, choose **Usage colors**, **Monochrome**, or **IDE progress bar** separately for the indicator and popup bars. Preview both before applying. Usage colors adapt to the IDE theme for better contrast and turn orange at 70% used. Existing monochrome settings carry over to both displays.
+- The **Show** menu replaces the remaining quota checkbox with two explicit choices: **Used quota** and **Remaining quota**.
 
 ## [1.34.0] - 2026-12-18
 

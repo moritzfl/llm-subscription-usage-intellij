@@ -32,7 +32,7 @@ internal interface QuotaSettingsMigration {
  */
 internal object QuotaSettingsMigrations {
     /** Raise by one whenever a migration is added, and tag the new migration with that value. */
-    const val CURRENT_VERSION: Int = 4
+    const val CURRENT_VERSION: Int = 5
 
     val ALL: List<QuotaSettingsMigration> =
         listOf(
@@ -40,6 +40,7 @@ internal object QuotaSettingsMigrations {
             NormalizeIndicatorSourceStorageIds,
             CreateProviderAccounts,
             DropUnknownPercentageQuotaCaches,
+            SplitQuotaColors,
         )
 
     fun run(state: QuotaSettingsState, migrations: List<QuotaSettingsMigration> = ALL) {
@@ -61,6 +62,18 @@ internal object QuotaSettingsMigrations {
     }
 
     private val LOG = Logger.getInstance(QuotaSettingsMigrations::class.java)
+}
+
+internal object SplitQuotaColors : QuotaSettingsMigration {
+    override val id = "split-quota-colors"
+    override val version = 5
+
+    override fun apply(state: QuotaSettingsState) {
+        if (!state.monochromeQuotaDisplay) return
+        state.indicatorColorMode = QuotaColorMode.MONOCHROME
+        state.popupColorMode = QuotaColorMode.MONOCHROME
+        state.monochromeQuotaDisplay = false
+    }
 }
 
 /**

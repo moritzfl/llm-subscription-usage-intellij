@@ -91,9 +91,15 @@ For a single account, choose **Icon only**, **Percentage bar** (status bar only)
 
 For Mistral, **Last used** follows whichever of Vibe or included API recorded the latest usage increase, even when the other allowance has higher usage. The choice persists across restarts. If both increase in one refresh, the previous choice is kept because that poll cannot order them. Pinning Mistral directly keeps the existing highest-usage/exhaustion selection.
 
-Choose **Indicator → Show remaining quota** to show remaining quota instead of used quota in the popup, percentage bar, compact bars, and cake diagram. The displays start at 100% and count down as quota is consumed. Leave **Show remaining quota** off to show used quota.
+Under **Indicator → Show**, choose **Used quota** to count up from 0% or **Remaining quota** to count down from 100%. The choice applies to the indicator and the popup.
 
-By default, indicators and popup bars are green below 70% used, orange from 70%, and red from 90%. The plugin adjusts the colors for contrast against the track and the surrounding IDE background. Empty bars keep a neutral track. **Use monochrome quota display** switches popup bars, indicator bars, and the cake diagram to neutral gray.
+Set **Indicator color** and **Popup bar color** independently. Both previews update before you click **Apply**.
+
+- **Usage colors** (default): green below 70% used, orange from 70%, red from 90%. The thresholds always follow consumption, even when showing remaining quota.
+- **Monochrome**: neutral gray for bars and the cake diagram.
+- **IDE progress bar**: the IDE’s standard progress bar in the popup and its progress color on the indicator.
+
+The plugin adjusts its own fills for contrast against the track and surrounding IDE background. **Icon only** keeps the monochrome logo.
 
 Quotas refresh every five minutes, on login, and when opening the popup. Use **Refresh quota** in an account's settings for an immediate update. **Last quota response** shows the provider's reply alongside any error. If a request returns no new response, the previous reply is labeled. During rate limits you can also see the response from before the limit.
 

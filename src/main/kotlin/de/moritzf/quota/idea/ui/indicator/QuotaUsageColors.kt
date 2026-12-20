@@ -5,6 +5,7 @@ import com.intellij.ui.Gray
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import java.awt.Color
 import java.awt.Component
 
@@ -15,17 +16,19 @@ internal object QuotaUsageColors {
     val RED: Color = JBUI.CurrentTheme.ProgressBar.FAILED
     val GRAY: Color = JBColor(Gray._208, Gray._85)
     val MONOCHROME: Color = JBColor(Gray._110, Gray._190)
+    val IDE_PROGRESS: Color = JBUI.CurrentTheme.ProgressBar.PROGRESS
     val ELAPSED: Color = JBUI.CurrentTheme.Link.Foreground.ENABLED
 
-    fun usageColor(
-        percent: Int,
-        monochrome: Boolean = monochromeQuotaDisplayEnabled(),
-    ): Color =
-        when {
-            monochrome -> MONOCHROME
-            percent >= 90 -> RED
-            percent >= 70 -> ORANGE
-            else -> GREEN
+    fun usageColor(percent: Int, mode: QuotaColorMode): Color =
+        when (mode) {
+            QuotaColorMode.MONOCHROME -> MONOCHROME
+            QuotaColorMode.IDE_PROGRESS -> IDE_PROGRESS
+            QuotaColorMode.USAGE ->
+                when {
+                    percent >= 90 -> RED
+                    percent >= 70 -> ORANGE
+                    else -> GREEN
+                }
         }
 }
 

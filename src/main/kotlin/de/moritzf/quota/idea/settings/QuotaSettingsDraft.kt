@@ -27,7 +27,8 @@ internal data class QuotaSettingsDraft(
     val location: String,
     val displayMode: String,
     val showRemainingQuota: Boolean,
-    val monochromeQuotaDisplay: Boolean,
+    val indicatorColorMode: QuotaColorMode,
+    val popupColorMode: QuotaColorMode,
     val source: String,
     val compactProviders: List<String>,
     val accounts: List<ProviderAccount>,
@@ -91,7 +92,8 @@ internal data class QuotaSettingsDraft(
             state.indicatorLocation = location
             state.statusBarDisplayMode = displayMode
             state.showRemainingQuota = showRemainingQuota
-            state.monochromeQuotaDisplay = monochromeQuotaDisplay
+            state.indicatorColorMode = indicatorColorMode
+            state.popupColorMode = popupColorMode
             state.indicatorSource = source
             state.compactIndicatorProviders = compactProviders.toMutableList()
             state.accounts = QuotaSettingsState.sanitizeAccounts(accounts).toMutableList()
@@ -117,7 +119,8 @@ internal data class QuotaSettingsDraft(
                     state.indicatorLocation,
                     state.statusBarDisplayMode,
                     state.showRemainingQuota,
-                    state.monochromeQuotaDisplay,
+                    state.indicatorColorMode,
+                    state.popupColorMode,
                     state.indicatorSource,
                     state.compactIndicatorProviders.toList(),
                     state.accounts.map { it.snapshot() },

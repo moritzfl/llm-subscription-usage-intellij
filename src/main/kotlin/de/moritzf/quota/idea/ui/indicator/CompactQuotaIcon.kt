@@ -1,6 +1,7 @@
 package de.moritzf.quota.idea.ui.indicator
 
 import com.intellij.util.ui.JBUI
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import java.awt.Component
 import java.awt.Graphics
 import java.awt.Graphics2D
@@ -17,7 +18,7 @@ internal class CompactQuotaIcon(
     component: JComponent,
     private val usedPercent: Int,
     showRemaining: Boolean = remainingQuotaEnabled(),
-    private val monochrome: Boolean = monochromeQuotaDisplayEnabled(),
+    private val colorMode: QuotaColorMode = indicatorColorMode(),
 ) : Icon {
     private val percent = displayQuotaPercent(usedPercent, showRemaining)
     private val size = JBUI.scale(14)
@@ -49,7 +50,7 @@ internal class CompactQuotaIcon(
             }
             bar.fillRoundRect(0, 0, barWidth, iconHeight, barWidth, barWidth)
             if (percent == 0) return
-            bar.color = palette.fill(QuotaUsageColors.usageColor(usedPercent, monochrome))
+            bar.color = palette.fill(QuotaUsageColors.usageColor(usedPercent, colorMode))
             val fill =
                 if (percent >= 100) iconHeight
                 else (iconHeight * percent / 100.0).roundToInt().coerceIn(1, iconHeight - 1)

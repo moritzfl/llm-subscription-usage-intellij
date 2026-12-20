@@ -31,6 +31,9 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
     var indicatorLocation: String = QuotaIndicatorLocation.STATUS_BAR.name
     var indicatorSource: String = QuotaIndicatorSource.OPEN_AI.storageId
     var showRemainingQuota: Boolean = false
+    var indicatorColorMode: QuotaColorMode = QuotaColorMode.USAGE
+    var popupColorMode: QuotaColorMode = QuotaColorMode.USAGE
+    // Read the shared option from settings saved before the two color selectors.
     var monochromeQuotaDisplay: Boolean = false
     var compactIndicatorProviders: MutableList<String> =
         QuotaProviderRegistry.defaultProviderOrder().map { it.id }.toMutableList()
@@ -89,6 +92,8 @@ class QuotaSettingsState : PersistentStateComponent<QuotaSettingsState> {
         indicatorLocation = QuotaIndicatorLocation.fromStorageValue(state.indicatorLocation).name
         indicatorSource = state.indicatorSource
         showRemainingQuota = state.showRemainingQuota
+        indicatorColorMode = state.indicatorColorMode
+        popupColorMode = state.popupColorMode
         monochromeQuotaDisplay = state.monochromeQuotaDisplay
         compactIndicatorProviders =
             QuotaProviderRegistry.defaultProviderOrder()

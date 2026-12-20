@@ -50,7 +50,7 @@ internal class IndicatorStyleChoices(
     private val compact = JPanel(GridBagLayout()).apply { isOpaque = false }
     private var percent = 40
     private var showRemaining = false
-    private var monochromeQuota = false
+    private var colorMode = QuotaColorMode.USAGE
     private var sourceType: QuotaProviderType? = null
     private val visibility = HierarchyListener { updateAnimation() }
     private val group = ButtonGroup()
@@ -93,17 +93,12 @@ internal class IndicatorStyleChoices(
         sourceType = type
         val badge = ProviderUiRegistry.forType(type ?: sampleProvider).icon
         bar.setProviderIcon(badge)
-        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining, monochromeQuota)
+        singleBar.icon = CompactQuotaIcon(badge, singleBar, 75, showRemaining, colorMode)
     }
 
-    fun showRemainingQuota(show: Boolean) {
-        showRemaining = show
-        showSource(sourceType)
-        updatePreview()
-    }
-
-    fun showMonochromeQuota(show: Boolean) {
-        monochromeQuota = show
+    fun showQuota(remaining: Boolean, colors: QuotaColorMode) {
+        showRemaining = remaining
+        colorMode = colors
         showSource(sourceType)
         updatePreview()
     }
@@ -126,12 +121,12 @@ internal class IndicatorStyleChoices(
             percent,
             periodElapsedFraction = 0.55,
             showRemaining = showRemaining,
-            monochrome = monochromeQuota,
+            colorMode = colorMode,
         )
-        cake.icon = scaledCakeIcon(displayedPercent, cake, percent, monochromeQuota)
+        cake.icon = scaledCakeIcon(displayedPercent, cake, percent, colorMode)
         multipleBars.components.filterIsInstance<JBLabel>().forEachIndexed { index, label ->
             val (badge, usedPercent) = compactSamples[index]
-            label.icon = CompactQuotaIcon(badge, label, usedPercent, showRemaining, monochromeQuota)
+            label.icon = CompactQuotaIcon(badge, label, usedPercent, showRemaining, colorMode)
         }
     }
 

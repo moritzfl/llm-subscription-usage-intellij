@@ -6,6 +6,7 @@ import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaProvider
 import de.moritzf.quota.idea.common.QuotaProviderType
 import de.moritzf.quota.idea.common.QuotaUsageService
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.settings.QuotaDisplayMode
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.settings.descendants
@@ -157,9 +158,7 @@ class QuotaStatusBarIndicatorsTest {
         }
         assertEquals(pixels(scaledCakeIcon(75, label, usedPercent = 25)), pixels(label.icon))
 
-        settings.monochromeQuotaDisplay = true
-        assertEquals(QuotaUsageColors.MONOCHROME, QuotaUsageColors.usageColor(25))
-        assertEquals(QuotaUsageColors.MONOCHROME, QuotaUsageColors.usageColor(95))
+        settings.indicatorColorMode = QuotaColorMode.MONOCHROME
         indicator.updateUsage(data, QuotaDisplayMode.CAKE_DIAGRAM)
         label = assertIs<JLabel>(indicator.components.single())
         assertEquals(pixels(scaledCakeIcon(75, label)), pixels(label.icon))
@@ -168,8 +167,21 @@ class QuotaStatusBarIndicatorsTest {
         label = assertIs<JLabel>(indicator.components.single())
         val actual = assertIs<CompactQuotaIcon>(label.icon)
         val expected =
-            CompactQuotaIcon(QuotaIcons.LITELLM, label, 25, showRemaining = true, monochrome = true)
+            CompactQuotaIcon(
+                QuotaIcons.LITELLM,
+                label,
+                25,
+                showRemaining = true,
+                colorMode = QuotaColorMode.MONOCHROME,
+            )
         assertEquals(pixels(expected), pixels(actual))
+
+        settings.popupColorMode = QuotaColorMode.MONOCHROME
+        settings.indicatorColorMode = QuotaColorMode.IDE_PROGRESS
+        indicator.updateUsage(data, QuotaDisplayMode.COMPACT_BARS)
+        val progress = assertIs<CompactQuotaIcon>(label.icon)
+        val fill = QuotaPalette(label).fill(JBUI.CurrentTheme.ProgressBar.PROGRESS)
+        assertTrue(fill.rgb in pixels(progress))
 
         indicator.updateUsage(data, QuotaDisplayMode.PERCENTAGE_BAR)
         val bar = assertIs<QuotaPercentageBar>(indicator.components.single())
@@ -253,10 +265,10 @@ class QuotaStatusBarIndicatorsTest {
         fun track(
             usedPercent: Int,
             showRemaining: Boolean = false,
-            monochrome: Boolean = false,
+            colorMode: QuotaColorMode = QuotaColorMode.USAGE,
         ): List<Int> {
             val icon =
-                CompactQuotaIcon(QuotaIcons.OPENAI, label, usedPercent, showRemaining, monochrome)
+                CompactQuotaIcon(QuotaIcons.OPENAI, label, usedPercent, showRemaining, colorMode)
             val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
             val graphics = image.createGraphics()
             try {
@@ -278,7 +290,7 @@ class QuotaStatusBarIndicatorsTest {
 
         assertEquals(green, track(0, showRemaining = true)[half.size / 4])
         assertEquals(green, track(10, showRemaining = true)[half.size / 2])
-        val monochrome = track(50, monochrome = true)
+        val monochrome = track(50, colorMode = QuotaColorMode.MONOCHROME)
         assertEquals(palette.track.rgb, monochrome[monochrome.size / 4])
         assertEquals(
             palette.fill(QuotaUsageColors.MONOCHROME).rgb,

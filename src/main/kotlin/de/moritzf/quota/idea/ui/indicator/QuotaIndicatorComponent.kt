@@ -11,6 +11,7 @@ import de.moritzf.quota.github.GitHubSubscriptionState
 import de.moritzf.quota.idea.common.ProviderCatalog
 import de.moritzf.quota.idea.common.QuotaBundle
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.settings.QuotaDisplayMode
 import de.moritzf.quota.idea.ui.CompactActionButton
 import de.moritzf.quota.idea.ui.QuotaUiUtil
@@ -731,11 +732,12 @@ internal fun scaledCakeIcon(
     percent: Int,
     component: JComponent,
     usedPercent: Int? = null,
-    monochrome: Boolean = monochromeQuotaDisplayEnabled(),
+    colorMode: QuotaColorMode = indicatorColorMode(),
 ): Icon {
     val base = scaleIconToQuotaStatusSize(QuotaIcons.cake(percent), component)
-    if (usedPercent == null || usedPercent < 0 || monochrome) return base
-    val color = QuotaUsageColors.usageColor(usedPercent, monochrome)
+    if (usedPercent == null || usedPercent < 0 || colorMode == QuotaColorMode.MONOCHROME)
+        return base
+    val color = QuotaUsageColors.usageColor(usedPercent, colorMode)
     return object : Icon by base {
         private var lastColor: Color? = null
         private var lastScale = 0.0

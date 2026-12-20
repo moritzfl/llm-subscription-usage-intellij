@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.ui.indicator
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.JBColor
 import com.intellij.util.ui.JBUI
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.ui.onFormEdt
 import java.awt.Color
 import java.awt.image.BufferedImage
@@ -24,6 +25,7 @@ class QuotaPaletteTest {
                 QuotaUsageColors.RED,
                 QuotaUsageColors.ELAPSED,
                 QuotaUsageColors.MONOCHROME,
+                QuotaUsageColors.IDE_PROGRESS,
                 Color(128, 128, 128, 30),
             )
         val surfaces = (0..255).map { Color(it, it, it) } + listOf(Color(0x2B2D30), Color(0xDCEBFF))
@@ -42,9 +44,9 @@ class QuotaPaletteTest {
     @Test
     fun lightThemeUsesVividGreenAndOrangeAtTheWarningThreshold() = onFormEdt {
         val palette = QuotaPalette(JPanel().apply { background = Color(0xEDEDED) })
-        val green = palette.fill(QuotaUsageColors.usageColor(69, monochrome = false))
-        val orange = palette.fill(QuotaUsageColors.usageColor(70, monochrome = false))
-        val red = palette.fill(QuotaUsageColors.usageColor(90, monochrome = false))
+        val green = palette.fill(QuotaUsageColors.usageColor(69, QuotaColorMode.USAGE))
+        val orange = palette.fill(QuotaUsageColors.usageColor(70, QuotaColorMode.USAGE))
+        val red = palette.fill(QuotaUsageColors.usageColor(90, QuotaColorMode.USAGE))
         assertTrue(green.green >= 135 && green.green - green.red > 90, "$green")
         assertTrue(orange.red >= 195 && orange.green in 75..120 && orange.blue < 20, "$orange")
         assertTrue(red.red > red.green && red.green < orange.green, "$red")
@@ -87,9 +89,9 @@ class QuotaPaletteTest {
                 label,
                 50,
                 showRemaining = false,
-                monochrome = false,
+                colorMode = QuotaColorMode.USAGE,
             )
-        bar.updateUsage("50%", 50, 0.5, showRemaining = false, monochrome = false)
+        bar.updateUsage("50%", 50, 0.5, showRemaining = false, colorMode = QuotaColorMode.USAGE)
         val indicator = bar.components.filterIsInstance<QuotaPercentageIndicator>().single()
         indicator.size = indicator.preferredSize
         indicator.doLayout()

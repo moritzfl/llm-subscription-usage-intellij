@@ -3,6 +3,7 @@ package de.moritzf.quota.idea.ui.popup
 import com.intellij.ui.ColorUtil
 import de.moritzf.quota.github.GitHubQuota
 import de.moritzf.quota.github.GitHubUsageWindow
+import de.moritzf.quota.idea.settings.QuotaColorMode
 import de.moritzf.quota.idea.settings.QuotaSettingsState
 import de.moritzf.quota.idea.ui.indicator.QuotaPalette
 import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
@@ -60,7 +61,9 @@ class RemainingQuotaPopupTest {
                 95 to QuotaUsageColors.RED,
                 100 to QuotaUsageColors.MONOCHROME,
             )) {
-            settings.monochromeQuotaDisplay = used == 100
+            settings.indicatorColorMode = QuotaColorMode.MONOCHROME
+            settings.popupColorMode =
+                if (used == 100) QuotaColorMode.MONOCHROME else QuotaColorMode.USAGE
             block.update("Quota", quotaPercentText(used), used)
             for (background in listOf(Color(0xEEEEEE), Color(0x2B2D30))) {
                 host.background = background
@@ -78,6 +81,42 @@ class RemainingQuotaPopupTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun ideProgressModeMatchesSwingAndCanSwitchBackAtTheSamePercentage() = onFormEdt {
+        val settings = QuotaSettingsState().apply { showRemainingQuota = true }
+        registerService(QuotaSettingsState::class.java, settings)
+        val block = WindowBlockPanel()
+        val bar = block.components.filterIsInstance<JProgressBar>().single()
+        val native =
+            JProgressBar(0, 100).apply {
+                isOpaque = false
+                border = bar.border
+                value = 25
+            }
+        fun pixels(component: JProgressBar): List<Int> {
+            component.size = bar.preferredSize
+            val image =
+                BufferedImage(component.width, component.height, BufferedImage.TYPE_INT_ARGB)
+            val graphics = image.createGraphics()
+            try {
+                component.paint(graphics)
+            } finally {
+                graphics.dispose()
+            }
+            return image.getRGB(0, 0, image.width, image.height, null, 0, image.width).toList()
+        }
+        fun update(mode: QuotaColorMode): List<Int> {
+            settings.popupColorMode = mode
+            block.update("Quota", quotaPercentText(75), 75)
+            assertEquals(25, bar.accessibleContext.accessibleValue.currentAccessibleValue)
+            return pixels(bar)
+        }
+        val colors = update(QuotaColorMode.USAGE)
+        assertTrue(QuotaPalette(bar).fill(QuotaUsageColors.ORANGE).rgb in colors)
+        assertEquals(pixels(native), update(QuotaColorMode.IDE_PROGRESS))
+        assertEquals(colors, update(QuotaColorMode.USAGE))
     }
 
     @Test
@@ -128,7 +167,7 @@ class RemainingQuotaPopupTest {
         val red = palette.fill(QuotaUsageColors.RED).rgb
         assertTrue(red !in pixels, "empty quota has no red bar")
 
-        settings.monochromeQuotaDisplay = true
+        settings.popupColorMode = QuotaColorMode.MONOCHROME
         update(95)
         assertEquals(QuotaUsageColors.MONOCHROME.rgb, progress.foreground.rgb)
         update(25)

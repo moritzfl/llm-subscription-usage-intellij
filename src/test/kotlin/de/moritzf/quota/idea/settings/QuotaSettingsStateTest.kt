@@ -68,14 +68,17 @@ class QuotaSettingsStateTest {
     }
 
     @Test
-    fun monochromeQuotaDisplayDefaultsOffAndSurvivesStateRoundTrip() {
+    fun quotaColorModesDefaultToUsageAndSurviveStateRoundTrip() {
         val state = QuotaSettingsState()
-        assertFalse(state.monochromeQuotaDisplay)
+        assertEquals(QuotaColorMode.USAGE, state.indicatorColorMode)
+        assertEquals(QuotaColorMode.USAGE, state.popupColorMode)
 
-        state.monochromeQuotaDisplay = true
+        state.indicatorColorMode = QuotaColorMode.MONOCHROME
+        state.popupColorMode = QuotaColorMode.IDE_PROGRESS
         val reloaded = QuotaSettingsState().apply { loadState(state.state) }
 
-        assertTrue(reloaded.monochromeQuotaDisplay)
+        assertEquals(QuotaColorMode.MONOCHROME, reloaded.indicatorColorMode)
+        assertEquals(QuotaColorMode.IDE_PROGRESS, reloaded.popupColorMode)
     }
 
     @Test

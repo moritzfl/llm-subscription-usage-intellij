@@ -3,6 +3,12 @@ package de.moritzf.quota.idea.settings
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 
+enum class QuotaColorMode {
+    USAGE,
+    MONOCHROME,
+    IDE_PROGRESS,
+}
+
 /** Rendering mode for the quota indicator. */
 enum class QuotaDisplayMode {
     ICON_ONLY,

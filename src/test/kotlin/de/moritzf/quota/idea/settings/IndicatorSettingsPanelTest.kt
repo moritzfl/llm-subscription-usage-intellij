@@ -7,10 +7,12 @@ import com.intellij.util.ui.JBUI
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaProviderType
+import de.moritzf.quota.idea.ui.indicator.PopupQuotaBar
 import de.moritzf.quota.idea.ui.indicator.ProviderUiRegistry
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
 import de.moritzf.quota.idea.ui.indicator.QuotaPercentageBar
+import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
 import de.moritzf.quota.idea.ui.indicator.scaleIconDown
 import de.moritzf.quota.idea.ui.indicator.scaledCakeIcon
 import de.moritzf.quota.idea.ui.onFormEdt
@@ -124,14 +126,14 @@ class IndicatorSettingsPanelTest {
         panel.reset(state)
         val compact = panel.option(QuotaDisplayMode.COMPACT_BARS)
         compact.doClick(0)
-        fun checks() =
-            panel.component.descendants().filterIsInstance<JBCheckBox>().filter {
-                it.text != message("settings.indicator.remaining") &&
-                    it.text != message("settings.indicator.monochrome")
-            }
+        fun checks() = panel.component.descendants().filterIsInstance<JBCheckBox>()
         assertEquals(listOf("GitHub Copilot", "OpenAI"), checks().map { it.text })
         assertTrue(checks().all { it.isSelected })
-        assertTrue(panel.component.descendants().none { it is JComboBox<*> })
+        assertTrue(
+            panel.component.descendants().filterIsInstance<JComboBox<*>>().none {
+                it.selectedItem is QuotaIndicatorSource
+            },
+        )
         checks().first().doClick(0)
         panel.option(QuotaIndicatorLocation.MAIN_TOOLBAR).doClick(0)
         assertTrue(compact.isEnabled && compact.isSelected)
@@ -163,18 +165,20 @@ class IndicatorSettingsPanelTest {
     }
 
     @Test
-    fun remainingAndMonochromeTogglesUpdatePreviewAndSurviveApplyAndReset() = onFormEdt {
+    fun quotaAndColorChoicesPreviewIndependentlyAndSurviveApplyAndReset() = onFormEdt {
         val state = QuotaSettingsState()
         val panel = IndicatorSettingsPanel {}
         panel.reset(state)
-        val toggle =
-            panel.component.descendants().filterIsInstance<JBCheckBox>().single {
-                it.text == message("settings.indicator.remaining")
-            }
-        val monochromeToggle =
-            panel.component.descendants().filterIsInstance<JBCheckBox>().single {
-                it.text == message("settings.indicator.monochrome")
-            }
+        fun selector(label: String) =
+            panel.component
+                .descendants()
+                .filterIsInstance<JLabel>()
+                .single { it.text == label }
+                .labelFor as JComboBox<*>
+        val quota = selector(message("settings.indicator.show"))
+        val indicatorColor = selector(message("settings.indicator.color"))
+        val popupColor = selector(message("settings.indicator.popupColor"))
+        val popup = panel.component.descendants().filterIsInstance<PopupQuotaBar>().single()
         val styles =
             panel.component.descendants().filterIsInstance<IndicatorStyleChoices>().single()
         val bar = styles.descendants().filterIsInstance<QuotaPercentageBar>().single()
@@ -194,42 +198,59 @@ class IndicatorSettingsPanelTest {
             }
         }
 
-        assertFalse(toggle.isSelected)
-        assertFalse(monochromeToggle.isSelected)
+        assertEquals(message("settings.indicator.used"), quota.selectedItem)
+        assertEquals(QuotaColorMode.USAGE, indicatorColor.selectedItem)
+        assertEquals(QuotaColorMode.USAGE, popupColor.selectedItem)
+        assertEquals(75, popup.value)
+        assertEquals(QuotaUsageColors.ORANGE.rgb, popup.foreground.rgb)
         assertEquals(message("settings.indicator.bar.sample", 40), text.text)
         assertEquals(pixels(scaledCakeIcon(40, cake, usedPercent = 40)), pixels(cake.icon))
 
-        toggle.doClick(0)
+        popupColor.selectedItem = QuotaColorMode.MONOCHROME
+        assertTrue(panel.isModified(state))
+        assertEquals(QuotaUsageColors.MONOCHROME.rgb, popup.foreground.rgb)
+        assertEquals(pixels(scaledCakeIcon(40, cake, usedPercent = 40)), pixels(cake.icon))
+        panel.reset(state)
+        assertFalse(panel.isModified(state))
+        quota.selectedItem = message("settings.indicator.remaining")
+        assertEquals(25, popup.value)
+        assertEquals(QuotaUsageColors.ORANGE.rgb, popup.foreground.rgb)
         assertTrue(panel.isModified(state))
         assertEquals(message("settings.indicator.bar.sample", 60), text.text)
         assertEquals(pixels(scaledCakeIcon(60, cake, usedPercent = 40)), pixels(cake.icon))
 
-        monochromeToggle.doClick(0)
+        indicatorColor.selectedItem = QuotaColorMode.MONOCHROME
         assertEquals(pixels(scaledCakeIcon(60, cake)), pixels(cake.icon))
+        assertEquals(QuotaUsageColors.ORANGE.rgb, popup.foreground.rgb)
+        popupColor.selectedItem = QuotaColorMode.IDE_PROGRESS
         val draft = state.state
         panel.applyTo(draft)
         assertTrue(draft.showRemainingQuota)
-        assertTrue(draft.monochromeQuotaDisplay)
+        assertEquals(QuotaColorMode.MONOCHROME, draft.indicatorColorMode)
+        assertEquals(QuotaColorMode.IDE_PROGRESS, draft.popupColorMode)
         assertFalse(state.showRemainingQuota)
-        assertFalse(state.monochromeQuotaDisplay)
+        assertEquals(QuotaColorMode.USAGE, state.indicatorColorMode)
+        assertEquals(QuotaColorMode.USAGE, state.popupColorMode)
         QuotaSettingsDraft.from(draft).applyTo(state)
         val reloaded = QuotaSettingsState().apply { loadState(state.state) }
         assertTrue(reloaded.showRemainingQuota)
-        assertTrue(reloaded.monochromeQuotaDisplay)
+        assertEquals(QuotaColorMode.MONOCHROME, reloaded.indicatorColorMode)
+        assertEquals(QuotaColorMode.IDE_PROGRESS, reloaded.popupColorMode)
 
         panel.reset(reloaded)
-        assertTrue(toggle.isSelected)
-        assertTrue(monochromeToggle.isSelected)
+        assertEquals(message("settings.indicator.remaining"), quota.selectedItem)
+        assertEquals(QuotaColorMode.MONOCHROME, indicatorColor.selectedItem)
+        assertEquals(QuotaColorMode.IDE_PROGRESS, popupColor.selectedItem)
         assertFalse(panel.isModified(reloaded))
-        monochromeToggle.doClick(0)
+        indicatorColor.selectedItem = QuotaColorMode.USAGE
         assertTrue(panel.isModified(reloaded))
         assertEquals(pixels(scaledCakeIcon(60, cake, usedPercent = 40)), pixels(cake.icon))
         panel.reset(reloaded)
-        assertTrue(monochromeToggle.isSelected)
-        toggle.doClick(0)
+        assertEquals(QuotaColorMode.MONOCHROME, indicatorColor.selectedItem)
+        quota.selectedIndex = 0
         assertTrue(panel.isModified(reloaded))
         panel.reset(reloaded)
-        assertTrue(toggle.isSelected)
+        assertEquals(message("settings.indicator.remaining"), quota.selectedItem)
         panel.dispose()
     }
 
@@ -245,7 +266,7 @@ class IndicatorSettingsPanelTest {
             )
         configure(false)
         styles.showSource(null)
-        styles.showMonochromeQuota(true)
+        styles.showQuota(remaining = false, colors = QuotaColorMode.MONOCHROME)
         val bar = styles.descendants().filterIsInstance<QuotaPercentageBar>().single()
         val badge = bar.descendants().filterIsInstance<JLabel>().single { it.icon != null }
         val initial = badge.icon
@@ -367,6 +388,11 @@ class IndicatorSettingsPanelTest {
                 assertTrue(source.width >= source.preferredSize.width)
                 assertTrue(manage.x + manage.width <= manage.parent.width)
                 assertTrue(manage.y + manage.height <= manage.parent.height)
+                for (field in panel.component.descendants().filterIsInstance<JComboBox<*>>()) {
+                    assertTrue(field.width >= field.preferredSize.width)
+                    assertTrue(field.x + field.width <= field.parent.width)
+                    assertTrue(field.y + field.height <= field.parent.height)
+                }
                 val rows =
                     when (width) {
                         846 -> 1
@@ -402,7 +428,9 @@ class IndicatorSettingsPanelTest {
     }
 
     private fun IndicatorSettingsPanel.source() =
-        component.descendants().filterIsInstance<JComboBox<*>>().single()
+        component.descendants().filterIsInstance<JComboBox<*>>().single {
+            it.selectedItem is QuotaIndicatorSource
+        }
 
     private fun IndicatorSettingsPanel.option(value: Any) =
         component.descendants().filterIsInstance<JRadioButton>().single {

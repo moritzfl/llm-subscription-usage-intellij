@@ -17,10 +17,9 @@ import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.settings.QuotaSettingsConfigurable
 import de.moritzf.quota.idea.ui.QuotaUiUtil
-import de.moritzf.quota.idea.ui.indicator.QuotaPalette
-import de.moritzf.quota.idea.ui.indicator.QuotaUsageColors
+import de.moritzf.quota.idea.ui.indicator.PopupQuotaBar
 import de.moritzf.quota.idea.ui.indicator.displayQuotaPercentOrNull
-import de.moritzf.quota.idea.ui.indicator.paintQuotaTrack
+import de.moritzf.quota.idea.ui.indicator.popupColorMode
 import de.moritzf.quota.idea.ui.indicator.remainingQuotaEnabled
 import de.moritzf.quota.idea.ui.indicator.scaleIconToQuotaStatusSize
 import de.moritzf.quota.openai.OpenAiCodexQuota
@@ -30,14 +29,12 @@ import java.awt.Component
 import java.awt.Cursor
 import java.awt.FlowLayout
 import java.awt.Font
-import java.awt.Graphics
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.time.Duration
 import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.JProgressBar
 import javax.swing.SwingUtilities
 import org.intellij.lang.annotations.Language
 
@@ -237,31 +234,6 @@ internal fun quotaPercentText(usedPercent: Int?): String {
     )
 }
 
-internal fun createUsageProgressBar(percent: Int): JProgressBar {
-    // Keep progress semantics for accessibility. Some look and feels ignore the foreground color.
-    return object : JProgressBar(0, 100) {
-        init {
-            value = percent
-            isOpaque = false
-            preferredSize = JBUI.size(200, 4)
-            border = JBUI.Borders.emptyTop(1)
-        }
-
-        override fun paintComponent(g: Graphics) {
-            val top = insets.top
-            paintQuotaTrack(
-                g,
-                width,
-                top,
-                height - top,
-                percentComplete,
-                foreground,
-                QuotaPalette(this),
-            )
-        }
-    }
-}
-
 internal fun createCompactSeparator(): JComponent {
     val separatorColor = JBUI.CurrentTheme.Popup.separatorColor()
     return SeparatorComponent(1, 0, separatorColor, separatorColor)
@@ -275,7 +247,7 @@ internal class WindowBlockPanel(topInset: Int = 3) :
     JPanel(VerticalFlowLayout(VerticalFlowLayout.TOP, 0, 0, true, false)) {
     private val titleLabel = createWindowTitleLabel("")
     private val infoLabel = TruncatingPopupLabel("").apply { border = JBUI.Borders.emptyTop(1) }
-    private val progressBar = createUsageProgressBar(0)
+    private val progressBar = PopupQuotaBar()
 
     init {
         isOpaque = false
@@ -291,13 +263,8 @@ internal class WindowBlockPanel(topInset: Int = 3) :
         infoLabel.text = info
         infoLabel.detailTooltip = detailTooltip
         infoLabel.isVisible = true
-        val displayedPercent = displayQuotaPercentOrNull(percent)
-        progressBar.value = displayedPercent ?: 0
-        progressBar.foreground =
-            if (percent == null || percent < 0) QuotaUsageColors.GRAY
-            else QuotaUsageColors.usageColor(percent)
+        progressBar.updateUsage(percent, remainingQuotaEnabled(), popupColorMode())
         progressBar.toolTipText = detailTooltip
-        progressBar.isVisible = displayedPercent != null
         isVisible = true
     }
 

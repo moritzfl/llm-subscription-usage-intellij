@@ -8,15 +8,19 @@ import com.intellij.ui.components.JBRadioButton
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.MAX_LINE_LENGTH_WORD_WRAP
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.components.BorderLayoutPanel
 import de.moritzf.quota.idea.common.QuotaBundle.message
 import de.moritzf.quota.idea.common.QuotaProviderRegistry
 import de.moritzf.quota.idea.common.QuotaUsageService
 import de.moritzf.quota.idea.ui.ComboTextRenderer
+import de.moritzf.quota.idea.ui.indicator.PopupQuotaBar
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorLocation
 import de.moritzf.quota.idea.ui.indicator.QuotaIndicatorSource
 import javax.swing.ButtonGroup
 import javax.swing.DefaultComboBoxModel
+import javax.swing.JComponent
 
 internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     private var location = QuotaIndicatorLocation.STATUS_BAR
@@ -50,13 +54,32 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         preferredMode = it
         updateDisplay()
     }
-    private val remainingQuota =
-        JBCheckBox(message("settings.indicator.remaining")).apply {
-            addActionListener { styles.showRemainingQuota(isSelected) }
-        }
-    private val monochromeQuota =
-        JBCheckBox(message("settings.indicator.monochrome")).apply {
-            addActionListener { styles.showMonochromeQuota(isSelected) }
+    private val quota =
+        ComboBox(
+            arrayOf(message("settings.indicator.used"), message("settings.indicator.remaining")),
+        )
+    private val showRemaining: Boolean
+        get() = quota.selectedIndex == 1
+
+    private val indicatorColors = colorSelector()
+    private val popupColors = colorSelector()
+    private val popupBar = PopupQuotaBar().apply { preferredSize = JBUI.size(124, 4) }
+    private val popupText = JBLabel().apply { labelFor = popupBar }
+    private val displayOptions =
+        WrappingChoices().apply {
+            add(labeled(message("settings.indicator.show"), quota))
+            add(labeled(message("settings.indicator.color"), indicatorColors))
+            add(labeled(message("settings.indicator.popupColor"), popupColors))
+            add(
+                labeled(
+                    message("settings.indicator.popupPreview"),
+                    BorderLayoutPanel(0, 0).apply {
+                        isOpaque = false
+                        addToCenter(popupText)
+                        addToBottom(popupBar)
+                    },
+                ),
+            )
         }
     private val source =
         ComboBox(arrayOf(QuotaIndicatorSource.LAST_USED)).apply {
@@ -86,15 +109,9 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         }
         group(message("settings.indicator.display")) {
             row { cell(styles).align(AlignX.FILL).resizableColumn() }
-            row { cell(remainingQuota) }
-            row {
-                comment(message("settings.indicator.remaining.help"), MAX_LINE_LENGTH_WORD_WRAP)
-            }
-            row { cell(monochromeQuota) }
-            row {
-                comment(message("settings.indicator.monochrome.help"), MAX_LINE_LENGTH_WORD_WRAP)
-            }
             row { comment(message("settings.indicator.tracks"), MAX_LINE_LENGTH_WORD_WRAP) }
+            row { cell(displayOptions).align(AlignX.FILL).resizableColumn() }
+            row { comment(message("settings.indicator.colors.help"), MAX_LINE_LENGTH_WORD_WRAP) }
         }
         group(message("settings.indicator.source"), indent = false) {
             row { cell(controls).align(AlignX.FILL).resizableColumn() }
@@ -102,14 +119,54 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
         }
     }
 
+    init {
+        quota.addActionListener { updatePreviews() }
+        indicatorColors.addActionListener { updatePreviews() }
+        popupColors.addActionListener { updatePreviews() }
+    }
+
+    private fun colorSelector() =
+        ComboBox(QuotaColorMode.entries.toTypedArray()).apply {
+            renderer =
+                ComboTextRenderer<QuotaColorMode> {
+                    when (it) {
+                        QuotaColorMode.USAGE -> message("settings.indicator.colors.usage")
+                        QuotaColorMode.MONOCHROME -> message("settings.indicator.colors.monochrome")
+                        QuotaColorMode.IDE_PROGRESS -> message("settings.indicator.colors.progress")
+                    }
+                }
+        }
+
+    private fun labeled(text: String, field: JComponent) =
+        BorderLayoutPanel(0, 0).apply {
+            isOpaque = false
+            addToTop(
+                JBLabel(text).apply {
+                    labelFor = field
+                    border = JBUI.Borders.emptyBottom(3)
+                },
+            )
+            addToCenter(field)
+        }
+
+    private fun updatePreviews() {
+        styles.showQuota(showRemaining, indicatorColors.item)
+        popupBar.updateUsage(75, showRemaining, popupColors.item)
+        popupText.text =
+            message(
+                if (showRemaining) "quota.percent.remaining" else "quota.percent.used",
+                popupBar.value,
+            )
+    }
+
     fun reset(state: QuotaSettingsState) {
         location = state.location()
         locationButtons.getValue(location).isSelected = true
         preferredMode = state.displayMode()
-        remainingQuota.isSelected = state.showRemainingQuota
-        monochromeQuota.isSelected = state.monochromeQuotaDisplay
-        styles.showRemainingQuota(state.showRemainingQuota)
-        styles.showMonochromeQuota(state.monochromeQuotaDisplay)
+        quota.selectedIndex = if (state.showRemainingQuota) 1 else 0
+        indicatorColors.selectedItem = state.indicatorColorMode
+        popupColors.selectedItem = state.popupColorMode
+        updatePreviews()
         compactChecks.forEach { (id, box) ->
             box.isSelected = id in state.compactIndicatorProviders
         }
@@ -185,16 +242,18 @@ internal class IndicatorSettingsPanel(openAccounts: () -> Unit) {
     fun isModified(state: QuotaSettingsState): Boolean =
         location != state.location() ||
             displayMode != state.displayMode() ||
-            remainingQuota.isSelected != state.showRemainingQuota ||
-            monochromeQuota.isSelected != state.monochromeQuotaDisplay ||
+            showRemaining != state.showRemainingQuota ||
+            indicatorColors.item != state.indicatorColorMode ||
+            popupColors.item != state.popupColorMode ||
             source.item != state.source() ||
             compactProviders() != state.compactIndicatorProviders
 
     fun applyTo(draft: QuotaSettingsState) {
         draft.setLocation(location)
         draft.setDisplayMode(displayMode)
-        draft.showRemainingQuota = remainingQuota.isSelected
-        draft.monochromeQuotaDisplay = monochromeQuota.isSelected
+        draft.showRemainingQuota = showRemaining
+        draft.indicatorColorMode = indicatorColors.item
+        draft.popupColorMode = popupColors.item
         draft.setSource(source.item)
         draft.compactIndicatorProviders = compactProviders().toMutableList()
     }
