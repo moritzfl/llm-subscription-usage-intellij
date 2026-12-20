@@ -20,6 +20,21 @@ import kotlinx.serialization.json.jsonObject
 
 class MiniMaxQuotaProviderTest {
     @Test
+    fun autoRegionDoesNotRetryRateLimitedQuotaReads() {
+        val requested = mutableListOf<MiniMaxRegion>()
+        val provider =
+            provider(
+                FakeMiniMaxClient { region ->
+                    requested += region
+                    throw MiniMaxQuotaException("Rate limited", 429, """{"error":"slow down"}""")
+                },
+            )
+        provider.refresh()
+        assertTrue(provider.isLastRefreshRateLimited())
+        assertEquals(listOf(MiniMaxRegion.GLOBAL), requested)
+    }
+
+    @Test
     fun aCreditsOnlyAccountIsStoredWithoutTryingTheOtherRegion() {
         val requested = mutableListOf<MiniMaxRegion>()
         val provider =

@@ -15,6 +15,9 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 open class MiniMaxQuotaClient(
     private val httpClient: HttpClient = HttpClient.newHttpClient(),
@@ -33,8 +36,12 @@ open class MiniMaxQuotaClient(
                 return quota
             } catch (exception: MiniMaxQuotaException) {
                 lastException = exception
-                // A rejected key is rejected on every endpoint.
-                if (exception.isRejectedKey()) throw exception
+                if (
+                    exception.isRejectedKey() ||
+                        exception.statusCode == 429 ||
+                        exception.cause is InterruptedException
+                )
+                    throw exception
             }
         }
         throw lastException ?: MiniMaxQuotaException("Request failed. Check your connection.")
@@ -93,12 +100,16 @@ open class MiniMaxQuotaClient(
     companion object {
         private const val STATUS_EXHAUSTED = 2
         private const val STATUS_UNLIMITED = 3
+        private const val STATUS_RATE_LIMITED = 1002
         private const val STATUS_NO_ACTIVE_PLAN = 2062
         private const val MILLIS_EPOCH_THRESHOLD = 10_000_000_000L
 
+        // Prefer the full response (counts, boosts and video), then the documented M Plan
+        // percentages.
         private val GLOBAL_ENDPOINTS =
             listOf(
                 URI.create("https://api.minimax.io/v1/token_plan/remains"),
+                URI.create("https://api.minimax.io/backend/account/token_plan/remains_percent"),
                 URI.create("https://www.minimax.io/v1/token_plan/remains"),
                 URI.create("https://api.minimax.io/v1/api/openplatform/coding_plan/remains"),
                 URI.create("https://api.minimax.io/v1/coding_plan/remains"),
@@ -107,6 +118,7 @@ open class MiniMaxQuotaClient(
         private val CN_ENDPOINTS =
             listOf(
                 URI.create("https://api.minimax.cn/v1/token_plan/remains"),
+                URI.create("https://api.minimax.cn/backend/account/token_plan/remains_percent"),
                 URI.create("https://api.minimaxi.com/v1/token_plan/remains"),
                 URI.create("https://api.minimaxi.com/v1/api/openplatform/coding_plan/remains"),
                 URI.create("https://api.minimaxi.com/v1/coding_plan/remains"),
@@ -126,16 +138,19 @@ open class MiniMaxQuotaClient(
 
             val statusCode = dto.baseResp?.statusCode ?: 0
             val statusMessage = dto.baseResp?.statusMsg.orEmpty()
+            // 2062 on a usage read can mean either a rate limit or a Credits-only account.
+            if (
+                statusCode == STATUS_RATE_LIMITED ||
+                    statusCode == STATUS_NO_ACTIVE_PLAN &&
+                        statusMessage.contains("rate limit", ignoreCase = true)
+            ) {
+                throw MiniMaxQuotaException(
+                    "MiniMax rate-limited the usage request. Try again later.",
+                    429,
+                    body,
+                )
+            }
             if (statusCode == STATUS_NO_ACTIVE_PLAN) {
-                // 2062 also means "M Plan rate limit reached"; on usage reads it usually means the
-                // key is valid but the account has no M Plan subscription and runs on Credits.
-                if (statusMessage.contains("rate limit", ignoreCase = true)) {
-                    throw MiniMaxQuotaException(
-                        "MiniMax rate-limited the usage request. Try again later.",
-                        429,
-                        body,
-                    )
-                }
                 return MiniMaxQuota(region = region, planActive = false)
             }
             if (statusCode != 0) {
@@ -202,6 +217,7 @@ open class MiniMaxQuotaClient(
                 remainingCount = currentIntervalRemainingCount,
                 remainsCount = currentIntervalRemainsCount,
                 remainingPercent = currentIntervalRemainingPercent,
+                usedPercent = currentIntervalUsedPercent.percent(),
                 status = currentIntervalStatus,
                 startTime = startTime,
                 endTime = endTime,
@@ -218,6 +234,7 @@ open class MiniMaxQuotaClient(
                 remainingCount = currentWeeklyRemainingCount,
                 remainsCount = currentWeeklyRemainsCount,
                 remainingPercent = currentWeeklyRemainingPercent,
+                usedPercent = currentWeeklyUsedPercent.percent(),
                 status = currentWeeklyStatus,
                 startTime = weeklyStartTime,
                 endTime = weeklyEndTime,
@@ -226,6 +243,15 @@ open class MiniMaxQuotaClient(
                 required = false,
             )
 
+        private fun JsonElement?.percent(): Double? =
+            (this as? JsonPrimitive)
+                ?.contentOrNull
+                ?.trim()
+                ?.removeSuffix("%")
+                ?.trim()
+                ?.toDoubleOrNull()
+                ?.takeIf { it in 0.0..100.0 }
+
         private fun parseWindow(
             total: Long?,
             explicitUsed: Long?,
@@ -233,6 +259,7 @@ open class MiniMaxQuotaClient(
             remainingCount: Long?,
             remainsCount: Long?,
             remainingPercent: Double?,
+            usedPercent: Double?,
             status: Int?,
             startTime: Long?,
             endTime: Long?,
@@ -242,7 +269,8 @@ open class MiniMaxQuotaClient(
         ): MiniMaxUsageWindow? {
             if (status == STATUS_UNLIMITED) return null
             val hasSignal =
-                remainingPercent != null ||
+                usedPercent != null ||
+                    remainingPercent != null ||
                     status != null ||
                     startTime != null ||
                     endTime != null ||
@@ -269,7 +297,11 @@ open class MiniMaxQuotaClient(
                     remaining != null && (total ?: 0L) > 0L ->
                         (total!! - remaining).coerceAtLeast(0)
                     usageCount != null && total != null ->
-                        resolveUsedCount(usageCount, total, remainingPercent)
+                        resolveUsedCount(
+                            usageCount,
+                            total,
+                            remainingPercent ?: usedPercent?.let { 100.0 - it },
+                        )
                     else -> null
                 }
             val percentFromCounts =
@@ -281,12 +313,14 @@ open class MiniMaxQuotaClient(
             val percentFromRemaining = remainingPercent?.let { (100.0 - it).coerceAtLeast(0.0) }
             val reported =
                 status == STATUS_EXHAUSTED ||
+                    usedPercent != null ||
                     percentFromRemaining != null ||
                     percentFromCounts != null
             val usagePercent =
                 when {
                     status == STATUS_EXHAUSTED -> 100.0
                     percentFromRemaining != null -> percentFromRemaining
+                    usedPercent != null -> usedPercent
                     percentFromCounts != null -> percentFromCounts
                     else -> 0.0
                 }
@@ -411,6 +445,8 @@ private data class MiniMaxRemainDto(
     @Serializable(with = LenientDoubleOrNullSerializer::class)
     @SerialName("current_interval_remaining_percent")
     val currentIntervalRemainingPercent: Double? = null,
+    @SerialName("current_interval_used_percent")
+    val currentIntervalUsedPercent: JsonElement? = null,
     @SerialName("current_interval_status") val currentIntervalStatus: Int? = null,
     @SerialName("start_time") val startTime: Long? = null,
     @SerialName("end_time") val endTime: Long? = null,
@@ -423,6 +459,7 @@ private data class MiniMaxRemainDto(
     @Serializable(with = LenientDoubleOrNullSerializer::class)
     @SerialName("current_weekly_remaining_percent")
     val currentWeeklyRemainingPercent: Double? = null,
+    @SerialName("current_weekly_used_percent") val currentWeeklyUsedPercent: JsonElement? = null,
     @SerialName("current_weekly_status") val currentWeeklyStatus: Int? = null,
     @SerialName("weekly_start_time") val weeklyStartTime: Long? = null,
     @SerialName("weekly_end_time") val weeklyEndTime: Long? = null,

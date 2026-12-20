@@ -96,7 +96,7 @@ internal object OperationQuota {
                     quota.fetchedAt,
                 )
             is SuperGrokQuota -> {
-                val window = quota.creditUsage
+                val window = quota.creditUsage?.takeIf { it.reported }
                 if (window == null) {
                     OperationQuotaStatus(false, fetchedAt = quota.fetchedAt)
                 } else {
@@ -171,18 +171,7 @@ internal object OperationQuota {
                     ),
                     quota.fetchedAt,
                 )
-            is MiniMaxQuota ->
-                fromPercentWindows(
-                    listOfNotNull(
-                        quota.sessionUsage?.let {
-                            NamedWindow("session", it.usagePercent, it.resetsAt)
-                        },
-                        quota.weeklyUsage?.let {
-                            NamedWindow("weekly", it.usagePercent, it.resetsAt)
-                        },
-                    ),
-                    quota.fetchedAt,
-                )
+            is MiniMaxQuota -> miniMax(quota, capability, model)
             is MistralQuota -> mistral(quota, capability)
             is GitHubQuota ->
                 fromPercentWindows(
@@ -305,6 +294,36 @@ internal object OperationQuota {
             quota.fetchedAt,
         )
     }
+
+    private fun miniMax(
+        quota: MiniMaxQuota,
+        capability: AccountCapability,
+        model: String?,
+    ): OperationQuotaStatus {
+        // https://platform.minimax.io/docs/m-plan/usage-rules
+        val weeklyOnly =
+            capability == AccountCapability.IMAGE_GENERATION ||
+                (capability == AccountCapability.PROXY &&
+                    model?.trim()?.lowercase()?.removePrefix("mm-") in MINI_MAX_WEEKLY_MODELS)
+        return fromPercentWindows(
+            listOfNotNull(
+                quota.sessionUsage
+                    ?.takeIf { it.reported && !weeklyOnly }
+                    ?.let {
+                        NamedWindow("session", it.usagePercent, it.resetsAt)
+                    },
+                quota.weeklyUsage
+                    ?.takeIf { it.reported }
+                    ?.let {
+                        NamedWindow("weekly", it.usagePercent, it.resetsAt)
+                    },
+            ),
+            quota.fetchedAt,
+        )
+    }
+
+    private val MINI_MAX_WEEKLY_MODELS =
+        setOf("minimax-m4", "minimax-m4-highspeed", "deepseek-flash", "deepseek-v4.1-flash")
 
     private fun mistral(quota: MistralQuota, capability: AccountCapability): OperationQuotaStatus {
         val usesVibeQuota =

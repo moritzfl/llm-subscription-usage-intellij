@@ -20,6 +20,60 @@ import kotlin.time.Duration.Companion.minutes
 
 class MiniMaxQuotaClientTest {
     @Test
+    fun documentedPercentageFallbackPreservesNativeFieldsAndReadsUsedPercentages() {
+        val path = "/backend/account/token_plan/remains_percent"
+        val body =
+            """{"model_remains":[{"model_name":"general","current_interval_used_percent":"8%","current_interval_status":1,"end_time":1796731215319,"current_weekly_used_percent":"19.5%","current_weekly_status":1,"weekly_end_time":1797274352477}],"base_resp":{"status_code":0},"new_field":42}"""
+        TestMiniMaxServer(mapOf(path to (200 to body))).use { server ->
+            val client =
+                MiniMaxQuotaClient(
+                    endpointsByRegion = { region ->
+                        MiniMaxQuotaClient.endpointsFor(region).map { server.uri(it.path) }
+                    },
+                )
+            for (region in MiniMaxRegion.entries) {
+                val quota = client.fetchQuota("test", region)
+                assertEquals("/v1/token_plan/remains", server.requests.remove().path)
+                assertEquals(path, server.requests.remove().path)
+                assertEquals(body, quota.rawJson)
+                assertEquals(8.0, quota.sessionUsage?.usagePercent)
+                assertEquals(19.5, quota.weeklyUsage?.usagePercent)
+                assertEquals(1797274352477L, quota.weeklyUsage?.resetsAt?.toEpochMilliseconds())
+                assertEquals(0.195, quota.usageFraction())
+            }
+        }
+        val malformed =
+            MiniMaxQuotaClient.parseQuota(body.replace("8%", "unknown"), MiniMaxRegion.GLOBAL)
+        assertFalse(assertNotNull(malformed.sessionUsage).reported)
+    }
+
+    @Test
+    fun rateLimitStopsEndpointFallback() {
+        val first = "/v1/token_plan/remains"
+        for (response in
+            listOf(
+                429 to """{"error":"slow down"}""",
+                200 to """{"base_resp":{"status_code":1002,"status_msg":"rate limit"}}""",
+            )) {
+            TestMiniMaxServer(mapOf(first to response)).use { server ->
+                val client =
+                    MiniMaxQuotaClient(
+                        endpointsByRegion = {
+                            listOf(server.uri(first), server.uri("/other"))
+                        },
+                    )
+                val failure =
+                    assertFailsWith<MiniMaxQuotaException> {
+                        client.fetchQuota("test", MiniMaxRegion.GLOBAL)
+                    }
+                assertEquals(429, failure.statusCode)
+                assertEquals(response.second, failure.rawBody)
+                assertEquals(listOf(first), server.requests.map { it.path })
+            }
+        }
+    }
+
+    @Test
     fun parseQuotaResolvesConsumedAndRemainingCountSemanticsPerWindow() {
         val quota =
             MiniMaxQuotaClient.parseQuota(

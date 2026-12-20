@@ -15,6 +15,8 @@ import de.moritzf.quota.mistral.MistralUsageWindow
 import de.moritzf.quota.openai.OpenAiCodexQuota
 import de.moritzf.quota.openai.OpenAiExtraRateLimit
 import de.moritzf.quota.openai.UsageWindow
+import de.moritzf.quota.supergrok.SuperGrokQuota
+import de.moritzf.quota.supergrok.SuperGrokUsageWindow
 import de.moritzf.quota.zai.ZaiCountUsageWindow
 import de.moritzf.quota.zai.ZaiQuota
 import de.moritzf.quota.zai.ZaiUsageWindow
@@ -209,6 +211,38 @@ class OperationQuotaTest {
         assertFalse(AccountResolver.isHardStop(quota, AccountCapability.PROXY, "gpt-5.6-luna"))
         assertTrue(AccountResolver.isHardStop(quota, AccountCapability.PROXY, "gpt-6-sol"))
         assertTrue(AccountResolver.isHardStop(quota, AccountCapability.PROXY, "gpt-5.5"))
+    }
+
+    @Test
+    fun superGrokPeriodWithoutUsageDoesNotConfirmAvailableQuota() {
+        val quota = SuperGrokQuota(creditUsage = SuperGrokUsageWindow(reported = false))
+        assertEquals(
+            null,
+            OperationQuota.status(quota, AccountCapability.SPEECH_TO_TEXT).usagePercent,
+        )
+    }
+
+    @Test
+    fun miniMaxImagesAndWeeklyModelsStayUsableAfterTheFiveHourLimit() {
+        val quota =
+            MiniMaxQuota(
+                sessionUsage = MiniMaxUsageWindow(usagePercent = 100.0),
+                weeklyUsage = MiniMaxUsageWindow(usagePercent = 35.0),
+            )
+        val image = OperationQuota.status(quota, AccountCapability.IMAGE_GENERATION)
+        assertFalse(image.exhausted)
+        assertEquals("weekly", image.limitingPool)
+        assertEquals(35.0, image.usagePercent)
+        for (model in listOf("mm-MiniMax-M4", "MiniMax-M4-Highspeed", "DeepSeek-Flash")) {
+            assertFalse(AccountResolver.isHardStop(quota, AccountCapability.PROXY, model))
+        }
+        assertTrue(AccountResolver.isHardStop(quota, AccountCapability.PROXY, "MiniMax-M3.1-Flash"))
+        assertTrue(AccountResolver.isHardStop(quota, AccountCapability.TEXT_TO_SPEECH))
+        val unknown = quota.copy(weeklyUsage = MiniMaxUsageWindow(reported = false))
+        assertEquals(
+            null,
+            OperationQuota.status(unknown, AccountCapability.IMAGE_GENERATION).usagePercent,
+        )
     }
 
     @Test

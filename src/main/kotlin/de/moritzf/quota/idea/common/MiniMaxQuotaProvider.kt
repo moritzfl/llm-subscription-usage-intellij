@@ -101,6 +101,7 @@ class MiniMaxQuotaProvider(
         try {
             account = fetchAccount(region, includeTokenPlan = apiKey == null)
         } catch (exception: MiniMaxQuotaException) {
+            exception.rethrowIfCancellation()
             accountFailure = exception
         }
         val raw =
@@ -142,6 +143,8 @@ class MiniMaxQuotaProvider(
             try {
                 return client.fetchQuota(apiKey, region)
             } catch (exception: MiniMaxQuotaException) {
+                exception.rethrowIfCancellation()
+                if (exception.statusCode == 429) throw exception
                 // A key belongs to one region, so the other region's rejection says nothing
                 // about it: keep the failure from the region that accepted the key.
                 if (reported == null || reported.isRejectedKey() || !exception.isRejectedKey()) {
