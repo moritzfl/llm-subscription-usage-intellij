@@ -106,6 +106,21 @@ object CompletionSanitizer {
         return FimCommentContext.detect(prefix, languageHint) != null
     }
 
+    /** The existing suffix owns the closer; anything after an echoed one is not gap content. */
+    internal fun dropRedundantCommentCloser(
+        output: String,
+        prefix: String,
+        suffix: String,
+        languageHint: String? = null,
+    ): String {
+        val comment = FimCommentContext.detect(prefix, languageHint) ?: return output
+        val closer = comment.closer ?: return output
+        if (!suffix.contains(closer)) return output
+        val echo = output.indexOf(closer)
+        if (echo < 0) return output
+        return output.substring(0, echo).trimEnd()
+    }
+
     fun commentContinuesAfterCursor(suffix: String): Boolean {
         val line = suffix.lineSequence().firstOrNull { it.isNotBlank() } ?: return false
         val trimmed = line.trimStart()

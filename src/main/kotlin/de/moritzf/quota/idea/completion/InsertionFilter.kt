@@ -1,5 +1,6 @@
 package de.moritzf.quota.idea.completion
 
+import de.moritzf.proxy.fim.CompletionSanitizer.dropRedundantCommentCloser
 import de.moritzf.proxy.fim.CompletionSanitizer.unmatchedClosers
 import de.moritzf.proxy.fim.FimContext
 import de.moritzf.quota.idea.settings.CompletionPolicy
@@ -43,7 +44,17 @@ internal object InsertionFilter {
         val suffix = context.suffix
         val rest = suffix.substringBefore('\n').trimEnd()
         val insertion =
-            if (context.isCommitMessage) suggestion else trimMemberEcho(context.prefix, suggestion)
+            if (context.isCommitMessage) suggestion
+            else
+                trimMemberEcho(
+                    context.prefix,
+                    dropRedundantCommentCloser(
+                        suggestion,
+                        context.prefix,
+                        context.suffix,
+                        context.languageHint,
+                    ),
+                )
         val candidate =
             if (multiline && rest.isBlank()) insertion else insertion.substringBefore('\n')
         val limited =

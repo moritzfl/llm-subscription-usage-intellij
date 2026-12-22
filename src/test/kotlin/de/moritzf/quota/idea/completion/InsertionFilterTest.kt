@@ -104,6 +104,26 @@ class InsertionFilterTest {
     }
 
     @Test
+    fun doesNotCloseCommentAlreadyClosedBySuffix() {
+        val prefix = "/**\n * Returns "
+        val suffix = "\n * @param value input\n */\nfun read(value: Int) {}"
+        val expected = "/**\n * Returns the input value.$suffix"
+        for (answer in
+            listOf(
+                "the input value. */",
+                "the input value.\n */",
+                "the input value.\n */\n * @param value input\n */",
+            )) {
+            assertEquals(expected, fill(prefix, answer, suffix))
+        }
+
+        assertEquals(
+            "/**\n * Returns the input value. */\nfun read(value: Int) {}",
+            fill(prefix, "the input value. */", "\nfun read(value: Int) {}"),
+        )
+    }
+
+    @Test
     fun limitsLinesAndRemovesEchoedBlocks() {
         assertEquals("a\nbar", fill("", "a\nbar\nc", "\nbar"))
         assertEquals("a\n}", fill("", "a\n}\nnext()", "\n}"))
