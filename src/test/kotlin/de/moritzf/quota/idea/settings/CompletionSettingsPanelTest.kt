@@ -123,6 +123,49 @@ class CompletionSettingsPanelTest {
     }
 
     @Test
+    fun deselectingModelClearsAndDisablesCompletionOptIn() = onFormEdt {
+        val state = QuotaSettingsState()
+        val account = ProviderAccount("first", QuotaProviderType.OPENAI_COMPATIBLE.id, "Local")
+        account.setExtra(ProviderAccount.EXTRA_COMPATIBLE_BASE_URL, "https://local.invalid/v1")
+        account.setExtra(ProviderAccount.EXTRA_COMPATIBLE_MODELS, "qwen2.5-coder")
+        state.accounts = mutableListOf(account)
+        val panel =
+            CompletionSettingsPanel(
+                { ProxyTestSettings(state, mapOf("first" to "draft")) },
+                {},
+                TestDialogTask(Executor { it.run() }, { it() }),
+            )
+        try {
+            val saved = CompletionProfile(true, "first", "api-first/qwen2.5-coder")
+            panel.reset(saved)
+            panel.refreshAccounts()
+            val fields = panel.component.descendants()
+            val enable =
+                fields.filterIsInstance<JCheckBox>().single {
+                    it.text == message("settings.completion.enable")
+                }
+            val models =
+                fields.filterIsInstance<JComboBox<*>>().single {
+                    it.selectedItem == saved.modelId
+                }
+            assertTrue(enable.isSelected)
+            assertTrue(enable.isEnabled)
+
+            models.selectedItem = ""
+
+            assertFalse(enable.isSelected)
+            assertFalse(enable.isEnabled)
+            assertEquals(saved.copy(enabled = false, modelId = ""), panel.validated())
+
+            models.selectedItem = saved.modelId
+            assertFalse(enable.isSelected)
+            assertTrue(enable.isEnabled)
+        } finally {
+            panel.dispose()
+        }
+    }
+
+    @Test
     fun narrowTabFitsAndChangingAccountClearsPreviousModelAndSchema() = onFormEdt {
         val state = QuotaSettingsState()
         val account = ProviderAccount("first", QuotaProviderType.OPENAI_COMPATIBLE.id, "Local")
@@ -166,12 +209,12 @@ class CompletionSettingsPanelTest {
                 .filterIsInstance<JComboBox<*>>()
                 .single { it.selectedItem == "first" }
                 .selectedIndex = 0
-            assertFailsWith<ConfigurationException> { panel.validated() }
             val enable =
                 panel.component.descendants().filterIsInstance<JCheckBox>().single {
                     it.text == message("settings.completion.enable")
                 }
-            enable.isSelected = false
+            assertFalse(enable.isSelected)
+            assertFalse(enable.isEnabled)
             assertEquals(CompletionProfile(), panel.validated())
         } finally {
             panel.dispose()

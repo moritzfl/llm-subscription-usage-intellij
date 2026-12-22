@@ -371,8 +371,10 @@ internal class CompletionSettingsPanel(
         priorityRow.visible(selected?.let(FimModels::supportsPriorityTier) == true)
         test.isEnabled =
             modelId.isNotBlank() && refresh.isEnabled && fields.all { it.number != null }
-        // A saved choice must remain switchable off even if discovery or sign-in fails.
-        enabled.isEnabled = enabled.isSelected || test.isEnabled
+        if (modelId.isBlank()) enabled.isSelected = false
+        // A saved choice with a model must remain switchable off even if discovery or sign-in
+        // fails.
+        enabled.isEnabled = modelId.isNotBlank() && (enabled.isSelected || test.isEnabled)
         model.toolTipText = selected?.upstreamId ?: modelId.ifBlank { null }
         val detail =
             when {
