@@ -117,9 +117,13 @@ internal class CompletionSettingsPanel(
             row { cell(enabled) }
             row { comment(message("settings.completion.privacy"), MAX_LINE_LENGTH_WORD_WRAP) }
             row {
-                link(message("settings.completion.inline")) {
-                    JetBrainsAiSettingsNavigator.openInline(enabled)
-                }
+                link(message("settings.completion.inline.link")) {
+                        JetBrainsAiSettingsNavigator.openInline(enabled)
+                    }
+                    .comment(
+                        message("settings.completion.inline.detail"),
+                        MAX_LINE_LENGTH_WORD_WRAP,
+                    )
             }
             row { comment(message("settings.completion.shortcuts"), MAX_LINE_LENGTH_WORD_WRAP) }
             row {
