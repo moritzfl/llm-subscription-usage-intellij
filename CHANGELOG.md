@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-23
+
+- **Code Completion:** Deselecting a model now clears and disables the enable checkbox. Fill-in-the-middle suggestions no longer repeat or prematurely insert block-comment closers such as Javadoc `*/` when the existing suffix already closes the comment.
+
 ## [2.0.0] - 2026-12-20
 
 - Streaming chat now returns the answer when a Responses provider sends text only in the final event.
@@ -903,7 +907,8 @@
 - First public release
 - Status bar widget showing quick quota state
 
-[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/2.0.0...HEAD
+[Unreleased]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/2.0.1...HEAD
+[2.0.1]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/2.0.0...2.0.1
 [2.0.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.35.0...2.0.0
 [1.35.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.34.0...1.35.0
 [1.34.0]: https://github.com/moritzfl/llm-subscription-usage-intellij/compare/1.33.0...1.34.0
