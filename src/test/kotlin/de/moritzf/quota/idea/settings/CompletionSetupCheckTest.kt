@@ -165,8 +165,10 @@ class CompletionSetupCheckTest {
             for (width in listOf(460, 520, 760)) {
                 tab.setSize(width, 800)
                 layoutHeadless(tab)
+                // HTML labels learn their wrapped width while painting, as they do in a real
+                // window.
+                tab.writeUiSnapshot("editor-completion-check-$width")
                 assertFalse(tab.horizontalScrollBar.isVisible, "Report overflows at $width px")
-                if (width == 520) tab.writeUiSnapshot("editor-completion-check")
             }
             check.doClick(0)
             updates.removeFirst()()
